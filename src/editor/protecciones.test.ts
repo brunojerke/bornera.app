@@ -4,11 +4,12 @@
 // `.brn` ni al historial, salir y volver a entrar deja todo cerrado, y
 // rearmar o reponer pide borrar el aviso (ajuste 3).
 import { describe, expect, it } from "vitest";
-import { inversionPotencia } from "../core/circuitos/inversionPotencia";
+import { inversionCorto, inversionPotencia } from "../core/circuitos/inversionPotencia";
 import { serializar } from "../core/io";
 import * as comandos from "../core/model/comandos";
 import { crearDocumento } from "../core/model/documento";
 import { buscarSimbolo, transformarPunto, type Rotacion, type Transformacion } from "../core/symbols";
+import { CLASE_CORTO, CLASE_FASE } from "../render/escenaEditable";
 import type { EventoHerramienta } from "./herramientas/tipos";
 import { Editor } from "./editor";
 
@@ -124,6 +125,46 @@ describe("Editor (T44): pulsadores, Editar, documento e historial", () => {
     expect(ed.documento.hojas[0]!.componentes.some((c) => c.etiqueta === "H9")).toBe(false);
     ed.entrarSimulacion();
     expect([ed.simulacion!.sim.protecciones.size, ed.simulacion!.sim.fundidos.size, ed.escena.obtener(comp.f2)?.marcado, ed.escena.obtener(comp.q1)?.accionado]).toEqual([0, 0, undefined, true]);
+  });
+});
+
+describe("Editor (T45): corto con disparo en inversion-corto", () => {
+  it("S1 y S2 fijados disparan Q1: la red no queda en --conflicto ni hay «Cortocircuito»; Q1 abierto con contorno y su aviso (ajuste 2)", () => {
+    const { doc, comp } = inversionCorto();
+    const ed = new Editor(doc);
+    ed.entrarSimulacion();
+    for (const id of [comp.s1, comp.s2]) {
+      const p = puntoDe(ed, id);
+      expect(ed.presionarSimulacion(p.x, p.y, ESCALA, true)).toBe(true);
+    }
+    const s = ed.simulacion!;
+    expect([s.sim.protecciones.get(comp.q1), s.textoNuevos(), s.textoEstado(), s.borraAviso]).toEqual(["disparada", "Q1 disparó: cortocircuito entre L1 y L3", null, false]);
+    expect([ed.escena.obtener(comp.q1)?.accionado, ed.escena.obtener(comp.q1)?.marcado, s.sim.giros]).toEqual([undefined, true, [0]]);
+    const clases = ed.documento.hojas[0]!.cables.map((c) => ed.escena.claseDeCable(c.id));
+    expect([clases.filter((k) => k === CLASE_CORTO).length, clases.filter((k) => k === CLASE_FASE).length > 0]).toEqual([0, true]);
+    // Rearmar con los dos apretados: vuelve a disparar, con aviso nuevo (no pide borrarlo).
+    expect(ed.tocarProteccion(comp.q1)).toBe(true);
+    expect([s.sim.protecciones.get(comp.q1), s.textoNuevos(), s.borraAviso, ed.escena.obtener(comp.q1)?.marcado]).toEqual(["disparada", "Q1 disparó: cortocircuito entre L1 y L3", false, true]);
+  });
+
+  it("el disparo no va al .brn ni al historial; deshacer no lo toca; salir y entrar deja Q1 cerrado", () => {
+    const { doc, comp } = inversionCorto();
+    const ed = new Editor(doc);
+    ed.ejecutar(comandos.colocar(ed.documento, { tipo: "senalizacion.lampara", x: 200, y: 200, rot: 0, espejado: false, etiqueta: "H9", params: {} }));
+    const antes = serializar(ed.documento);
+    const historial = [ed.puedeDeshacer, ed.puedeRehacer, ed.modificado];
+    ed.entrarSimulacion();
+    for (const id of [comp.s1, comp.s2]) {
+      const p = puntoDe(ed, id);
+      ed.presionarSimulacion(p.x, p.y, ESCALA, true);
+    }
+    expect(ed.simulacion!.sim.protecciones.get(comp.q1)).toBe("disparada");
+    expect([serializar(ed.documento), [ed.puedeDeshacer, ed.puedeRehacer, ed.modificado]]).toEqual([antes, historial]);
+    ed.salirSimulacion();
+    ed.deshacer();
+    expect(ed.documento.hojas[0]!.componentes.some((c) => c.etiqueta === "H9")).toBe(false);
+    ed.entrarSimulacion();
+    expect([ed.simulacion!.sim.protecciones.size, ed.escena.obtener(comp.q1)?.marcado, ed.escena.obtener(comp.q1)?.accionado]).toEqual([0, undefined, true]);
   });
 });
 

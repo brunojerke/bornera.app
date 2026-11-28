@@ -48,11 +48,19 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
 - Un clic en el térmico de potencia lo dispara (abre 95-96, cierra 97-98 y corta el mando), con rearme. **Hecho en T44** (2026-11-28), también con el clic en 95-96 o 97-98.
 - Abrir y cerrar a mano las termomagnéticas y los diferenciales (todos los polos). **Hecho en T44**, con el guardamotor, el seccionador, los fusibles (un polo por clic) y el botón «T» del diferencial (`docs/plan-T44.md`).
 - **Pendiente de T44 (ajuste 4 de Bruno):** dibujar el polo fundido del fusible (hoy el fundido se ve solo por el contorno y el aviso: el fusible no tiene dibujo abierto y el estado se dibuja por componente, no por polo).
+- Un corto dispara la protección de aguas arriba que lo corta sola (TM, guardamotor, fusible por fases) y la simulación sigue. **Hecho en T45** (2026-11-28, `docs/plan-T45.md`).
+- **Pendiente de T45 (D-T45-2 B, ajuste 1 de Bruno):** con dos cortos a la vez y uno sin protección que lo corte, disparar las que sí lo cortan y detenerse con el resto. Hoy se detiene sin disparar nada (D-T45-2 A).
+- **Costo del disparo en escenas grandes (T45, antes de T47):** como las redes con el mismo potencial se unen, en la escena de S6 las 95 barras L1–L3 son una red y el grupo en corto tiene 191 candidatas a distancia 0: el disparo cuesta un recálculo por cada una (~9,5 ms de mediana en Node, contra 0,08 ms de un clic sin corto). Un filtro exacto (puentes del grafo, Tarjan: descarta de una pasada las que solo desconectan un tramo sin fuente) lo bajaría a unas pocas. Pesa para S8 (T47).
 - Relé de control de fases y relé de sobrecorriente.
 - Variador y arrancador como símbolo.
 - **Sistemas y secundario condicionado (biblioteca 2, D-B2 y D-B9 B):** hoy la salida de una G o de un trafo es una fuente propia siempre activa, y una carga entre L+ de una G (o un secundario) y el N de la red enciende: no hay aislamiento entre fuentes. En 6b, cada fuente con su sistema y la salida condicionada a la entrada; también el primario trifásico como carga (D-B11).
 - **El sensor conmuta solo alimentado** (sección 3 de `docs/plan-biblioteca2.md`): hoy conmuta BN-BK aunque BU no esté cableado; pide un modo nuevo en el motor.
 - **Sensor PNP en continua:** un sensor PNP real es de continua; hoy funciona con alterna porque el motor no distingue AC de DC (Bruno, 2026-11-28).
+
+## Fase interfaz
+- **Animación al disparar** (Bruno, 2026-11-28, T45): que el disparo de una protección (por un clic o por un corto) se note con una animación corta, sin dejar un bucle de dibujo (CLAUDE.md: redibujar solo ante cambios).
+- **Contorno de lo disparado distinto del de «oscila»** (Bruno, 2026-11-28, T45): hoy la protección disparada o fundida y las bobinas que oscilan llevan el mismo contorno en `--conflicto` (en el tema oscuro, magenta). Darle a lo disparado un color o un trazo propio.
+- **Cuándo:** en una fase de interfaz, sin fecha.
 
 ## Temporizadores (fase propia)
 - **Qué:** temporizadores en la simulación. El motor de simulación necesita un reloj (D3-A de `docs/plan-fase6.md`).

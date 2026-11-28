@@ -51,9 +51,26 @@
 //   disparado no abre los suyos: acciona sus 95-96 y 97-98 (por la etiqueta)
 //   y corta el mando. El recálculo es completo, como pulsar (M3-A). Cada
 //   disparo y cada fundido avisa; abrir, cerrar, rearmar y reponer no.
+// - Corto con disparo (T45; D-6b-6, 7, 8 y 16 A, D-T45-1 a 3 A,
+//   docs/plan-T45.md): donde un corto detendría (M2-A), con las mismas
+//   bobinas, por cada grupo en corto se buscan las protecciones que cortan
+//   (`corta` de su definición: TM, guardamotor y fusibles), cerradas y con un
+//   polo que conduce en él. Su distancia a la fuente sale de un BFS por los
+//   contactos que conducen desde las redes con potencial (la de un polo, la
+//   menor de sus dos redes; la de la protección, la mayor de sus polos en el
+//   grupo). De la más lejana a la más cercana, la primera distancia en que
+//   alguna, abierta sola, deja el grupo sin dos potenciales, dispara (todas
+//   las de esa distancia que lo hagan). La TM y el guardamotor abren todos
+//   sus polos; el fusible funde los suyos del grupo (las fases en corto). Si
+//   un grupo no tiene ninguna, se detiene como antes, sin disparar. Después se
+//   recalcula y la iteración sigue: el disparo vacía los estados vistos y la
+//   carrera (las protecciones solo abren dentro del recálculo, así que repetir
+//   bobinas tras un disparo no es un ciclo); el tope cuenta solo cambios de
+//   bobina. Cada disparo abre un polo más: termina. Avisa cada vez.
 //
 // No lee el reloj: el límite es la cantidad de cambios. Sin DOM.
 
+import { buscarSimbolo } from "../symbols";
 import type { Hoja } from "../model/documento";
 import { listaY, validar, type Aviso } from "../model/validaciones";
 import { armarNetlist, type ClaseProteccion, type MotorNetlist, type Netlist, type ProteccionNetlist } from "./netlist";
@@ -78,6 +95,20 @@ export type AvisoSim =
   | { readonly tipo: "disparo"; readonly comp: string; readonly etiqueta: string; readonly clase: Extract<ClaseProteccion, "termico" | "guardamotor" | "diferencial"> }
   /** Polo fundido de un fusible con un clic (T44); `donde`: el potencial de su red («L2») o sus bornes («3-4»). Avisa cada vez. */
   | { readonly tipo: "fundido"; readonly comp: string; readonly etiqueta: string; readonly polo: number; readonly donde: string }
+  /**
+   * Protección disparada (TM, guardamotor) o fundida (fusible) por un corto (T45). `polos`: los que abrió el
+   * fusible (índices en `polosDe`; vacío en las otras); `donde`: el potencial de cada uno, del lado de la fuente;
+   * `nombres`: los del corto, como en «Cortocircuito entre…». Avisa cada vez.
+   */
+  | {
+      readonly tipo: "disparo_corto";
+      readonly comp: string;
+      readonly etiqueta: string;
+      readonly clase: Extract<ClaseProteccion, "maniobra" | "guardamotor" | "fusible">;
+      readonly polos: readonly number[];
+      readonly donde: readonly string[];
+      readonly nombres: readonly string[];
+    }
   /** `redes`: índices en `netlist.redes`; `potenciales`: en `netlist.potenciales`; `nombres`: los suyos, como se muestran. */
   | { readonly tipo: "corto"; readonly redes: readonly number[]; readonly potenciales: readonly number[]; readonly nombres: readonly string[] };
 
@@ -111,7 +142,7 @@ export interface Simulacion {
   /** Por polo de `netlist.contactos` (interno): 1 abre la protección (modo 3) o acciona el contacto del térmico (modo 4). */
   readonly forzado: Uint8Array;
   readonly detenida: Detencion | null;
-  /** Todos los de esta entrada a Simular, en el orden en que salieron; sin repetir, salvo la falta de fase (T43), el disparo y el fundido (T44). */
+  /** Todos los de esta entrada a Simular, en el orden en que salieron; sin repetir, salvo la falta de fase (T43), el disparo y el fundido (T44) y el disparo por corto (T45). */
   readonly avisos: readonly AvisoSim[];
   /** Los que sumó la última operación (entrar, pulsar o soltar). */
   readonly nuevos: readonly AvisoSim[];
@@ -154,6 +185,8 @@ interface Pre {
   contactosTermico: number[][];
   /** `forzado` sin nada abierto ni disparado (T44): el de cada entrada, sin pedir memoria al pulsar. */
   ceros: Uint8Array;
+  /** Las protecciones que cortan un corto (T45, `corta` de su definición): índices en `netlist.protecciones`. */
+  cortan: number[];
 }
 
 const CACHE = new WeakMap<Netlist, Pre>();
@@ -224,7 +257,8 @@ function preparar(n: Netlist): Pre {
   });
 
   const ceros = new Uint8Array(n.contactos.length);
-  const pre: Pre = { potRed, esFase, modo, bobinaDe, pulsables, enclavados, cargaBobina, cargasEnRed, contactosEnRed, otrosEnRed, objetivo, contactosTermico, ceros };
+  const cortan = n.protecciones.flatMap((p, k) => (buscarSimbolo(p.tipo)?.corta === true ? [k] : []));
+  const pre: Pre = { potRed, esFase, modo, bobinaDe, pulsables, enclavados, cargaBobina, cargasEnRed, contactosEnRed, otrosEnRed, objetivo, contactosTermico, ceros, cortan };
   CACHE.set(n, pre);
   return pre;
 }
@@ -305,6 +339,137 @@ function avisoCorto(n: Netlist, calc: Calculo): Detencion {
   }
   const potenciales = [...pots].sort((a, b) => a - b);
   return { tipo: "corto", redes, potenciales, nombres: nombresPotenciales(n, potenciales) };
+}
+
+/** Una protección que dispara por un corto (T45), con lo que abre. */
+interface Disparo {
+  /** Índice en `netlist.protecciones`. */
+  k: number;
+  /** Los polos que abre (índices en `polosDe`): todos en la TM y el guardamotor; en el fusible, los del grupo en corto. */
+  polos: number[];
+  /** Por polo de `polos`: la red de su lado de la fuente (la de menor distancia; empate, la del primer borne). */
+  lados: number[];
+  /** Los potenciales de los grupos que corta. */
+  potenciales: Set<number>;
+}
+
+/**
+ * Las protecciones que cortan los cortos de `calc` (T45; D-6b-6, 7 y 8 A,
+ * D-T45-1 a 3 A; docs/plan-T45.md): por grupo en corto, de las que cortan,
+ * con un polo que conduce en él, las más lejanas a la fuente que, abiertas
+ * solas, lo cortan. null si algún grupo no tiene ninguna (D-T45-2 A: se
+ * detiene sin disparar). En el orden de `netlist.protecciones`. Un recálculo
+ * por candidata como mucho.
+ */
+function cortarCorto(n: Netlist, pre: Pre, pulsados: ReadonlySet<string>, tension: readonly boolean[], forzado: Uint8Array, calc: Calculo): Disparo[] | null {
+  const R = n.redes.length;
+  const grupos = new Map<number, number[]>();
+  for (let i = 0; i < R; i++) {
+    const r = calc.raiz[i]!;
+    if (calc.potG[r] !== -2) continue;
+    let l = grupos.get(r);
+    if (!l) grupos.set(r, (l = []));
+    l.push(i);
+  }
+  const elegidos = new Map<number, Disparo>();
+  const dist = new Int32Array(R).fill(-1);
+  for (const [r, redesG] of grupos) {
+    // Un corto por cables (una red con dos potenciales, D10-A) no lo corta ninguna.
+    if (redesG.some((i) => pre.potRed[i] === -2)) return null;
+    // Distancia a la fuente: BFS por los contactos que conducen, desde las redes con potencial.
+    const cola: number[] = [];
+    for (const i of redesG) {
+      if (pre.potRed[i]! < 0) continue;
+      dist[i] = 0;
+      cola.push(i);
+    }
+    for (let q = 0; q < cola.length; q++) {
+      const i = cola[q]!;
+      for (const c of pre.contactosEnRed[i]!) {
+        if (!calc.conducen[c]) continue;
+        const x = n.contactos[c]!;
+        const otra = x.a === i ? x.b : x.a;
+        if (dist[otra] !== -1) continue;
+        dist[otra] = dist[i]! + 1;
+        cola.push(otra);
+      }
+    }
+    // Candidatas, con la distancia de su polo más lejos en el grupo.
+    const candidatas: { k: number; d: number; polos: number[]; lados: number[] }[] = [];
+    for (const k of pre.cortan) {
+      const p = n.protecciones[k]!;
+      let d = -1;
+      const enGrupo: number[] = [];
+      const lados: number[] = [];
+      p.polos.forEach((c, polo) => {
+        if (c < 0 || !calc.conducen[c]) return;
+        const x = n.contactos[c]!;
+        if (calc.raiz[x.a] !== r) return;
+        enGrupo.push(polo);
+        lados.push(dist[x.b]! < dist[x.a]! ? x.b : x.a);
+        d = Math.max(d, Math.min(dist[x.a]!, dist[x.b]!));
+      });
+      if (enGrupo.length === 0) continue;
+      const fusible = p.clase === "fusible";
+      candidatas.push({ k, d, polos: fusible ? enGrupo : p.polos.flatMap((c, polo) => (c >= 0 ? [polo] : [])), lados: fusible ? lados : [] });
+    }
+    candidatas.sort((x, y) => y.d - x.d || x.k - y.k);
+    // De la más lejana a la más cercana: la primera distancia en que alguna lo corta sola; todas las de esa distancia que lo hagan.
+    const cortan: typeof candidatas = [];
+    for (let j = 0; j < candidatas.length && cortan.length === 0; ) {
+      const d = candidatas[j]!.d;
+      for (; j < candidatas.length && candidatas[j]!.d === d; j++) {
+        const cand = candidatas[j]!;
+        const f = forzado.slice();
+        const p = n.protecciones[cand.k]!;
+        for (const polo of cand.polos) f[p.polos[polo]!] = 1;
+        const prueba = calcular(n, pre, pulsados, tension, f);
+        if (redesG.every((i) => prueba.potG[prueba.raiz[i]!] !== -2)) cortan.push(cand);
+      }
+    }
+    if (cortan.length === 0) return null;
+    const pots = new Set<number>();
+    for (const i of redesG) for (const p of n.redes[i]!.potenciales) pots.add(p);
+    for (const cand of cortan) {
+      const hecho = elegidos.get(cand.k);
+      if (!hecho) {
+        elegidos.set(cand.k, { k: cand.k, polos: [...cand.polos], lados: [...cand.lados], potenciales: new Set(pots) });
+        continue;
+      }
+      // La misma en otro grupo en corto (un fusible 3P con dos cortos): suma polos y potenciales.
+      cand.polos.forEach((polo, j) => {
+        if (hecho.polos.includes(polo)) return;
+        hecho.polos.push(polo);
+        hecho.lados.push(cand.lados[j]!);
+      });
+      for (const p of pots) hecho.potenciales.add(p);
+    }
+  }
+  return [...elegidos.values()].sort((a, b) => a.k - b.k);
+}
+
+/** El aviso de un disparo por corto (T45), con el cálculo de después: el potencial del lado de la fuente de cada polo fundido. */
+function avisoDisparo(n: Netlist, calc: Calculo, d: Disparo): AvisoSim {
+  const p = n.protecciones[d.k]!;
+  const nombres = nombresPotenciales(n, [...d.potenciales].sort((a, b) => a - b));
+  const orden = d.polos.map((polo, j) => [polo, d.lados[j] ?? -1] as const).sort((x, y) => x[0] - y[0]);
+  const donde = p.clase !== "fusible" ? [] : orden.map(([polo, lado]) => dondeCorto(n, calc, p, polo, lado));
+  const clase = p.clase === "guardamotor" || p.clase === "fusible" ? p.clase : "maniobra";
+  return { tipo: "disparo_corto", comp: p.comp, etiqueta: p.etiqueta, clase, polos: p.clase === "fusible" ? orden.map(([polo]) => polo) : [], donde, nombres };
+}
+
+/** Dónde fundió un polo por un corto (T45): el potencial de su lado de la fuente, si no el del otro; sin ninguno, sus bornes («3-4»). */
+function dondeCorto(n: Netlist, calc: Calculo, p: ProteccionNetlist, polo: number, lado: number): string {
+  const i = p.polos[polo]!;
+  if (i >= 0) {
+    const c = n.contactos[i]!;
+    for (const red of lado === c.b ? [c.b, c.a] : [c.a, c.b]) {
+      const pot = calc.potG[calc.raiz[red]!]!;
+      if (pot >= 0) return n.potenciales[pot]!.nombre;
+    }
+  }
+  const b = p.bornes[polo]!;
+  return `${b[0]}-${b[1]}`;
 }
 
 /** Nombres para mostrar: solo el nombre; con el papel delante si dos se llaman igual (Fase «N» y Neutro «N»). */
@@ -426,7 +591,10 @@ function resolver(
 ): Simulacion {
   const n = base.netlist;
   const pre = preparar(n);
-  const forzado = prot.forzado;
+  // Las protecciones solo cambian aquí por un corto (T45): solo abren.
+  let protecciones = prot.protecciones;
+  let fundidos = prot.fundidos;
+  let forzado = prot.forzado;
   const tension = tension0.slice();
   const vistos = new Set(base.vistos);
   const nuevos: AvisoSim[] = [...primeros];
@@ -437,22 +605,47 @@ function resolver(
     nuevos.push(a);
   };
 
+  // `visitados`: estado de bobinas → cuántos de `cambios` había al pasar por él.
   const visitados = new Map<string, number>();
   const cambios: number[] = [];
+  /** Cambios de bobina en todo el recálculo: los que cuenta el tope (un disparo no lo reinicia). */
+  let hechos = 0;
   let anteriores: number[] = [];
   let cambiada = -1;
   let calc = calcular(n, pre, pulsados, tension, forzado);
   let detenida: Detencion | null = null;
 
-  for (let paso = 0; ; paso++) {
+  for (;;) {
     const quieren: number[] = [];
     for (let g = 0; g < tension.length; g++) if (calc.deseado[g] !== tension[g]) quieren.push(g);
     for (const q of anteriores) {
       if (q !== cambiada && !quieren.includes(q)) avisar({ tipo: "carrera", etiquetas: [n.bobinas[cambiada]!.etiqueta, n.bobinas[q]!.etiqueta] });
     }
     if (calc.corto) {
-      detenida = avisoCorto(n, calc);
-      break;
+      // T45: dispara la que lo corta, con estas bobinas (M2-A); si algún grupo no tiene, se detiene como antes.
+      const disparos = cortarCorto(n, pre, pulsados, tension, forzado, calc);
+      if (disparos === null) {
+        detenida = avisoCorto(n, calc);
+        break;
+      }
+      const copiaP = new Map(protecciones);
+      const copiaF = new Map(fundidos);
+      for (const d of disparos) {
+        const p = n.protecciones[d.k]!;
+        if (p.clase === "fusible") copiaF.set(p.comp, new Set([...(copiaF.get(p.comp) ?? []), ...d.polos]));
+        else copiaP.set(p.comp, "disparada");
+      }
+      protecciones = copiaP;
+      fundidos = copiaF;
+      forzado = armarForzado(n, pre, protecciones, fundidos);
+      calc = calcular(n, pre, pulsados, tension, forzado);
+      for (const d of disparos) nuevos.push(avisoDisparo(n, calc, d));
+      // Con otras protecciones es otro circuito: un estado de bobinas de antes no es un ciclo, ni hay carrera que comparar.
+      visitados.clear();
+      cambios.length = 0;
+      anteriores = [];
+      cambiada = -1;
+      continue;
     }
     if (quieren.length === 0) {
       for (const a of avisosSerie(n, pre, calc)) avisar(a);
@@ -465,14 +658,15 @@ function resolver(
       detenida = { tipo: "oscila", etiquetas: [...enCiclo].sort((a, b) => a - b).map((g) => n.bobinas[g]!.etiqueta) };
       break;
     }
-    if (paso >= base.tope) {
+    if (hechos >= base.tope) {
       detenida = { tipo: "tope", pasos: base.tope };
       break;
     }
-    visitados.set(clave, paso);
+    visitados.set(clave, cambios.length);
     cambiada = quieren[0]!;
     tension[cambiada] = !tension[cambiada];
     cambios.push(cambiada);
+    hechos++;
     anteriores = quieren;
     calc = calcular(n, pre, pulsados, tension, forzado);
   }
@@ -515,8 +709,8 @@ function resolver(
     }),
     giros,
     faltas,
-    protecciones: prot.protecciones,
-    fundidos: prot.fundidos,
+    protecciones,
+    fundidos,
     forzado,
     detenida,
     avisos: [...base.avisos, ...nuevos],
@@ -765,5 +959,17 @@ export function textoAvisoSim(a: AvisoSim): string {
       return `${a.etiqueta || SIN_ETIQUETA[a.clase]} disparó (${a.clase === "diferencial" ? "prueba" : "sobrecarga"})`;
     case "fundido":
       return `${a.etiqueta || "Fusible sin etiqueta"} fundido en ${a.donde}`;
+    case "disparo_corto": {
+      const corto = `cortocircuito entre ${listaY(a.nombres)}`;
+      const quien = a.etiqueta || SIN_ETIQUETA_CORTO[a.clase];
+      return a.clase === "fusible" ? `${quien} fundido en ${listaY(a.donde)}: ${corto}` : `${quien} disparó: ${corto}`;
+    }
   }
 }
+
+/** Cómo se nombra en un aviso la protección sin etiqueta que corta un corto (T45): la «maniobra» que corta es la TM. */
+const SIN_ETIQUETA_CORTO: Readonly<Record<Extract<AvisoSim, { tipo: "disparo_corto" }>["clase"], string>> = {
+  maniobra: "Termomagnética sin etiqueta",
+  guardamotor: "Guardamotor sin etiqueta",
+  fusible: "Fusible sin etiqueta",
+};

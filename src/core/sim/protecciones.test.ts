@@ -105,7 +105,7 @@ describe("protecciones (T44): qué responde al clic", () => {
     const s = entrar(motor("proteccion.fusible_tripolar", "F1", ["q:5", "q:6"]));
     expect([s.protecciones.size, s.fundidos.size]).toEqual([0, 0]);
     expect(conducen(s, "q")).toEqual([true, true, true]);
-    expect(s.netlist.protecciones).toEqual([{ comp: "q", etiqueta: "F1", clase: "fusible", polos: [0, 1, 2], bornes: [["1", "2"], ["3", "4"], ["5", "6"]], contactosTermico: [] }]);
+    expect(s.netlist.protecciones).toEqual([{ comp: "q", tipo: "proteccion.fusible_tripolar", etiqueta: "F1", clase: "fusible", polos: [0, 1, 2], bornes: [["1", "2"], ["3", "4"], ["5", "6"]], contactosTermico: [] }]);
   });
 
   it("un pulsador, una bobina o un componente que no está no son protecciones: tocar no hace nada", () => {

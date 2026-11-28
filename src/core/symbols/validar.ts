@@ -106,6 +106,8 @@ export function validarDefinicion(def: DefinicionSimbolo): string[] {
       errores.push("La zona de disparo sale de la caja del símbolo.");
     }
   }
+  // Corta un corto (T45): solo una protección lo dice.
+  if (def.corta !== undefined && def.elemento !== "proteccion") errores.push("Solo una protección dice si corta un corto.");
 
   if (def.bornes.length === 0) errores.push("El símbolo no tiene bornes.");
 

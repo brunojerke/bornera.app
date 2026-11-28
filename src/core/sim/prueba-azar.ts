@@ -23,7 +23,7 @@ export interface Armado {
   tope?: number;
 }
 
-export function generar(r: () => number, n: number, conPolos = false, conMando = false, conT40 = false, conT43 = false): Armado {
+export function generar(r: () => number, n: number, conPolos = false, conMando = false, conT40 = false, conT43 = false, conT45 = false): Armado {
   const entero = (a: number, b: number) => a + Math.floor(r() * (b - a + 1));
   const elegir = <T>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)]!;
   const componentes: Componente[] = [];
@@ -176,6 +176,67 @@ export function generar(r: () => number, n: number, conPolos = false, conMando =
         arriba[1]!.push({ comp: m, borne: "U2" });
         arriba[2]!.push({ comp: m, borne: "V2" });
       } else for (const b of ["U2", "V2", "W2"]) if (r() < 0.7) elegir(nodos).push({ comp: m, borne: b });
+    }
+  }
+  // Solo en el lote de T45: cortos detrás de protecciones. Una trifásica propia → 0 a 2 de 3 polos en
+  // serie (que cortan o no) → a veces dos en paralelo → a veces fusibles 1P en L1 y L3 → dos principales
+  // de las bobinas de arriba, uno derecho y otro con L1 y L3 cruzadas (sin enclavamiento), a veces con
+  // un motor. Y a veces, en el mando, L1 → una protección de un polo → un pulsador al neutro (fase-neutro).
+  // Fuera del recorrido de arriba: los otros lotes no cambian.
+  if (conT45) {
+    type Nodo = { comp: string; borne: string }[];
+    const t = poner("fuente.trifasica", "");
+    let linea: Nodo[] = ["L1", "L2", "L3"].map((b) => {
+      const nodo: Nodo = [{ comp: t, borne: b }];
+      nodos.push(nodo);
+      return nodo;
+    });
+    const tres = ["proteccion.termomagnetica_tripolar", "proteccion.guardamotor", "proteccion.fusible_tripolar", "maniobra.seccionador", "proteccion.diferencial_tripolar", "proteccion.termico"];
+    /** Una de 3 polos (o dos en paralelo) entre `linea` y una nueva. */
+    const enSerie = (ids: string[]) => {
+      const nueva: Nodo[] = [[], [], []];
+      nodos.push(...nueva);
+      for (const id of ids)
+        ["1", "3", "5"].forEach((b, k) => {
+          linea[k]!.push({ comp: id, borne: b });
+          nueva[k]!.push({ comp: id, borne: String(Number(b) + 1) });
+        });
+      linea = nueva;
+    };
+    for (let i = entero(0, 2); i > 0; i--) enSerie([poner(elegir(tres), r() < 0.1 ? "" : `Q${20 + i}`)]);
+    if (r() < 0.3) {
+      const tipo = elegir(tres);
+      enSerie([poner(tipo, "Q31"), poner(tipo, "Q32")]);
+    }
+    if (r() < 0.3) {
+      for (const k of [0, 2]) {
+        const f = poner("proteccion.fusible", `F3${k + 1}`);
+        const abajo: Nodo = [{ comp: f, borne: "2" }];
+        nodos.push(abajo);
+        linea[k]!.push({ comp: f, borne: "1" });
+        linea[k] = abajo;
+      }
+    }
+    const derecho = poner("contactor.principal", `K${entero(1, bobinas)}`);
+    const cruzado = poner("contactor.principal", `K${entero(1, bobinas)}`);
+    const salida: Nodo[] = [[], [], []];
+    nodos.push(...salida);
+    ["1", "3", "5"].forEach((b, k) => linea[k]!.push({ comp: derecho, borne: b }, { comp: cruzado, borne: b }));
+    ["2", "4", "6"].forEach((b, k) => {
+      salida[k]!.push({ comp: derecho, borne: b });
+      salida[2 - k]!.push({ comp: cruzado, borne: b });
+    });
+    if (r() < 0.4) {
+      const m = poner("motor.trifasico", "M45");
+      salida.forEach((nodo, k) => nodo.push({ comp: m, borne: "UVW"[k]! }));
+    }
+    if (r() < 0.5) {
+      const q = poner(elegir(["proteccion.fusible", "proteccion.termomagnetica_unipolar", "proteccion.fusible_tripolar"]), "F40");
+      const s = poner("pulsador.na", "S40");
+      pulsadores.push(s);
+      nodos[0]!.push({ comp: q, borne: "1" });
+      nodos.push([{ comp: q, borne: "2" }, { comp: s, borne: "13" }]);
+      nodos[1]!.push({ comp: s, borne: "14" });
     }
   }
   const cables: Cable[] = [];

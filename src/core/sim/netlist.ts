@@ -186,6 +186,8 @@ export const CLASE_PROTECCION: Readonly<Record<string, ClaseProteccion>> = {
  */
 export interface ProteccionNetlist {
   comp: string;
+  /** El tipo del símbolo (T45): el motor lee su definición (`corta`), que no se copia acá. */
+  tipo: string;
   /** Etiqueta normalizada ("" sin etiqueta). */
   etiqueta: string;
   clase: ClaseProteccion;
@@ -426,7 +428,7 @@ export function armarNetlist(hoja: Hoja): Netlist {
         indices?.push(contactos.length);
         contactos.push({ comp: c.id, polo, etiqueta, na, accionamiento, bornes, a, b });
       }
-      if (clase) protecciones.push({ comp: c.id, etiqueta, clase, polos: indices!, bornes: polos, contactosTermico: [] });
+      if (clase) protecciones.push({ comp: c.id, tipo: c.tipo, etiqueta, clase, polos: indices!, bornes: polos, contactosTermico: [] });
     }
     // Cargas: las de una bobina o una carga y, en un contacto, las de `cargas` (el sensor, T40).
     const pares = cargasDe(def);

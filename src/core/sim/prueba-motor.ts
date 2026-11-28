@@ -13,8 +13,15 @@
 // «id|polo» fundidos; la protección de un clic se busca recorriendo la lista,
 // y el contacto del térmico mira en cada cálculo si hay un térmico disparado
 // con su etiqueta.
+// T45: corto con disparo. Por grupo en corto: la distancia a la fuente sale de
+// relajar los contactos que conducen hasta que nada cambia (no un BFS), se
+// prueban todas las candidatas abriéndolas en el estado y recalculando, y de
+// las que cortan se quedan las de mayor distancia (no se recorre por niveles).
 // Solo lo importan los tests: el código de la app no lo usa.
+import { buscarSimbolo } from "../symbols";
 import type { Netlist } from "./netlist";
+
+type AvisoLento = { tipo: string; [k: string]: unknown };
 
 export interface FotoLenta {
   pulsados: string[];
@@ -192,7 +199,82 @@ export class SimulacionLenta {
     return { conducen, grupoDe, grupos, potsDe, unico, encendidas, deseado, enCorto };
   }
 
-  private correr(previos: { tipo: string; [k: string]: unknown }[] = []): void {
+  /** Nombres de unos potenciales, como en «Cortocircuito entre…». */
+  private nombres(potenciales: number[]): string[] {
+    const ps = potenciales.map((p) => this.n.potenciales[p]!);
+    return ps.map((p) => (ps.some((q) => q !== p && q.nombre === p.nombre) ? `${p.papel === "fase" ? "Fase" : "Neutro"} ${p.nombre}` : p.nombre));
+  }
+
+  /**
+   * Qué dispara un corto (T45): por grupo en corto, las protecciones que cortan
+   * que, abiertas solas, lo cortan, y de esas las de mayor distancia a la
+   * fuente. null si algún grupo no tiene ninguna.
+   */
+  private cortar(r: ReturnType<SimulacionLenta["recalcular"]>): { k: number; polos: number[]; lados: number[]; potenciales: number[] }[] | null {
+    const n = this.n;
+    const elegidas = new Map<number, { k: number; polos: number[]; lados: number[]; potenciales: number[] }>();
+    for (let g = 0; g < r.grupos.length; g++) {
+      if (!r.enCorto[g]) continue;
+      const miembros = r.grupos[g]!;
+      if (miembros.some((red) => n.redes[red]!.potenciales.length >= 2)) return null;
+      // Distancias: relajar hasta que nada cambie.
+      const dist = new Map<number, number>(miembros.filter((red) => n.redes[red]!.potenciales.length > 0).map((red) => [red, 0]));
+      for (let cambio = true; cambio; ) {
+        cambio = false;
+        n.contactos.forEach((c, j) => {
+          if (!r.conducen[j] || r.grupoDe[c.a] !== g) return;
+          for (const [x, y] of [
+            [c.a, c.b],
+            [c.b, c.a],
+          ] as const) {
+            const dx = dist.get(x);
+            if (dx !== undefined && (dist.get(y) ?? Infinity) > dx + 1) {
+              dist.set(y, dx + 1);
+              cambio = true;
+            }
+          }
+        });
+      }
+      const cortan: { k: number; d: number; polos: number[]; lados: number[] }[] = [];
+      n.protecciones.forEach((p, k) => {
+        if (buscarSimbolo(p.tipo)?.corta !== true) return;
+        const enGrupo = p.polos.map((c, polo) => ({ c, polo })).filter(({ c }) => c >= 0 && r.conducen[c] && r.grupoDe[n.contactos[c]!.a] === g);
+        if (enGrupo.length === 0) return;
+        const d = Math.max(...enGrupo.map(({ c }) => Math.min(dist.get(n.contactos[c]!.a)!, dist.get(n.contactos[c]!.b)!)));
+        const fusible = p.clase === "fusible";
+        // Abrirla sola en el estado, recalcular y volver atrás.
+        const antes = new Map(this.estados);
+        const fundidosAntes = new Set(this.fundidos);
+        if (fusible) for (const { polo } of enGrupo) this.fundidos.add(`${p.comp}|${polo}`);
+        else this.estados.set(p.comp, "disparada");
+        const prueba = this.recalcular();
+        this.estados = antes;
+        this.fundidos = fundidosAntes;
+        if (miembros.some((red) => prueba.enCorto[prueba.grupoDe[red]!])) return;
+        const lados = enGrupo.map(({ c }) => {
+          const x = n.contactos[c]!;
+          return dist.get(x.b)! < dist.get(x.a)! ? x.b : x.a;
+        });
+        cortan.push({ k, d, polos: fusible ? enGrupo.map(({ polo }) => polo) : [], lados: fusible ? lados : [] });
+      });
+      if (cortan.length === 0) return null;
+      const lejos = Math.max(...cortan.map((c) => c.d));
+      const potenciales = [...new Set(miembros.flatMap((red) => n.redes[red]!.potenciales))];
+      for (const c of cortan.filter((x) => x.d === lejos)) {
+        const e = elegidas.get(c.k) ?? { k: c.k, polos: [], lados: [], potenciales: [] };
+        c.polos.forEach((polo, j) => {
+          if (e.polos.includes(polo)) return;
+          e.polos.push(polo);
+          e.lados.push(c.lados[j]!);
+        });
+        e.potenciales = [...new Set([...e.potenciales, ...potenciales])];
+        elegidas.set(c.k, e);
+      }
+    }
+    return [...elegidas.values()].sort((a, b) => a.k - b.k);
+  }
+
+  private correr(previos: AvisoLento[] = []): void {
     const n = this.n;
     this.nuevos = [...previos];
     this.avisos.push(...previos);
@@ -200,17 +282,52 @@ export class SimulacionLenta {
     const cambiadas: number[] = [];
     let antes: number[] = [];
     let ultima = -1;
+    let hechos = 0;
     let r = this.recalcular();
-    for (let paso = 0; ; paso++) {
+    for (;;) {
       const quieren = n.bobinas.map((_, g) => g).filter((g) => r.deseado[g] !== this.tension[g]);
       for (const q of antes) if (q !== ultima && !quieren.includes(q)) this.avisar({ tipo: "carrera", etiquetas: [n.bobinas[ultima]!.etiqueta, n.bobinas[q]!.etiqueta] });
       if (r.enCorto.some((x) => x)) {
-        const redes = n.redes.map((_, i) => i).filter((i) => r.enCorto[r.grupoDe[i]!]);
-        const potenciales = [...new Set(redes.flatMap((i) => n.redes[i]!.potenciales))].sort((a, b) => a - b);
-        const ps = potenciales.map((p) => n.potenciales[p]!);
-        const nombres = ps.map((p) => (ps.some((q) => q !== p && q.nombre === p.nombre) ? `${p.papel === "fase" ? "Fase" : "Neutro"} ${p.nombre}` : p.nombre));
-        this.detenida = { tipo: "corto", redes, potenciales, nombres };
-        break;
+        const disparos = this.cortar(r);
+        if (disparos === null) {
+          const redes = n.redes.map((_, i) => i).filter((i) => r.enCorto[r.grupoDe[i]!]);
+          const potenciales = [...new Set(redes.flatMap((i) => n.redes[i]!.potenciales))].sort((a, b) => a - b);
+          this.detenida = { tipo: "corto", redes, potenciales, nombres: this.nombres(potenciales) };
+          break;
+        }
+        // T45: dispara y sigue con otro circuito (sin ciclos ni carreras de antes).
+        for (const d of disparos) {
+          const p = n.protecciones[d.k]!;
+          if (p.clase === "fusible") for (const polo of d.polos) this.fundidos.add(`${p.comp}|${polo}`);
+          else this.estados.set(p.comp, "disparada");
+        }
+        r = this.recalcular();
+        for (const d of disparos) {
+          const p = n.protecciones[d.k]!;
+          const fusible = p.clase === "fusible";
+          const orden = d.polos.map((polo, j) => ({ polo, lado: d.lados[j]! })).sort((a, b) => a.polo - b.polo);
+          const donde = orden.map(({ polo, lado }) => {
+            const c = n.contactos[p.polos[polo]!]!;
+            const pot = r.unico(lado) ?? r.unico(lado === c.a ? c.b : c.a);
+            return pot !== null ? n.potenciales[pot]!.nombre : p.bornes[polo]!.join("-");
+          });
+          const a = {
+            tipo: "disparo_corto",
+            comp: p.comp,
+            etiqueta: p.etiqueta,
+            clase: p.clase,
+            polos: fusible ? orden.map((x) => x.polo) : [],
+            donde: fusible ? donde : [],
+            nombres: this.nombres([...d.potenciales].sort((x, y) => x - y)),
+          };
+          this.avisos.push(a);
+          this.nuevos.push(a);
+        }
+        vistos.length = 0;
+        cambiadas.length = 0;
+        antes = [];
+        ultima = -1;
+        continue;
       }
       if (quieren.length === 0) {
         r.grupos.forEach((miembros, g) => {
@@ -251,7 +368,7 @@ export class SimulacionLenta {
         this.detenida = { tipo: "oscila", etiquetas: ciclo.map((g) => n.bobinas[g]!.etiqueta) };
         break;
       }
-      if (paso >= this.tope) {
+      if (hechos >= this.tope) {
         this.detenida = { tipo: "tope", pasos: this.tope };
         break;
       }
@@ -259,6 +376,7 @@ export class SimulacionLenta {
       ultima = quieren[0]!;
       this.tension[ultima] = !this.tension[ultima];
       cambiadas.push(ultima);
+      hechos++;
       antes = quieren;
       r = this.recalcular();
     }

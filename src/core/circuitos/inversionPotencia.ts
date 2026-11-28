@@ -12,6 +12,9 @@
 //   una T de los cables Q1–K1 y sus salidas llegan con una T a los de K1–F2.
 // - Etiquetas, codos fijos y `prepararCable` contra la hoja de ese momento:
 //   si W no dejaría un cable, el armado tira.
+// - `inversionCorto()` (T45): la misma sin el enclavamiento (sin los NC de K1
+//   y K2 en el mando; cada pulsador va directo a su bobina). Apretar S1 y S2
+//   cierra K1 y K2: corto entre L1 y L3 en la potencia, que dispara Q1.
 
 import { indexarHoja } from "../model/cables";
 import { CambiarEtiqueta, cablear, colocar } from "../model/comandos";
@@ -22,6 +25,8 @@ import { buscarSimbolo, type Rotacion } from "../symbols";
 
 /** Metadatos fijos: el mismo documento en cada armado (también para el archivo congelado). */
 export const META_INVERSION_POTENCIA = { titulo: "Inversión de giro con potencia", autor: "", fecha: "2026-11-25" } as const;
+/** Los de la inversión sin enclavamiento (T45). */
+export const META_INVERSION_CORTO = { titulo: "Inversión sin enclavamiento (corto)", autor: "", fecha: "2026-11-28" } as const;
 
 /** Cuánto baja el mando respecto de `inversion.ts`: lugar para F1 y el 95-96. */
 const DY = 12;
@@ -60,8 +65,30 @@ export interface InversionPotencia {
   comp: ComponentesInversionPotencia;
 }
 
+/** La inversión sin enclavamiento (T45): sin los NC de K1 y K2. */
+export type ComponentesInversionCorto = Omit<ComponentesInversionPotencia, "k1AuxiliarNC" | "k2AuxiliarNC">;
+
+export interface InversionCorto {
+  doc: Documento;
+  historial: Historial;
+  comp: ComponentesInversionCorto;
+}
+
 export function inversionPotencia(): InversionPotencia {
-  const doc = crearDocumento({ ...META_INVERSION_POTENCIA });
+  const { doc, historial, comp } = armar(true);
+  return { doc, historial, comp: comp as ComponentesInversionPotencia };
+}
+
+/** La inversión con potencia sin enclavamiento (T45): K1 y K2 pueden cerrarse juntos. */
+export function inversionCorto(): InversionCorto {
+  const { doc, historial, comp } = armar(false);
+  const { k1AuxiliarNC: _k1, k2AuxiliarNC: _k2, ...resto } = comp;
+  return { doc, historial, comp: resto };
+}
+
+/** Con `enclavamiento`, la de T36; sin él, sin los NC (cada pulsador directo a su bobina) y con sus metadatos. */
+function armar(enclavamiento: boolean): { doc: Documento; historial: Historial; comp: ComponentesInversionCorto & Partial<ComponentesInversionPotencia> } {
+  const doc = crearDocumento({ ...(enclavamiento ? META_INVERSION_POTENCIA : META_INVERSION_CORTO) });
   const historial = new Historial(doc);
 
   const poner = (tipo: string, x: number, y: number, etiqueta: string | null, rot: Rotacion = 0): string => {
@@ -80,12 +107,12 @@ export function inversionPotencia(): InversionPotencia {
   const s0 = poner("pulsador.nc", 0, 5 + DY, "S0");
   const s1 = poner("pulsador.na", 0, 11 + DY, "S1");
   const k1Auxiliar = poner("contactor.auxiliar_na", 10, 11 + DY, "K1");
-  const k2AuxiliarNC = poner("contactor.auxiliar_nc", 0, 17 + DY, "K2");
+  const k2AuxiliarNC = enclavamiento ? poner("contactor.auxiliar_nc", 0, 17 + DY, "K2") : undefined;
   const k1Bobina = poner("contactor.bobina", 0, 28 + DY, "K1");
   const h1 = poner("senalizacion.lampara", 16, 28 + DY, "H1");
   const s2 = poner("pulsador.na", DX, 11 + DY, "S2");
   const k2Auxiliar = poner("contactor.auxiliar_na", DX + 10, 11 + DY, "K2");
-  const k1AuxiliarNC = poner("contactor.auxiliar_nc", DX, 17 + DY, "K1");
+  const k1AuxiliarNC = enclavamiento ? poner("contactor.auxiliar_nc", DX, 17 + DY, "K1") : undefined;
   const k2Bobina = poner("contactor.bobina", DX, 28 + DY, "K2");
   const h2 = poner("senalizacion.lampara", DX + 16, 28 + DY, "H2");
   const neutro = poner("fuente.neutro", 0, 39 + DY, null, 180);
@@ -118,16 +145,19 @@ export function inversionPotencia(): InversionPotencia {
   // Rama de K1 (la de `inversion.ts`, corrida DY).
   tender(borne(s0, "12"), borne(s1, "13"));
   const w3 = tender(borne(s0, "12"), borne(k1Auxiliar, "13"), [[10, 7 + DY]]);
-  tender(borne(s1, "14"), borne(k2AuxiliarNC, "21"));
+  // Sin enclavamiento (T45), S1 va directo a la bobina: ese cable es el de la T de H1.
+  const w6 = k2AuxiliarNC ? undefined : tender(borne(s1, "14"), borne(k1Bobina, "A1"));
+  if (k2AuxiliarNC) tender(borne(s1, "14"), borne(k2AuxiliarNC, "21"));
   tender(borne(k1Auxiliar, "14"), borne(s1, "14"));
-  const w6 = tender(borne(k2AuxiliarNC, "22"), borne(k1Bobina, "A1"));
+  const w6b = k2AuxiliarNC ? tender(borne(k2AuxiliarNC, "22"), borne(k1Bobina, "A1")) : w6!;
   const w7 = tender(borne(k1Bobina, "A2"), borne(neutro, "N"));
-  tender(enCable(w6, 0, 22 + DY), borne(h1, "X1"), [[16, 22 + DY]]);
+  tender(enCable(w6b, 0, 22 + DY), borne(h1, "X1"), [[16, 22 + DY]]);
   tender(enCable(w7, 0, 34 + DY), borne(h1, "X2"), [[16, 34 + DY]]);
   // Rama de K2.
-  tender(borne(s2, "14"), borne(k1AuxiliarNC, "21"));
+  const w12a = k1AuxiliarNC ? undefined : tender(borne(s2, "14"), borne(k2Bobina, "A1"));
+  if (k1AuxiliarNC) tender(borne(s2, "14"), borne(k1AuxiliarNC, "21"));
   tender(borne(k2Auxiliar, "14"), borne(s2, "14"));
-  const w12 = tender(borne(k1AuxiliarNC, "22"), borne(k2Bobina, "A1"));
+  const w12 = k1AuxiliarNC ? tender(borne(k1AuxiliarNC, "22"), borne(k2Bobina, "A1")) : w12a!;
   tender(enCable(w12, DX, 22 + DY), borne(h2, "X1"), [[DX + 16, 22 + DY]]);
   const w14 = tender(borne(s2, "13"), borne(k2Auxiliar, "13"), [
     [DX, 7 + DY],
@@ -168,19 +198,19 @@ export function inversionPotencia(): InversionPotencia {
   tender(borne(f2, "4"), borne(m1, "V"));
   tender(borne(f2, "6"), borne(m1, "W"));
 
-  const comp: ComponentesInversionPotencia = {
+  const comp: ComponentesInversionCorto & Partial<ComponentesInversionPotencia> = {
     fase,
     f1,
     f2Contacto,
     s0,
     s1,
     k1Auxiliar,
-    k2AuxiliarNC,
+    ...(k2AuxiliarNC ? { k2AuxiliarNC } : {}),
     k1Bobina,
     h1,
     s2,
     k2Auxiliar,
-    k1AuxiliarNC,
+    ...(k1AuxiliarNC ? { k1AuxiliarNC } : {}),
     k2Bobina,
     h2,
     neutro,

@@ -11,6 +11,12 @@
 // contactos y cargas en serie y 150 circuitos al azar (semilla 405) con los 38
 // tipos, cada uno con pulsar y soltar de cada pulsador; además, los tres lotes
 // de `motor-azar.test.ts` (semillas 30, 34 y 36), con sus mismas acciones.
+//
+// T45 (corto con disparo): con un corto detrás de una TM, un guardamotor o un
+// fusible, ahora dispara y sigue (alcance aprobado). Las instantáneas se
+// comparan con el motor sin disparo (`sinDisparo`: ninguna protección corta),
+// que tiene que dar lo mismo que `5aeec6a`; y aparte se exige que, con disparo,
+// cada circuito cambie solo a partir de un paso en que antes se detenía por corto.
 // @ts-expect-error sin el paquete @types/node (como vite.config.js)
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -76,10 +82,15 @@ function fotoVieja(s: Simulacion) {
   };
 }
 
-/** Entra, y pulsa (y suelta, si no es enclavado) cada pulsador en orden; un enclavado se libera al final. */
-function correr(h: Hoja) {
+/** La netlist con las protecciones que no cortan (T45: `corta` sale del tipo): el motor de antes, que con un corto se detiene. */
+function sinDisparo(n: Netlist): Netlist {
+  return { ...n, protecciones: n.protecciones.map((p) => ({ ...p, tipo: "" })) };
+}
+
+/** Entra, y pulsa (y suelta, si no es enclavado) cada pulsador en orden; un enclavado se libera al final. Sin `disparo`, como antes de T45. */
+function correr(h: Hoja, disparo = false) {
   const n = armarNetlist(h);
-  let s = iniciar(n);
+  let s = iniciar(disparo ? n : sinDisparo(n));
   const fotos = [fotoVieja(s)];
   const encl = enclavados(n);
   const lista = [...pulsables(n)].sort();
@@ -169,14 +180,14 @@ function enSerie(): Hoja {
   };
 }
 
-/** Un lote de `motor-azar.test.ts`, con las mismas acciones al azar: 200 circuitos, 10 acciones. */
-function lote(semilla: number, conPolos: boolean, conMando: boolean) {
+/** Un lote de `motor-azar.test.ts`, con las mismas acciones al azar: 200 circuitos, 10 acciones. Sin `disparo`, como antes de T45. */
+function lote(semilla: number, conPolos: boolean, conMando: boolean, disparo = false) {
   const r = azar(semilla);
   const salida = [];
   for (let n = 0; n < 200; n++) {
     const { hoja, pulsadores, tope } = generarLote(r, n, conPolos, conMando);
     const netlist = armarNetlist(hoja);
-    let s = iniciar(netlist, tope === undefined ? {} : { tope });
+    let s = iniciar(disparo ? netlist : sinDisparo(netlist), tope === undefined ? {} : { tope });
     const fotos = [fotoVieja(s)];
     for (let a = 0; a < 10; a++) {
       const cuales = pulsadores.filter(() => r() < 0.5);
@@ -218,16 +229,18 @@ describe("no regresión de T40: los 38 símbolos de antes, como en 5aeec6a", () 
     // Un .brn con tipos de T40 o posteriores no existía en `5aeec6a`: queda afuera (C1 suma biblioteca2.brn).
     // Un tipo desconocido (`simbolo-desconocido.brn.json`) sí entra: es del corpus.
     const nuevo = (tipo: string) => buscarSimbolo(tipo) !== undefined && !TIPOS_38.includes(tipo);
+    // Un .brn de referencia posterior a `5aeec6a` con los tipos de antes, tampoco (T45: la inversión sin enclavamiento).
+    const posteriores = new Set(["inversion-corto.brn"]);
     const afuera: string[] = [];
     for (const [nombre, url] of nombres) {
       const doc = await abrir(url);
-      if (doc.hojas.some((h) => h.componentes.some((c) => nuevo(c.tipo)))) {
+      if (posteriores.has(nombre) || doc.hojas.some((h) => h.componentes.some((c) => nuevo(c.tipo)))) {
         afuera.push(nombre);
         continue;
       }
       salida.push(`${nombre}\n${lineas(doc.hojas.map((h) => correr(h)))}`);
     }
-    expect(afuera).toEqual(["biblioteca2.brn"]);
+    expect(afuera).toEqual(["biblioteca2.brn", "inversion-corto.brn"]);
     await expect(salida.join("")).toMatchFileSnapshot("./__snapshots__/no-regresion-T40-corpus.txt");
   });
 
@@ -244,6 +257,32 @@ describe("no regresión de T40: los 38 símbolos de antes, como en 5aeec6a", () 
     [36, true, true],
   ])("lote de motor-azar con semilla %i", async (semilla, conPolos, conMando) => {
     await expect(lineas(lote(semilla, conPolos, conMando))).toMatchFileSnapshot(`./__snapshots__/no-regresion-T40-lote${semilla}.txt`);
+  });
+});
+
+describe("no regresión de T40 con el corto con disparo (T45)", () => {
+  it("con disparo, cada circuito cambia solo desde un paso en que antes se detenía por corto", () => {
+    const r = azar(405);
+    const hojas = [enSerie(), ...Array.from({ length: 150 }, (_, i) => generar(r, i))];
+    const pares = [
+      ...hojas.map((h) => [correr(h), correr(h, true)] as const),
+      ...([30, 34, 36] as const).flatMap((semilla) => {
+        const [conPolos, conMando] = [semilla !== 30, semilla === 36];
+        const antes = lote(semilla, conPolos, conMando);
+        const ahora = lote(semilla, conPolos, conMando, true);
+        return antes.map((a, i) => [a, ahora[i]!] as const);
+      }),
+    ];
+    let cambian = 0;
+    for (const [i, [antes, ahora]] of pares.entries()) {
+      expect(ahora.netlist, `circuito ${i}: la netlist`).toEqual(antes.netlist);
+      const k = antes.fotos.findIndex((f, j) => JSON.stringify(f) !== JSON.stringify(ahora.fotos[j]));
+      if (k < 0) continue;
+      cambian++;
+      expect(antes.fotos[k]!.detenida?.tipo, `circuito ${i}, paso ${k}: cambia sin un corto antes`).toBe("corto");
+    }
+    // Los hay: los lotes tienen cortos detrás de protecciones.
+    expect(cambian).toBeGreaterThan(0);
   });
 });
 

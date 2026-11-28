@@ -168,6 +168,13 @@ export type DefinicionSimbolo = Comportamiento & {
    * protección, dentro de `tamano` (`validarDefinicion`).
    */
   zonaDisparo?: { x: number; y: number; ancho: number; alto: number };
+  /**
+   * Corta un cortocircuito en Simular (T45, D-6b-7 A): la termomagnética y el
+   * guardamotor se disparan, el fusible funde; el seccionador, el diferencial
+   * y el térmico no (false). Lo dice cada protección; solo en una protección
+   * (`validarDefinicion`). No va al `.brn` ni a la netlist.
+   */
+  corta?: boolean;
   bornes: Borne[];
   /**
    * Polos de un contacto o de una protección (T34, T35 D13-A): pares de

@@ -460,6 +460,7 @@ function termomagnetica(tipo: string, nombre: string, xs: readonly number[]): De
     nombre,
     subgrupo: "proteccion",
     elemento: "proteccion",
+    corta: true,
     prefijoEtiqueta: "Q",
     tamano: { ancho: 2 * n, alto: 4 },
     primitivas: [
@@ -537,6 +538,7 @@ function diferencial(tipo: string, nombre: string, xs: readonly number[], neutro
     nombre,
     subgrupo: "proteccion",
     elemento: "proteccion",
+    corta: false,
     prefijoEtiqueta: "Q",
     tamano: { ancho: 2 * n + 2, alto: 6 },
     primitivas: [
@@ -580,6 +582,7 @@ export const GUARDAMOTOR: DefinicionSimbolo = {
   nombre: "Guardamotor",
   subgrupo: "proteccion",
   elemento: "proteccion",
+  corta: true,
   prefijoEtiqueta: "Q",
   tamano: { ancho: 8, alto: 4 },
   primitivas: [
@@ -608,6 +611,7 @@ export const SECCIONADOR: DefinicionSimbolo = {
   nombre: "Seccionador",
   subgrupo: "maniobra",
   elemento: "proteccion",
+  corta: false,
   prefijoEtiqueta: "Q",
   tamano: { ancho: 6, alto: 4 },
   primitivas: [
@@ -631,6 +635,7 @@ export const FUSIBLE_TRIPOLAR: DefinicionSimbolo = {
   nombre: "Fusible tripolar",
   subgrupo: "proteccion",
   elemento: "proteccion",
+  corta: true,
   prefijoEtiqueta: "F",
   tamano: { ancho: 6, alto: 4 },
   primitivas: multipolar([linea(0, -2, 0, 2), { forma: "rectangulo", x: -0.4, y: -1, ancho: 0.8, alto: 2 }], POLOS_X),
@@ -649,6 +654,7 @@ export const TERMICO: DefinicionSimbolo = {
   nombre: "Relé térmico",
   subgrupo: "proteccion",
   elemento: "proteccion",
+  corta: false,
   prefijoEtiqueta: "F",
   tamano: { ancho: 6, alto: 4 },
   primitivas: [
@@ -971,6 +977,7 @@ export const FUSIBLE: DefinicionSimbolo = {
   nombre: "Fusible",
   subgrupo: "alimentacion",
   elemento: "proteccion",
+  corta: true,
   prefijoEtiqueta: "F",
   tamano: { ancho: 2, alto: 4 },
   primitivas: [linea(0, -2, 0, 2), { forma: "rectangulo", x: -0.4, y: -1, ancho: 0.8, alto: 2 }],

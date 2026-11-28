@@ -772,7 +772,7 @@ describe("motor: protecciones que conducen (T36, D17-A y D18-A)", () => {
     expect(s.avisos).toEqual([]);
   });
 
-  it("una termomagnética entre L1 y L2: «Cortocircuito entre L1 y L2» al entrar (conduce como un cable)", () => {
+  it("una termomagnética entre L1 y L2: conduce como un cable y dispara al entrar, «Q1 disparó: cortocircuito entre L1 y L2» (T45, ajuste 5)", () => {
     const h = circuito(
       [
         ["t", "fuente.trifasica"],
@@ -782,7 +782,7 @@ describe("motor: protecciones que conducen (T36, D17-A y D18-A)", () => {
     );
     const s = entrar(h);
     expect(s.netlist.enCorto).toEqual([]);
-    expect(textos(s.avisos)).toEqual(["Cortocircuito entre L1 y L2"]);
+    expect([s.detenida, s.protecciones.get("q"), s.conducen, textos(s.avisos)]).toEqual([null, "disparada", [false], ["Q1 disparó: cortocircuito entre L1 y L2"]]);
   });
 
   it("marcha-parada con el fusible F1 en el mando: L – F1 – S0 – S1 – K1 – N arranca y retiene como sin él", () => {
