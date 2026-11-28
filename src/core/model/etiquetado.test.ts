@@ -109,6 +109,10 @@ describe("titular y prefijo", () => {
       ["valvula.monoestable", true, "Y"],
       ["valvula.biestable", true, "Y"],
       ["motor.continua", true, "M"],
+      ["rele.fases", true, "F"],
+      ["proteccion.sobrecorriente", true, "F"],
+      ["rele.contacto_na", false, null],
+      ["rele.contacto_nc", false, null],
     ]);
   });
 
@@ -153,6 +157,8 @@ describe("titular y prefijo", () => {
       ["valvula.monoestable", 1],
       ["valvula.biestable", 1],
       ["motor.continua", 1],
+      ["rele.fases", 1],
+      ["proteccion.sobrecorriente", 1],
     ]);
     expect(primerNumeroDe(buscarSimbolo(DESCONOCIDO))).toBe(1);
   });

@@ -1,4 +1,4 @@
-// Nombres de bornes contra el dibujo (C1 de la biblioteca 2): en los 49 símbolos,
+// Nombres de bornes contra el dibujo (C1 de la biblioteca 2): en los 53 símbolos (T46),
 // en reposo y accionados, la caja aproximada del nombre de cada borne queda a
 // 0,1 de grilla o más de toda primitiva que no sea su propia conexión.
 //
@@ -201,8 +201,8 @@ describe("nombres de bornes contra el dibujo (C1, sin excepciones desde T41)", (
     expect(cerca.map(([q, m]) => `${q}: ${m.toFixed(2)}`)).toEqual([]);
   });
 
-  it("mide los 49 símbolos con nombres visibles", () => {
-    expect(SIMBOLOS).toHaveLength(49);
+  it("mide los 53 símbolos con nombres visibles", () => {
+    expect(SIMBOLOS).toHaveLength(53);
     expect(todos.length).toBeGreaterThan(100);
   });
 

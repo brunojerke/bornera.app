@@ -87,7 +87,8 @@ export type Accionamiento =
   | "bobina" // sigue a la bobina con su misma etiqueta (K1)
   | "manual_momentaneo" // pulsador
   | "manual_enclavado" // interruptor / selector
-  | "termico"; // contactos 95-96 (NC) y 97-98 (NA) del relé térmico
+  | "termico" // contactos 95-96 (NC) y 97-98 (NA) del relé térmico
+  | "rele"; // contactos 11-14 (NA) y 11-12 (NC) del relé de fases o del de sobrecorriente (T46)
 
 /**
  * Solo los contactos llevan accionamiento; en el resto no se admite.

@@ -17,9 +17,15 @@
 // relajar los contactos que conducen hasta que nada cambia (no un BFS), se
 // prueban todas las candidatas abriéndolas en el estado y recalculando, y de
 // las que cortan se quedan las de mayor distancia (no se recorre por niveles).
+// T46: relés. El de fases mira la secuencia con las rotaciones, como el motor,
+// e itera con las bobinas en una lista de «actores» ordenada por etiqueta (no
+// con un rango armado de antemano); avisa al pasar a falta o a invertida en
+// un estado estable. El de sobrecorriente, como el térmico: el contacto 11-14
+// u 11-12 busca en cada cálculo un 51 disparado o un relé de fases con su
+// etiqueta.
 // Solo lo importan los tests: el código de la app no lo usa.
 import { buscarSimbolo } from "../symbols";
-import type { Netlist } from "./netlist";
+import { compararEtiquetas, type Netlist } from "./netlist";
 
 type AvisoLento = { tipo: string; [k: string]: unknown };
 
@@ -31,6 +37,7 @@ export interface FotoLenta {
   posiciones: boolean[];
   potencialDeRed: (number | null)[];
   giros: number[];
+  fases: boolean[];
   protecciones: [string, string][];
   fundidos: string[];
   detenida: unknown;
@@ -44,6 +51,12 @@ export class SimulacionLenta {
   private posiciones: boolean[];
   private giros: number[] = [];
   private faltas: boolean[];
+  /** Relés de fases accionados (T46). */
+  private fases: boolean[];
+  /** Relés de fases: su estado en el último estado estable (T46). */
+  private estadosFases: string[];
+  /** Bobinas (0…B−1) y relés de fases (B…), por etiqueta en orden natural (T46). */
+  private orden: number[];
   /** Protecciones abiertas o disparadas (T44), por id. */
   private estados = new Map<string, string>();
   /** Polos fundidos (T44): «id|polo». */
@@ -56,9 +69,13 @@ export class SimulacionLenta {
 
   constructor(
     private readonly n: Netlist,
-    private readonly tope: number = 2 * n.bobinas.length + 50,
+    private readonly tope: number = 2 * (n.bobinas.length + n.relesFases.length) + 50,
   ) {
     this.tension = n.bobinas.map(() => false);
+    this.fases = n.relesFases.map(() => false);
+    this.estadosFases = n.relesFases.map(() => "sin");
+    const B = n.bobinas.length;
+    this.orden = [...n.bobinas.map((_, g) => g), ...n.relesFases.map((_, k) => B + k)].sort((x, y) => compararEtiquetas(this.etiqueta(x), this.etiqueta(y)) || x - y);
     this.posiciones = n.valvulas.map(() => false);
     this.faltas = n.motores.map(() => false);
     this.ultimo = { conducen: [], encendidas: [], potencialDeRed: [] };
@@ -87,7 +104,7 @@ export class SimulacionLenta {
     this.nuevos = [];
     if (this.detenida) return;
     const n = this.n;
-    const p = n.protecciones.find((x) => x.comp === comp) ?? n.protecciones.find((x) => x.clase === "termico" && x.contactosTermico.includes(comp));
+    const p = n.protecciones.find((x) => x.comp === comp) ?? n.protecciones.find((x) => (x.clase === "termico" || x.clase === "sobrecorriente") && x.contactosTermico.includes(comp));
     if (!p) return;
     const e = this.estados.get(p.comp);
     const polo = Math.min(Math.max(0, Math.trunc(toque.polo)), Math.max(0, p.polos.length - 1));
@@ -103,8 +120,8 @@ export class SimulacionLenta {
         this.fundidos.add(k);
         previos.push({ tipo: "fundido", comp: p.comp, etiqueta: p.etiqueta, polo, donde });
       }
-    } else if (p.clase === "termico" || ((p.clase === "diferencial" || p.clase === "guardamotor") && toque.disparo)) {
-      if (e === "disparada" && p.clase === "termico") this.estados.delete(p.comp);
+    } else if (p.clase === "termico" || p.clase === "sobrecorriente" || ((p.clase === "diferencial" || p.clase === "guardamotor") && toque.disparo)) {
+      if (e === "disparada" && (p.clase === "termico" || p.clase === "sobrecorriente")) this.estados.delete(p.comp);
       else if (e !== undefined) return;
       else {
         this.estados.set(p.comp, "disparada");
@@ -124,6 +141,7 @@ export class SimulacionLenta {
       posiciones: [...this.posiciones],
       potencialDeRed: this.ultimo.potencialDeRed,
       giros: [...this.giros],
+      fases: [...this.fases],
       protecciones: [...this.estados].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
       fundidos: [...this.fundidos].sort(),
       detenida: this.detenida,
@@ -141,6 +159,47 @@ export class SimulacionLenta {
     this.nuevos.push(a);
   }
 
+  /** La etiqueta de un actor: bobina o relé de fases (T46). */
+  private etiqueta(a: number): string {
+    const B = this.n.bobinas.length;
+    return a < B ? this.n.bobinas[a]!.etiqueta : this.n.relesFases[a - B]!.etiqueta;
+  }
+
+  /** El estado de un actor: tensión de la bobina o relé de fases accionado. */
+  private actual(a: number): boolean {
+    const B = this.n.bobinas.length;
+    return a < B ? this.tension[a]! : this.fases[a - B]!;
+  }
+
+  private invertir(a: number): void {
+    const B = this.n.bobinas.length;
+    if (a < B) this.tension[a] = !this.tension[a];
+    else this.fases[a - B] = !this.fases[a - B];
+  }
+
+  /**
+   * Secuencia de tres redes (U, V y W; L1, L2 y L3): «sin» fases, «falta» (1 o
+   * 2 distintas), «directa» (una rotación del orden de menor a mayor) o
+   * «invertida».
+   */
+  private secuencia(redes: readonly number[], r: ReturnType<SimulacionLenta["recalcular"]>): string {
+    const n = this.n;
+    const fases = [0, 1, 2].map((b) => {
+      const p = redes[b]! >= 0 ? r.unico(redes[b]!) : null;
+      return p !== null && n.potenciales[p]!.papel === "fase" ? p : null;
+    });
+    if (fases.every((p) => p === null)) return "sin";
+    const distintas = [...new Set(fases)].filter((p): p is number => p !== null).sort((a, b) => a - b);
+    if (fases.includes(null) || distintas.length < 3) return "falta";
+    const [a, b, c] = distintas as [number, number, number];
+    const rotaciones = [
+      [a, b, c],
+      [b, c, a],
+      [c, a, b],
+    ];
+    return rotaciones.some((x) => x.every((p, k) => p === fases[k])) ? "directa" : "invertida";
+  }
+
   /** Un recálculo con las bobinas quietas. */
   private recalcular() {
     const n = this.n;
@@ -148,12 +207,18 @@ export class SimulacionLenta {
       let activo = false;
       if (c.accionamiento === "manual_momentaneo" || c.accionamiento === "manual_enclavado") activo = this.pulsados.has(c.comp);
       else if (c.accionamiento === null) {
-        // Protección (T44): cerrada salvo abierta, disparada (menos el térmico, que no abre sus polos) o fundida.
-        const termico = n.protecciones.find((x) => x.comp === c.comp)?.clase === "termico";
+        // Protección (T44): cerrada salvo abierta, disparada (menos el térmico y el 51, T46, que no abren sus polos) o fundida.
+        const clase = n.protecciones.find((x) => x.comp === c.comp)?.clase;
+        const termico = clase === "termico" || clase === "sobrecorriente";
         activo = !(this.estados.has(c.comp) && !termico) && !this.fundidos.has(`${c.comp}|${c.polo}`);
       } else if (c.accionamiento === "termico") {
         // 95-96 y 97-98 (T44): accionados con un térmico disparado de su etiqueta.
         activo = c.etiqueta !== "" && n.protecciones.some((x) => x.clase === "termico" && x.etiqueta === c.etiqueta && this.estados.get(x.comp) === "disparada");
+      } else if (c.accionamiento === "rele" && c.etiqueta !== "") {
+        // 11-14 y 11-12 (T46): con un 51 disparado de su etiqueta, o con su relé de fases accionado.
+        const sobre = n.protecciones.find((x) => x.clase === "sobrecorriente" && x.etiqueta === c.etiqueta);
+        const k = n.relesFases.findIndex((x) => x.etiqueta === c.etiqueta);
+        activo = sobre ? this.estados.get(sobre.comp) === "disparada" : k >= 0 && this.fases[k]!;
       }
       else if (c.accionamiento === "bobina") {
         const g = n.bobinas.findIndex((b) => b.etiqueta === c.etiqueta);
@@ -196,7 +261,10 @@ export class SimulacionLenta {
     });
     const deseado = n.bobinas.map((b) => b.cargas.some((k) => encendidas[k]));
     const enCorto = potsDe.map((s) => s.size >= 2);
-    return { conducen, grupoDe, grupos, potsDe, unico, encendidas, deseado, enCorto };
+    const r = { conducen, grupoDe, grupos, potsDe, unico, encendidas, deseado, enCorto };
+    // Relés de fases (T46): quieren accionar con la secuencia directa.
+    for (const x of n.relesFases) deseado.push(this.secuencia(x.redes, r) === "directa");
+    return r;
   }
 
   /** Nombres de unos potenciales, como en «Cortocircuito entre…». */
@@ -285,8 +353,8 @@ export class SimulacionLenta {
     let hechos = 0;
     let r = this.recalcular();
     for (;;) {
-      const quieren = n.bobinas.map((_, g) => g).filter((g) => r.deseado[g] !== this.tension[g]);
-      for (const q of antes) if (q !== ultima && !quieren.includes(q)) this.avisar({ tipo: "carrera", etiquetas: [n.bobinas[ultima]!.etiqueta, n.bobinas[q]!.etiqueta] });
+      const quieren = this.orden.filter((g) => r.deseado[g] !== this.actual(g));
+      for (const q of antes) if (q !== ultima && !quieren.includes(q)) this.avisar({ tipo: "carrera", etiquetas: [this.etiqueta(ultima), this.etiqueta(q)] });
       if (r.enCorto.some((x) => x)) {
         const disparos = this.cortar(r);
         if (disparos === null) {
@@ -361,11 +429,11 @@ export class SimulacionLenta {
         });
         break;
       }
-      const clave = JSON.stringify(this.tension);
+      const clave = JSON.stringify([this.tension, this.fases]);
       const i = vistos.indexOf(clave);
       if (i >= 0) {
-        const ciclo = [...new Set(cambiadas.slice(i))].sort((a, b) => a - b);
-        this.detenida = { tipo: "oscila", etiquetas: ciclo.map((g) => n.bobinas[g]!.etiqueta) };
+        const ciclo = [...new Set(cambiadas.slice(i))].sort((a, b) => this.orden.indexOf(a) - this.orden.indexOf(b));
+        this.detenida = { tipo: "oscila", etiquetas: ciclo.map((g) => this.etiqueta(g)) };
         break;
       }
       if (hechos >= this.tope) {
@@ -374,7 +442,7 @@ export class SimulacionLenta {
       }
       vistos.push(clave);
       ultima = quieren[0]!;
-      this.tension[ultima] = !this.tension[ultima];
+      this.invertir(ultima);
       cambiadas.push(ultima);
       hechos++;
       antes = quieren;
@@ -402,20 +470,8 @@ export class SimulacionLenta {
         const triangulo = unidos(0, 5) && unidos(1, 3) && unidos(2, 4);
         if (!estrella && !triangulo) return "quieto";
       }
-      const fases = [0, 1, 2].map((b) => {
-        const p = m.redes[b]! >= 0 ? r.unico(m.redes[b]!) : null;
-        return p !== null && n.potenciales[p]!.papel === "fase" ? p : null;
-      });
-      if (fases.every((p) => p === null)) return "quieto";
-      const distintas = [...new Set(fases)].filter((p): p is number => p !== null).sort((a, b) => a - b);
-      if (fases.includes(null) || distintas.length < 3) return "falta";
-      const [a, b, c] = distintas as [number, number, number];
-      const rotaciones = [
-        [a, b, c],
-        [b, c, a],
-        [c, a, b],
-      ];
-      return rotaciones.some((x) => x.every((p, k) => p === fases[k])) ? "horario" : "antihorario";
+      const sec = this.secuencia(m.redes, r);
+      return sec === "sin" ? "quieto" : sec === "falta" ? "falta" : sec === "directa" ? "horario" : "antihorario";
     });
     this.giros = estados.map((e) => (e === "horario" ? 1 : e === "antihorario" ? -1 : 0));
     if (!this.detenida) {
@@ -427,6 +483,16 @@ export class SimulacionLenta {
         this.nuevos.push(a);
       });
       this.faltas = estados.map((e) => e === "falta");
+      // Relés de fases (T46): avisan al pasar a falta o a invertida.
+      const deFases = n.relesFases.map((x) => this.secuencia(x.redes, r));
+      deFases.forEach((e, i) => {
+        if (e === this.estadosFases[i] || (e !== "falta" && e !== "invertida")) return;
+        const x = n.relesFases[i]!;
+        const a = { tipo: "rele_fases", comp: x.comp, etiqueta: x.etiqueta, causa: e === "falta" ? "falta" : "secuencia" };
+        this.avisos.push(a);
+        this.nuevos.push(a);
+      });
+      this.estadosFases = deFases;
     }
     this.ultimo = { conducen: r.conducen, encendidas: r.encendidas, potencialDeRed: n.redes.map((_, i) => r.unico(i)) };
   }

@@ -11,7 +11,10 @@
 // - R1. Seguidor sin etiqueta: no sigue a nadie.
 // - R2. Contacto que sigue a bobina, con etiqueta, sin ninguna bobina con esa
 //   etiqueta en la hoja. También 95-96 y 97-98 sin relé térmico con esa
-//   etiqueta (T36; `termico` en el aviso).
+//   etiqueta (T36; `termico` en el aviso). También 11-14 y 11-12 sin relé de
+//   fases ni de sobrecorriente con esa etiqueta (T46; `rele` en el aviso). Una
+//   etiqueta de otra cosa no cuenta: un 11-14 con la de una K o un térmico, o
+//   un 95-96 con la de un relé, avisa igual (ajuste 1 de T46).
 // - R3. Titular con prefijo y sin etiqueta. El símbolo desconocido no tiene
 //   prefijo: ya avisa al abrir.
 // - R4. Titulares con la misma etiqueta (cambio 6 del plan): error si en el
@@ -61,7 +64,7 @@ export type Severidad = "error" | "aviso";
 export type Aviso =
   | { readonly regla: "R1"; readonly severidad: "aviso"; readonly id: string }
   /** `termico`: es un contacto del térmico (95-96, 97-98) y falta su relé térmico, no una bobina (T36). */
-  | { readonly regla: "R2"; readonly severidad: "aviso"; readonly id: string; readonly etiqueta: string; readonly termico?: true }
+  | { readonly regla: "R2"; readonly severidad: "aviso"; readonly id: string; readonly etiqueta: string; readonly termico?: true; readonly rele?: true }
   /** `nombre`: el del símbolo ("Bobina de contactor"). */
   | { readonly regla: "R3"; readonly severidad: "aviso"; readonly id: string; readonly nombre: string }
   /** `otro`: el nombre del símbolo de otro titular del grupo (el primero en la hoja; del mismo tipo, si es aviso). */
@@ -188,6 +191,9 @@ const NUMERADA = /^([A-Z]+)(\d+)$/;
 /** El relé térmico (elemento de potencia) al que siguen 95-96 y 97-98 por la etiqueta (R2, T36). */
 const TIPO_RELE_TERMICO = "proteccion.termico";
 
+/** Los relés a los que siguen 11-14 y 11-12 por la etiqueta (R2, T46). */
+const TIPOS_RELE: ReadonlySet<string> = new Set(["rele.fases", "proteccion.sobrecorriente"]);
+
 // ── Validar ────────────────────────────────────────────────────────────────
 
 /** Lo que se sabe de cada componente, en el orden de la hoja. */
@@ -219,12 +225,14 @@ export function validar(hoja: Hoja, reglas: Iterable<Regla> = TODAS): Aviso[] {
   // Una pasada: las etiquetas de las bobinas y los titulares por etiqueta.
   const etiquetasBobina = new Set<string>();
   const etiquetasTermico = new Set<string>();
+  const etiquetasRele = new Set<string>();
   const titulares = new Map<string, number[]>();
   for (let i = 0; i < datos.length; i++) {
     const { def, e } = datos[i]!;
     if (e === "") continue;
     if (esBobina(def)) etiquetasBobina.add(e);
     else if (def?.tipo === TIPO_RELE_TERMICO) etiquetasTermico.add(e);
+    else if (def !== undefined && TIPOS_RELE.has(def.tipo)) etiquetasRele.add(e);
     if (esTitular(def)) {
       let lista = titulares.get(e);
       if (!lista) titulares.set(e, (lista = []));
@@ -258,6 +266,7 @@ export function validar(hoja: Hoja, reglas: Iterable<Regla> = TODAS): Aviso[] {
     if (activas.has("R2") && e !== "") {
       if (sigueABobina(def) && !etiquetasBobina.has(e)) avisos.push({ regla: "R2", severidad: "aviso", id, etiqueta: e });
       else if (def?.accionamiento === "termico" && !etiquetasTermico.has(e)) avisos.push({ regla: "R2", severidad: "aviso", id, etiqueta: e, termico: true });
+      else if (def?.accionamiento === "rele" && !etiquetasRele.has(e)) avisos.push({ regla: "R2", severidad: "aviso", id, etiqueta: e, rele: true });
     }
     const prefijo = prefijoDe(def);
     if (activas.has("R3") && prefijo !== null && e === "") avisos.push({ regla: "R3", severidad: "aviso", id, nombre: def!.nombre });
@@ -398,7 +407,11 @@ export function textoAviso(a: Aviso): string {
     case "R1":
       return "Contacto sin etiqueta: no sigue a ninguna bobina.";
     case "R2":
-      return a.termico ? `No hay ningún relé térmico ${a.etiqueta} para este contacto.` : `No hay ninguna bobina ${a.etiqueta} para este contacto.`;
+      return a.termico
+        ? `No hay ningún relé térmico ${a.etiqueta} para este contacto.`
+        : a.rele
+          ? `No hay ningún relé ${a.etiqueta} para este contacto.`
+          : `No hay ninguna bobina ${a.etiqueta} para este contacto.`;
     case "R3":
       return `${a.nombre} sin etiqueta.`;
     case "R4":

@@ -35,6 +35,12 @@
 //   la red de cada borne (`BORNES_MOTOR`). No son `cargas` ni contactos: no
 //   unen redes y sus bornes siguen siendo «otros» para «cargas en serie». El
 //   motor da el giro.
+// - Relés de control de fases (T46, D-6b-3): `relesFases`, en el orden de la
+//   hoja, con la red de L1, L2 y L3. Como los motores, no son cargas ni
+//   contactos; el motor da su estado (accionado con las fases bien). Sus
+//   contactos 11-14 y 11-12 (`rele`) lo siguen por la etiqueta.
+// - Relé de sobrecorriente (T46): una protección de clase `sobrecorriente`,
+//   como el térmico; sus contactos 11-14 y 11-12 van en `contactosTermico`.
 // - Sensor (T40, D-B3 A): un contacto que también tiene `cargas`, la BN-BU; BN
 //   es del polo y de la carga (`enPolo`). Cada polo y cada carga lleva sus
 //   `bornes`: el par de su definición, sin copiar.
@@ -78,6 +84,11 @@ const PAPEL_POR_BORNE: Readonly<Record<string, Readonly<Record<string, Papel>>>>
 export const BORNES_MOTOR: Readonly<Record<string, readonly string[]>> = {
   "motor.trifasico": ["U", "V", "W"],
   "motor.estrella_triangulo": ["U1", "V1", "W1", "U2", "V2", "W2"],
+};
+
+/** Bornes de medida del relé de control de fases (T46), por tipo: L1, L2 y L3. */
+export const BORNES_RELE_FASES: Readonly<Record<string, readonly string[]>> = {
+  "rele.fases": ["L1", "L2", "L3"],
 };
 
 /** Los símbolos con salida propia (T39), por tipo: armado una vez. */
@@ -156,13 +167,22 @@ export interface MotorNetlist {
   redes: readonly number[];
 }
 
+/** Un relé de control de fases (T46): lo fijo; su estado es de la simulación. */
+export interface ReleFasesNetlist {
+  comp: string;
+  /** Etiqueta normalizada ("" sin etiqueta). */
+  etiqueta: string;
+  /** Red de L1, L2 y L3 (un borne sin cable es una red propia); −1 si no está en ninguna. */
+  redes: readonly number[];
+}
+
 /**
  * Qué hace el clic en una protección en Simular (T44, docs/plan-T44.md §1):
  * la maniobra (TM y seccionador) abre y cierra; el diferencial y el
  * guardamotor, además, se disparan por su zona; el fusible funde un polo; el
  * térmico se dispara y se rearma.
  */
-export type ClaseProteccion = "maniobra" | "diferencial" | "guardamotor" | "fusible" | "termico";
+export type ClaseProteccion = "maniobra" | "diferencial" | "guardamotor" | "fusible" | "termico" | "sobrecorriente";
 
 /** La clase de cada protección (y del seccionador), por tipo. Todas las de `elemento: "proteccion"` (test). */
 export const CLASE_PROTECCION: Readonly<Record<string, ClaseProteccion>> = {
@@ -178,6 +198,7 @@ export const CLASE_PROTECCION: Readonly<Record<string, ClaseProteccion>> = {
   "proteccion.fusible": "fusible",
   "proteccion.fusible_tripolar": "fusible",
   "proteccion.termico": "termico",
+  "proteccion.sobrecorriente": "sobrecorriente",
 };
 
 /**
@@ -195,7 +216,10 @@ export interface ProteccionNetlist {
   polos: readonly number[];
   /** Los pares de bornes de sus polos (`polosDe`, sin copiar). */
   bornes: readonly (readonly [string, string])[];
-  /** En el térmico con etiqueta: los ids de sus contactos 95-96 y 97-98 (por la etiqueta), con o sin cables. */
+  /**
+   * En el térmico con etiqueta: los ids de sus contactos 95-96 y 97-98 (por la
+   * etiqueta), con o sin cables; en el de sobrecorriente (T46), los de sus 11-14 y 11-12.
+   */
   contactosTermico: readonly string[];
 }
 
@@ -223,6 +247,8 @@ export interface Netlist {
   motores: MotorNetlist[];
   /** Protecciones y seccionadores (T44), en el orden de la hoja, con o sin cables. */
   protecciones: ProteccionNetlist[];
+  /** Relés de control de fases (T46), en el orden de la hoja. */
+  relesFases: ReleFasesNetlist[];
 }
 
 /** Orden por unidades de código: el mismo en cualquier idioma del sistema. */
@@ -391,22 +417,31 @@ export function armarNetlist(hoja: Hoja): Netlist {
   const valvulas: ValvulaNetlist[] = [];
   const motores: MotorNetlist[] = [];
   const protecciones: ProteccionNetlist[] = [];
+  const relesFases: ReleFasesNetlist[] = [];
   /** Los contactos 95-96 y 97-98 por etiqueta normalizada (T44): los del térmico de esa etiqueta. */
   const deTermico = new Map<string, string[]>();
+  /** Los contactos 11-14 y 11-12 por etiqueta normalizada (T46): los del relé de sobrecorriente de esa etiqueta. */
+  const deRele = new Map<string, string[]>();
   for (const c of hoja.componentes) {
     const def = buscarSimbolo(c.tipo);
     if (!def) continue;
-    if (def.accionamiento === "termico") {
+    const seguidos = def.accionamiento === "termico" ? deTermico : def.accionamiento === "rele" ? deRele : undefined;
+    if (seguidos) {
       const e = normalizarEtiqueta(c.etiqueta);
       if (e !== "") {
-        let l = deTermico.get(e);
-        if (!l) deTermico.set(e, (l = []));
+        let l = seguidos.get(e);
+        if (!l) seguidos.set(e, (l = []));
         l.push(c.id);
       }
     }
     const deMotor = BORNES_MOTOR[c.tipo];
     if (deMotor) {
       motores.push({ comp: c.id, etiqueta: normalizarEtiqueta(c.etiqueta), redes: deMotor.map((b) => redDe(c.id, b) ?? -1) });
+      continue;
+    }
+    const deFases = BORNES_RELE_FASES[c.tipo];
+    if (deFases) {
+      relesFases.push({ comp: c.id, etiqueta: normalizarEtiqueta(c.etiqueta), redes: deFases.map((b) => redDe(c.id, b) ?? -1) });
       continue;
     }
     const contacto = def.elemento === "contacto_na" || def.elemento === "contacto_nc" || def.elemento === "proteccion";
@@ -460,14 +495,15 @@ export function armarNetlist(hoja: Hoja): Netlist {
   });
   const bobinas = [...grupos].sort(([x], [y]) => compararEtiquetas(x, y)).map(([etiqueta, ids]) => ({ etiqueta, cargas: ids }));
 
-  // Los contactos de cada térmico, por su etiqueta (T44): se arman al final, cuando ya están todos.
-  if (deTermico.size > 0) {
+  // Los contactos de cada térmico y de cada relé de sobrecorriente (T46), por su etiqueta: se arman al final, cuando ya están todos.
+  if (deTermico.size > 0 || deRele.size > 0) {
     for (let i = 0; i < protecciones.length; i++) {
       const p = protecciones[i]!;
-      const l = p.clase === "termico" && p.etiqueta !== "" ? deTermico.get(p.etiqueta) : undefined;
+      if (p.etiqueta === "") continue;
+      const l = p.clase === "termico" ? deTermico.get(p.etiqueta) : p.clase === "sobrecorriente" ? deRele.get(p.etiqueta) : undefined;
       if (l) protecciones[i] = { ...p, contactosTermico: l };
     }
   }
 
-  return { redes: salida, potenciales, redDeBorne, enCorto, contactos, cargas, bobinas, valvulas, motores, protecciones };
+  return { redes: salida, potenciales, redDeBorne, enCorto, contactos, cargas, bobinas, valvulas, motores, protecciones, relesFases };
 }

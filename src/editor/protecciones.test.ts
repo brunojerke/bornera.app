@@ -186,3 +186,39 @@ describe("SesionSimulacion (T44, ajuste 3): rearmar y reponer borran el aviso", 
     expect(paso(comp.q1)).toEqual([null, false]);
   });
 });
+
+describe("Editor (T46): el relé de sobrecorriente, como el térmico", () => {
+  it.each(ORIENTACIONES.map((t) => [`${t.rotacion}°${t.espejado ? " espejado" : ""}`, t] as const))(
+    "un clic en cualquier parte lo dispara (contorno y «F4 disparó (sobrecorriente)»), otro rearma y pide borrar el aviso; su 11-14 también, %s",
+    (_, t) => {
+      const ed = new Editor(crearDocumento({ titulo: "", autor: "", fecha: "2026-11-28" }));
+      const poner = (tipo: string, x: number) => {
+        const k = comandos.colocar(ed.documento, { tipo, x, y: 0, rot: t.rotacion, espejado: t.espejado, etiqueta: "F4", params: {} });
+        ed.ejecutar(k);
+        return k.id;
+      };
+      const f = poner("proteccion.sobrecorriente", 0);
+      const na = poner("rele.contacto_na", 20);
+      expect(ed.entrarSimulacion()).toBeNull();
+      const s = ed.simulacion!;
+      for (const [lx, ly] of [
+        [-2, 0],
+        [2, -1.5],
+        [0.5, 1],
+      ] as const) {
+        const p = enHoja(lx, ly, 0, t);
+        expect(ed.presionarSimulacion(p.x, p.y, ESCALA, false), `${lx},${ly}`).toBe(true);
+        expect([s.sim.protecciones.get(f), ed.escena.obtener(f)?.marcado, s.textoNuevos()]).toEqual(["disparada", true, "F4 disparó (sobrecorriente)"]);
+        // El 11-14 se ve accionado (cerrado) mientras está disparado.
+        expect(ed.escena.obtener(na)?.accionado).toBe(true);
+        expect(ed.presionarSimulacion(p.x, p.y, ESCALA, false)).toBe(true);
+        expect([s.sim.protecciones.size, ed.escena.obtener(f)?.marcado, s.borraAviso]).toEqual([0, undefined, true]);
+      }
+      // Un clic en su 11-14 lo dispara y otro lo rearma.
+      ed.tocarProteccion(na);
+      expect(s.textoNuevos()).toBe("F4 disparó (sobrecorriente)");
+      ed.tocarProteccion(na);
+      expect([s.sim.protecciones.size, s.borraAviso]).toEqual([0, true]);
+    },
+  );
+});

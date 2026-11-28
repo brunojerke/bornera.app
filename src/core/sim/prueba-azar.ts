@@ -23,7 +23,7 @@ export interface Armado {
   tope?: number;
 }
 
-export function generar(r: () => number, n: number, conPolos = false, conMando = false, conT40 = false, conT43 = false, conT45 = false): Armado {
+export function generar(r: () => number, n: number, conPolos = false, conMando = false, conT40 = false, conT43 = false, conT45 = false, conT46 = false): Armado {
   const entero = (a: number, b: number) => a + Math.floor(r() * (b - a + 1));
   const elegir = <T>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)]!;
   const componentes: Componente[] = [];
@@ -237,6 +237,68 @@ export function generar(r: () => number, n: number, conPolos = false, conMando =
       nodos[0]!.push({ comp: q, borne: "1" });
       nodos.push([{ comp: q, borne: "2" }, { comp: s, borne: "13" }]);
       nodos[1]!.push({ comp: s, borne: "14" });
+    }
+  }
+  // Solo en el lote de T46: relés de fases que miden L1, L2 y L3 en un orden al azar (a veces con una
+  // fase de menos, o a través de su propio 11-12 u 11-14: el lazo), un relé de sobrecorriente en serie
+  // con las fases, y contactos 11-14 y 11-12 con la etiqueta de su relé o de otra cosa (una K, el
+  // térmico F2), como 95-96 y 97-98 con la de un relé. Fuera del recorrido de arriba: los otros lotes no cambian.
+  if (conT46) {
+    type Nodo = { comp: string; borne: string }[];
+    const fases: Nodo[] = [nodos[0]!, ...deFases];
+    const ponerEn = (nodo: Nodo | undefined, comp: string, borne: string) => {
+      if (nodo) nodo.push({ comp, borne });
+    };
+    const etiquetaDeContacto = (propia: string) => (r() < 0.7 ? propia : elegir(["K1", "F2", "F5", "F7", "F6"]));
+    for (let i = entero(1, 2); i > 0; i--) {
+      const etiqueta = r() < 0.1 ? "" : `F${4 + i}`;
+      const rel = poner("rele.fases", etiqueta);
+      const orden = [...fases];
+      for (let k = orden.length - 1; k > 0; k--) {
+        const j = entero(0, k);
+        [orden[k], orden[j]] = [orden[j]!, orden[k]!];
+      }
+      const lazo = r() < 0.25 ? elegir(["rele.contacto_nc", "rele.contacto_na"]) : null;
+      orden.forEach((nodo, k) => {
+        const borne = `L${k + 1}`;
+        if (k === 0 && lazo) {
+          // El lazo: L1 del relé llega por su propio contacto.
+          const c = poner(lazo, etiqueta);
+          const medio: Nodo = [{ comp: c, borne: lazo === "rele.contacto_nc" ? "12" : "14" }, { comp: rel, borne }];
+          nodos.push(medio);
+          nodo.push({ comp: c, borne: "11" });
+          return;
+        }
+        if (r() < 0.12) return; // una fase de menos
+        ponerEn(r() < 0.85 ? nodo : elegir(nodos), rel, borne);
+      });
+      for (let k = entero(1, 3); k > 0; k--) {
+        const tipo = elegir(["rele.contacto_na", "rele.contacto_nc"]);
+        const c = poner(tipo, etiquetaDeContacto(etiqueta));
+        ponerEn(r() < 0.6 ? nodos[0] : elegir(nodos), c, "11");
+        ponerEn(elegir(nodos), c, tipo === "rele.contacto_na" ? "14" : "12");
+      }
+    }
+    if (r() < 0.8) {
+      const f = poner("proteccion.sobrecorriente", r() < 0.1 ? "" : "F7");
+      ["1", "3", "5"].forEach((b, k) => {
+        fases[k]!.push({ comp: f, borne: b });
+        const abajo: Nodo = [{ comp: f, borne: String(Number(b) + 1) }];
+        nodos.push(abajo);
+        if (r() < 0.5) elegir(nodos).push(...abajo.splice(0));
+      });
+      for (let k = entero(1, 2); k > 0; k--) {
+        const tipo = elegir(["rele.contacto_na", "rele.contacto_nc"]);
+        const c = poner(tipo, etiquetaDeContacto("F7"));
+        ponerEn(r() < 0.6 ? nodos[0] : elegir(nodos), c, "11");
+        ponerEn(elegir(nodos), c, tipo === "rele.contacto_na" ? "14" : "12");
+      }
+    }
+    if (r() < 0.4) {
+      const tipo = elegir(["termico.contacto_nc", "termico.contacto_na"]);
+      const c = poner(tipo, elegir(["F5", "F7"]));
+      ponerEn(nodos[0], c, tipo === "termico.contacto_nc" ? "95" : "97");
+      ponerEn(elegir(nodos), c, tipo === "termico.contacto_nc" ? "96" : "98");
     }
   }
   const cables: Cable[] = [];

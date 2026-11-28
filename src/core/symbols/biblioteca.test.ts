@@ -26,6 +26,8 @@ import {
   GUARDAMOTOR,
   LAMPARA,
   MOTOR_CONTINUA,
+  RELE_NA,
+  RELE_NC,
   MOTOR_ESTRELLA_TRIANGULO,
   MOTOR_TRIFASICO,
   NEUTRO,
@@ -104,8 +106,8 @@ function extremos(p: Primitiva): [number, number][] {
 }
 
 describe("biblioteca de símbolos", () => {
-  it("tiene los 49 símbolos, con tipos únicos", () => {
-    expect(SIMBOLOS).toHaveLength(49);
+  it("tiene los 53 símbolos (T46), con tipos únicos", () => {
+    expect(SIMBOLOS).toHaveLength(53);
     expect(new Set(SIMBOLOS.map((s) => s.tipo)).size).toBe(SIMBOLOS.length);
   });
 
@@ -190,6 +192,8 @@ describe("contactos accionados (T33, D9-B)", () => {
     FINAL_NC,
     TERMICO_NC,
     TERMICO_NA,
+    RELE_NA,
+    RELE_NC,
   ];
   /** Las protecciones de cuchilla, cerradas en Simular (T36, D20-B); el fusible y el térmico se ven igual. */
   const CERRADAS = [
@@ -218,7 +222,7 @@ describe("contactos accionados (T33, D9-B)", () => {
   /** La cuchilla: la línea que sale de la bisagra (0, 1) hacia arriba. */
   const cuchilla = (ps: readonly Primitiva[]) => ps.find((p) => p.forma === "linea" && p.x1 === 0 && p.y1 === 1 && p.y2 < 1);
 
-  it("los 11 contactos, las 9 protecciones de cuchilla (T36, D20-B; T40 el diferencial 3P) y los 9 de T40 tienen dibujo accionado; los demás símbolos no", () => {
+  it("los 13 contactos (T46: 11-14 y 11-12), las 9 protecciones de cuchilla (T36, D20-B; T40 el diferencial 3P) y los 9 de T40 tienen dibujo accionado; los demás símbolos no", () => {
     for (const s of SIMBOLOS) expect(s.primitivasAccionado !== undefined, s.tipo).toBe(CONTACTOS.includes(s) || CERRADAS.includes(s) || DE_T40.includes(s));
   });
 
@@ -237,12 +241,12 @@ describe("contactos accionados (T33, D9-B)", () => {
     }
   });
 
-  it.each([PULSADOR_NA, CONTACTO_AUXILIAR_NA, CONTACTOR_PRINCIPAL, SELECTOR, FINAL_NA, TERMICO_NA].map((s) => [s.tipo, s] as const))("%s accionado está cerrado: la cuchilla llega al contacto fijo de arriba", (_, s) => {
+  it.each([PULSADOR_NA, CONTACTO_AUXILIAR_NA, CONTACTOR_PRINCIPAL, SELECTOR, FINAL_NA, TERMICO_NA, RELE_NA].map((s) => [s.tipo, s] as const))("%s accionado está cerrado: la cuchilla llega al contacto fijo de arriba", (_, s) => {
     expect(cuchilla(s.primitivasAccionado!)).toMatchObject({ x2: 0, y2: -1 });
     expect(cuchilla(s.primitivas)).not.toMatchObject({ x2: 0, y2: -1 });
   });
 
-  it.each([PULSADOR_NC, CONTACTO_AUXILIAR_NC, SETA, FINAL_NC, TERMICO_NC].map((s) => [s.tipo, s] as const))("%s accionado está abierto: la cuchilla se aparta del tope", (_, s) => {
+  it.each([PULSADOR_NC, CONTACTO_AUXILIAR_NC, SETA, FINAL_NC, TERMICO_NC, RELE_NC].map((s) => [s.tipo, s] as const))("%s accionado está abierto: la cuchilla se aparta del tope", (_, s) => {
     const reposo = cuchilla(s.primitivas) as Extract<Primitiva, { forma: "linea" }>;
     const accionada = cuchilla(s.primitivasAccionado!) as Extract<Primitiva, { forma: "linea" }>;
     // En reposo cruza el tope (x de 0 a 0,9 en y = −1); accionada queda a la izquierda.
@@ -283,7 +287,7 @@ describe("etiquetado: fuente, seguidor o prefijo (T17)", () => {
     expect(clases).toHaveLength(1);
   });
 
-  it("K en la bobina, S en los dos pulsadores, H en la lámpara; Q, F y M en potencia (T35, D9-A); G y T (T39); B e Y (T40)", () => {
+  it("K en la bobina, S en los dos pulsadores, H en la lámpara; Q, F y M en potencia (T35, D9-A); G y T (T39); B e Y (T40); F en los relés (T46)", () => {
     expect(SIMBOLOS.filter((s) => s.prefijoEtiqueta !== undefined).map((s) => [s.tipo, s.prefijoEtiqueta])).toEqual([
       ["pulsador.na", "S"],
       ["pulsador.nc", "S"],
@@ -324,6 +328,8 @@ describe("etiquetado: fuente, seguidor o prefijo (T17)", () => {
       ["valvula.monoestable", "Y"],
       ["valvula.biestable", "Y"],
       ["motor.continua", "M"],
+      ["rele.fases", "F"],
+      ["proteccion.sobrecorriente", "F"],
     ]);
   });
 
@@ -333,7 +339,7 @@ describe("etiquetado: fuente, seguidor o prefijo (T17)", () => {
 
   it("fase, neutro, trifásicas y tierra son fuentes; los auxiliares y los principales, los seguidores (los pulsadores, a mano, se numeran)", () => {
     expect(SIMBOLOS.filter(esFuente)).toEqual([FASE, NEUTRO, FUENTE_TRIFASICA, FUENTE_TRIFASICA_N, TIERRA]);
-    expect(SIMBOLOS.filter(esSeguidor)).toEqual([CONTACTO_AUXILIAR_NA, CONTACTO_AUXILIAR_NC, CONTACTOR_PRINCIPAL, TERMICO_NC, TERMICO_NA]);
+    expect(SIMBOLOS.filter(esSeguidor)).toEqual([CONTACTO_AUXILIAR_NA, CONTACTO_AUXILIAR_NC, CONTACTOR_PRINCIPAL, TERMICO_NC, TERMICO_NA, RELE_NA, RELE_NC]);
   });
 
   it("solo fase, neutro y tierra nombran la red con su etiqueta (T34, D1-A; T35)", () => {
@@ -801,8 +807,8 @@ describe("sensores, presostato, termostato, electroválvulas, motor de continua 
     expect(esSeguidor(s)).toBe(false);
   });
 
-  it("los 11 van al final de SIMBOLOS, en el orden del plan", () => {
-    expect(SIMBOLOS.slice(-11)).toEqual([
+  it("los 11 van al final de SIMBOLOS (antes de los 4 de T46), en el orden del plan", () => {
+    expect(SIMBOLOS.slice(-15, -4)).toEqual([
       DIFERENCIAL_TRIPOLAR,
       SENSOR_INDUCTIVO,
       SENSOR_CAPACITIVO,

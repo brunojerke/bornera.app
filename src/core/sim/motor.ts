@@ -67,13 +67,25 @@
 //   carrera (las protecciones solo abren dentro del recálculo, así que repetir
 //   bobinas tras un disparo no es un ciclo); el tope cuenta solo cambios de
 //   bobina. Cada disparo abre un polo más: termina. Avisa cada vez.
+// - Relés (T46; D-6b-3, D-6b-14 A, docs/plan-T46.md): el de control de fases
+//   está accionado con tres fases distintas en L1, L2 y L3 y paridad par (la
+//   del motor, D-6b-12); su estado sale de cada cálculo, como el de una
+//   bobina, e itera con ellas en el mismo estado (orden natural de etiquetas):
+//   un contacto suyo que corta su propia medición oscila y se detiene. Vive
+//   en `fases`, como `tension`: no va al `.brn`, al historial ni a la netlist.
+//   Avisa «Falta de fase en F3» o «Secuencia invertida en F3» en cada paso a
+//   ese estado, solo en el estado final estable (ajuste 4 de Bruno). El de
+//   sobrecorriente es una protección como el térmico: sus polos conducen
+//   siempre y disparado acciona sus 11-14 y 11-12. Los contactos 11-14 y
+//   11-12 con la etiqueta de otra cosa (una K, un térmico), como los 95-96 y
+//   97-98 con la de un relé, quedan en reposo (ajuste 1).
 //
 // No lee el reloj: el límite es la cantidad de cambios. Sin DOM.
 
 import { buscarSimbolo } from "../symbols";
 import type { Hoja } from "../model/documento";
 import { listaY, validar, type Aviso } from "../model/validaciones";
-import { armarNetlist, type ClaseProteccion, type MotorNetlist, type Netlist, type ProteccionNetlist } from "./netlist";
+import { armarNetlist, compararEtiquetas, type ClaseProteccion, type MotorNetlist, type Netlist, type ProteccionNetlist } from "./netlist";
 
 /** Sentido de giro de un motor trifásico (T43): 1 horario, −1 antihorario, 0 quieto. */
 export type Giro = 1 | -1 | 0;
@@ -92,7 +104,9 @@ export type AvisoSim =
   /** Motor trifásico con 1 o 2 fases (T43); `etiqueta` normalizada, "" sin etiqueta. Avisa en cada paso a falta. */
   | { readonly tipo: "falta_fase"; readonly comp: string; readonly etiqueta: string }
   /** Protección disparada con un clic (T44): el térmico y el guardamotor (sobrecarga) y el diferencial (su «T»). Avisa cada vez. */
-  | { readonly tipo: "disparo"; readonly comp: string; readonly etiqueta: string; readonly clase: Extract<ClaseProteccion, "termico" | "guardamotor" | "diferencial"> }
+  | { readonly tipo: "disparo"; readonly comp: string; readonly etiqueta: string; readonly clase: Extract<ClaseProteccion, "termico" | "guardamotor" | "diferencial" | "sobrecorriente"> }
+  /** Relé de control de fases (T46) con falta de fase o con la secuencia invertida; `etiqueta` normalizada, "" sin etiqueta. Avisa en cada paso a ese estado. */
+  | { readonly tipo: "rele_fases"; readonly comp: string; readonly etiqueta: string; readonly causa: "falta" | "secuencia" }
   /** Polo fundido de un fusible con un clic (T44); `donde`: el potencial de su red («L2») o sus bornes («3-4»). Avisa cada vez. */
   | { readonly tipo: "fundido"; readonly comp: string; readonly etiqueta: string; readonly polo: number; readonly donde: string }
   /**
@@ -135,6 +149,10 @@ export interface Simulacion {
   readonly giros: readonly Giro[];
   /** Por motor: le faltaba fase en el último estado estable (interno: el aviso sale al pasar a falta). */
   readonly faltas: readonly boolean[];
+  /** Por relé de `netlist.relesFases` (T46): accionado (fases bien: 11-14 cerrado, 11-12 abierto). */
+  readonly fases: readonly boolean[];
+  /** Por relé: su estado en el último estado estable (interno: 0 sin fases, 1 bien, −1 invertida, `FALTA`; el aviso sale al pasar). */
+  readonly estadoFases: readonly number[];
   /** Protecciones abiertas o disparadas (T44), por id; sin entrada, cerrada. */
   readonly protecciones: ReadonlyMap<string, EstadoProteccion>;
   /** Polos fundidos de los fusibles (T44), por id: índices en `polosDe`. */
@@ -161,12 +179,20 @@ interface Pre {
   esFase: boolean[];
   /**
    * Por contacto: 0 a mano (pulsado), 1 por bobina (`bobinaDe`), 2 en reposo, 3
-   * protección (cerrada salvo `forzado`, T36 y T44), 4 contacto del térmico de
-   * su etiqueta (accionado con `forzado`, T44).
+   * protección (cerrada salvo `forzado`, T36 y T44), 4 contacto del térmico o
+   * del relé de sobrecorriente de su etiqueta (accionado con `forzado`, T44 y
+   * T46), 5 contacto del relé de fases de su etiqueta (T46).
    */
   modo: Int8Array;
-  /** Por contacto con modo 1: índice en `netlist.bobinas`. */
+  /**
+   * Por contacto con modo 1 o 5: índice en el estado de la iteración (las
+   * bobinas de `netlist.bobinas` y, después, los relés de `netlist.relesFases`).
+   */
   bobinaDe: Int32Array;
+  /** Por elemento del estado de la iteración (bobinas y relés de fases, T46): su lugar en el orden natural de etiquetas. */
+  rango: Int32Array;
+  /** Por elemento del estado de la iteración: su etiqueta. */
+  etiquetas: string[];
   /** Ids de los contactos a mano. */
   pulsables: Set<string>;
   /** Ids de los contactos a mano enclavados (selector y seta, T36): un clic acciona y otro libera. */
@@ -181,7 +207,7 @@ interface Pre {
   otrosEnRed: Int32Array;
   /** Por id de protección, o de un contacto 95-96 o 97-98 de un térmico: índice en `netlist.protecciones` (T44). */
   objetivo: Map<string, number>;
-  /** Por protección (T44): en el térmico, sus contactos de modo 4 (índices en `netlist.contactos`). */
+  /** Por protección (T44): en el térmico y en el de sobrecorriente (T46), sus contactos de modo 4 (índices en `netlist.contactos`). */
   contactosTermico: number[][];
   /** `forzado` sin nada abierto ni disparado (T44): el de cada entrada, sin pedir memoria al pulsar. */
   ceros: Uint8Array;
@@ -190,6 +216,9 @@ interface Pre {
 }
 
 const CACHE = new WeakMap<Netlist, Pre>();
+
+/** Sin relés de fases (T46): la misma lista vacía en cada recálculo. */
+const SIN_FASES: readonly boolean[] = [];
 
 function preparar(n: Netlist): Pre {
   const hecho = CACHE.get(n);
@@ -204,16 +233,29 @@ function preparar(n: Netlist): Pre {
   const bobinaDe = new Int32Array(n.contactos.length).fill(-1);
   const pulsables = new Set<string>();
   const enclavados = new Set<string>();
-  // Protecciones (T44): cada una y los contactos de cada térmico por su etiqueta (única: R4 impide entrar con dos).
+  // Protecciones (T44): cada una y los contactos de cada térmico (y de cada relé de sobrecorriente, T46) por su etiqueta (única: R4 impide entrar con dos).
   const objetivo = new Map<string, number>();
   const termicoDe = new Map<string, number>();
+  const sobreDe = new Map<string, number>();
   const contactosTermico: number[][] = n.protecciones.map(() => []);
   n.protecciones.forEach((p, k) => {
     objetivo.set(p.comp, k);
-    if (p.clase !== "termico") return;
+    if (p.clase !== "termico" && p.clase !== "sobrecorriente") return;
     for (const id of p.contactosTermico) objetivo.set(id, k);
-    if (p.etiqueta !== "") termicoDe.set(p.etiqueta, k);
+    if (p.etiqueta !== "") (p.clase === "termico" ? termicoDe : sobreDe).set(p.etiqueta, k);
   });
+  // Relés de fases (T46): van en el estado de la iteración después de las bobinas.
+  const B = n.bobinas.length;
+  const faseDe = new Map<string, number>();
+  n.relesFases.forEach((r, k) => {
+    if (r.etiqueta !== "") faseDe.set(r.etiqueta, B + k);
+  });
+  const etiquetas = [...n.bobinas.map((b) => b.etiqueta), ...n.relesFases.map((r) => r.etiqueta)];
+  const rango = new Int32Array(etiquetas.length);
+  etiquetas
+    .map((_, g) => g)
+    .sort((x, y) => compararEtiquetas(etiquetas[x]!, etiquetas[y]!) || x - y)
+    .forEach((g, i) => (rango[g] = i));
   n.contactos.forEach((c, i) => {
     if (c.accionamiento === "manual_momentaneo" || c.accionamiento === "manual_enclavado") {
       modo[i] = 0;
@@ -227,8 +269,14 @@ function preparar(n: Netlist): Pre {
     } else if (c.accionamiento === "termico" && termicoDe.has(c.etiqueta)) {
       modo[i] = 4; // 95-96 o 97-98: sigue al térmico de su etiqueta (T44)
       contactosTermico[termicoDe.get(c.etiqueta)!]!.push(i);
+    } else if (c.accionamiento === "rele" && sobreDe.has(c.etiqueta)) {
+      modo[i] = 4; // 11-14 u 11-12: sigue al relé de sobrecorriente de su etiqueta (T46)
+      contactosTermico[sobreDe.get(c.etiqueta)!]!.push(i);
+    } else if (c.accionamiento === "rele" && faseDe.has(c.etiqueta)) {
+      modo[i] = 5; // 11-14 u 11-12: sigue al relé de fases de su etiqueta (T46)
+      bobinaDe[i] = faseDe.get(c.etiqueta)!;
     } else {
-      modo[i] = 2; // sin bobina (o sin térmico) de su etiqueta: en reposo
+      modo[i] = 2; // sin bobina, térmico o relé de su etiqueta (o de otro tipo, ajuste 1 de T46): en reposo
     }
   });
 
@@ -258,7 +306,7 @@ function preparar(n: Netlist): Pre {
 
   const ceros = new Uint8Array(n.contactos.length);
   const cortan = n.protecciones.flatMap((p, k) => (buscarSimbolo(p.tipo)?.corta === true ? [k] : []));
-  const pre: Pre = { potRed, esFase, modo, bobinaDe, pulsables, enclavados, cargaBobina, cargasEnRed, contactosEnRed, otrosEnRed, objetivo, contactosTermico, ceros, cortan };
+  const pre: Pre = { potRed, esFase, modo, bobinaDe, rango, etiquetas, pulsables, enclavados, cargaBobina, cargasEnRed, contactosEnRed, otrosEnRed, objetivo, contactosTermico, ceros, cortan };
   CACHE.set(n, pre);
   return pre;
 }
@@ -271,7 +319,7 @@ interface Calculo {
   /** Por raíz: índice del potencial, -1 sin potencial, -2 con dos o más. */
   potG: Int32Array;
   encendidas: boolean[];
-  /** Por bobina: alguna de sus cargas encendida. */
+  /** Por elemento del estado de la iteración: la bobina, con alguna de sus cargas encendida; el relé de fases (T46), con las fases bien. */
   deseado: boolean[];
   corto: boolean;
 }
@@ -290,7 +338,7 @@ function calcular(n: Netlist, pre: Pre, pulsados: ReadonlySet<string>, tension: 
 
   const conducen = n.contactos.map((c, i) => {
     const m = pre.modo[i]!;
-    const activo = m === 0 ? pulsados.has(c.comp) : m === 1 ? tension[pre.bobinaDe[i]!]! : m === 3 ? forzado[i] === 0 : m === 4 && forzado[i] === 1;
+    const activo = m === 0 ? pulsados.has(c.comp) : m === 1 || m === 5 ? tension[pre.bobinaDe[i]!]! : m === 3 ? forzado[i] === 0 : m === 4 && forzado[i] === 1;
     const conduce = c.na ? activo : !activo;
     if (conduce) {
       const ra = buscar(c.a);
@@ -316,7 +364,7 @@ function calcular(n: Netlist, pre: Pre, pulsados: ReadonlySet<string>, tension: 
     }
   }
 
-  const deseado = n.bobinas.map(() => false);
+  const deseado = pre.etiquetas.map(() => false);
   const encendidas = n.cargas.map((k, i) => {
     const pa = potG[raiz[k.a]!]!;
     const pb = potG[raiz[k.b]!]!;
@@ -326,7 +374,11 @@ function calcular(n: Netlist, pre: Pre, pulsados: ReadonlySet<string>, tension: 
     return on;
   });
 
-  return { conducen, raiz, potG, encendidas, deseado, corto };
+  const calc: Calculo = { conducen, raiz, potG, encendidas, deseado, corto };
+  // Relés de fases (T46): accionado con las fases bien.
+  const B = n.bobinas.length;
+  for (let k = 0; k < n.relesFases.length; k++) deseado[B + k] = secuenciaDe(n.relesFases[k]!.redes, pre, calc) === 1;
+  return calc;
 }
 
 function avisoCorto(n: Netlist, calc: Calculo): Detencion {
@@ -534,7 +586,17 @@ function estadoMotor(m: MotorNetlist, pre: Pre, calc: Calculo): number {
     const triangulo = g(0) === g(5) && g(1) === g(3) && g(2) === g(4);
     if (!estrella && !triangulo) return 0;
   }
-  // La fase de U, V y W (U1, V1 y W1): índice del potencial, −1 sin fase (sin potencial o neutro).
+  return secuenciaDe(r, pre, calc);
+}
+
+/**
+ * La secuencia de las fases de las tres primeras redes de `r` (U, V y W del
+ * motor, U1, V1 y W1 en el de 6; L1, L2 y L3 del relé de fases, T46): 1
+ * directa (paridad par), −1 invertida, `FALTA` con 1 o 2 fases distintas (el
+ * neutro no cuenta) y 0 sin fases. No arma arreglos.
+ */
+function secuenciaDe(r: readonly number[], pre: Pre, calc: Calculo): number {
+  // La fase de cada borne: índice del potencial, −1 sin fase (sin potencial o neutro).
   const fase = (i: number): number => {
     if (r[i]! < 0) return -1;
     const p = calc.potG[calc.raiz[r[i]!]!]!;
@@ -569,17 +631,22 @@ function claveAviso(a: AvisoSim): string {
   }
 }
 
-/** El tope por defecto: 2 × bobinas + 50 cambios. */
+/** El tope por defecto: 2 × (bobinas + relés de fases, T46) + 50 cambios. */
 export function topePorDefecto(n: Netlist): number {
-  return 2 * n.bobinas.length + 50;
+  return 2 * (n.bobinas.length + n.relesFases.length) + 50;
+}
+
+/** El estado de la iteración de una simulación: las bobinas y, después, los relés de fases (T46). */
+function estadoDe(sim: Simulacion): readonly boolean[] {
+  return sim.fases.length === 0 ? sim.tension : [...sim.tension, ...sim.fases];
 }
 
 /** El estado de las protecciones (T44) con que se recalcula. */
 type Protecciones = Pick<Simulacion, "protecciones" | "fundidos" | "forzado">;
 
 /**
- * Itera desde `tension0` con los pulsados y las protecciones dados hasta
- * estable o detenido. `primeros`: los avisos de la operación que van antes que
+ * Itera desde `tension0` (el estado de la iteración: bobinas y relés de fases,
+ * `estadoDe`) con los pulsados y las protecciones dados hasta estable o detenido. `primeros`: los avisos de la operación que van antes que
  * los del recálculo (el disparo o el fundido, T44).
  */
 function resolver(
@@ -615,11 +682,14 @@ function resolver(
   let calc = calcular(n, pre, pulsados, tension, forzado);
   let detenida: Detencion | null = null;
 
+  const conReles = n.relesFases.length > 0;
   for (;;) {
     const quieren: number[] = [];
     for (let g = 0; g < tension.length; g++) if (calc.deseado[g] !== tension[g]) quieren.push(g);
+    // Con relés de fases (T46), por el orden natural de etiquetas; sin ellos, las bobinas ya están en ese orden.
+    if (conReles) quieren.sort((x, y) => pre.rango[x]! - pre.rango[y]!);
     for (const q of anteriores) {
-      if (q !== cambiada && !quieren.includes(q)) avisar({ tipo: "carrera", etiquetas: [n.bobinas[cambiada]!.etiqueta, n.bobinas[q]!.etiqueta] });
+      if (q !== cambiada && !quieren.includes(q)) avisar({ tipo: "carrera", etiquetas: [pre.etiquetas[cambiada]!, pre.etiquetas[q]!] });
     }
     if (calc.corto) {
       // T45: dispara la que lo corta, con estas bobinas (M2-A); si algún grupo no tiene, se detiene como antes.
@@ -655,7 +725,7 @@ function resolver(
     const desde = visitados.get(clave);
     if (desde !== undefined) {
       const enCiclo = new Set(cambios.slice(desde));
-      detenida = { tipo: "oscila", etiquetas: [...enCiclo].sort((a, b) => a - b).map((g) => n.bobinas[g]!.etiqueta) };
+      detenida = { tipo: "oscila", etiquetas: [...enCiclo].sort((a, b) => pre.rango[a]! - pre.rango[b]!).map((g) => pre.etiquetas[g]!) };
       break;
     }
     if (hechos >= base.tope) {
@@ -695,11 +765,25 @@ function resolver(
     });
   }
 
+  // Relés de fases (T46): avisan al pasar a falta o a invertida, solo en un estado estable (ajuste 4: mientras oscila, nada).
+  const B = n.bobinas.length;
+  let estadoFases = base.estadoFases;
+  if (!detenida && conReles) {
+    estadoFases = n.relesFases.map((r) => secuenciaDe(r.redes, pre, calc));
+    estadoFases.forEach((e, i) => {
+      if (e === base.estadoFases[i] || (e !== FALTA && e !== -1)) return;
+      const r = n.relesFases[i]!;
+      nuevos.push({ tipo: "rele_fases", comp: r.comp, etiqueta: r.etiqueta, causa: e === FALTA ? "falta" : "secuencia" });
+    });
+  }
+
   return {
     netlist: n,
     tope: base.tope,
     pulsados,
-    tension,
+    tension: conReles ? tension.slice(0, B) : tension,
+    fases: conReles ? tension.slice(B) : SIN_FASES,
+    estadoFases,
     conducen: calc.conducen,
     encendidas: calc.encendidas,
     posiciones,
@@ -737,6 +821,8 @@ export function iniciar(n: Netlist, opciones: OpcionesSimulacion = {}): Simulaci
     potencialDeRed: [],
     giros: [],
     faltas: n.motores.map(() => false),
+    fases: SIN_FASES,
+    estadoFases: n.relesFases.map(() => 0),
     protecciones: new Map(),
     fundidos: new Map(),
     forzado: preparar(n).ceros,
@@ -745,7 +831,7 @@ export function iniciar(n: Netlist, opciones: OpcionesSimulacion = {}): Simulaci
     nuevos: [],
     vistos: new Set(),
   };
-  return resolver(vacia, vacia.pulsados, n.bobinas.map(() => false));
+  return resolver(vacia, vacia.pulsados, preparar(n).etiquetas.map(() => false));
 }
 
 /** Sin cambios: la misma simulación, sin avisos nuevos. */
@@ -759,7 +845,7 @@ export function pulsar(sim: Simulacion, ...comps: string[]): Simulacion {
   const pre = preparar(sim.netlist);
   const nuevos = comps.filter((c) => pre.pulsables.has(c) && !sim.pulsados.has(c));
   if (nuevos.length === 0) return igual(sim);
-  return resolver(sim, new Set([...sim.pulsados, ...nuevos]), sim.tension);
+  return resolver(sim, new Set([...sim.pulsados, ...nuevos]), estadoDe(sim));
 }
 
 /** Suelta uno o varios pulsadores a la vez y recalcula. Detenida, o si nada cambia, no hace nada. */
@@ -769,7 +855,7 @@ export function soltar(sim: Simulacion, ...comps: string[]): Simulacion {
   if (sueltos.length === 0) return igual(sim);
   const quedan = new Set(sim.pulsados);
   for (const c of sueltos) quedan.delete(c);
-  return resolver(sim, quedan, sim.tension);
+  return resolver(sim, quedan, estadoDe(sim));
 }
 
 /** Los pulsadores de la netlist (contactos a mano): los únicos que `pulsar` aprieta. */
@@ -813,7 +899,8 @@ function poloDe(p: ProteccionNetlist, toque: Toque): number {
  * - Maniobra (TM, seccionador): abre y cierra.
  * - Diferencial y guardamotor: en la zona de disparo, cerrado, dispara (si no,
  *   nada); en el resto abre y cierra, y disparado rearma y cierra.
- * - Térmico: dispara y rearma, se toque donde se toque (también en 95-96 y 97-98).
+ * - Térmico y relé de sobrecorriente (T46): dispara y rearma, se toque donde se
+ *   toque (también en 95-96 y 97-98, o en 11-14 y 11-12).
  * - Fusible: funde el polo tocado y otro clic lo repone.
  */
 export function accionDe(sim: Simulacion, comp: string, toque: Toque): AccionProteccion | null {
@@ -823,6 +910,7 @@ export function accionDe(sim: Simulacion, comp: string, toque: Toque): AccionPro
   const e = sim.protecciones.get(p.comp);
   switch (p.clase) {
     case "termico":
+    case "sobrecorriente":
       return e === "disparada" ? "rearmar" : "disparar";
     case "fusible":
       return sim.fundidos.get(p.comp)?.has(poloDe(p, toque)) ? "reponer" : "fundir";
@@ -848,8 +936,8 @@ function armarForzado(
   for (const comp of protecciones.keys()) {
     const k = pre.objetivo.get(comp)!;
     const p = n.protecciones[k]!;
-    // El térmico disparado no abre sus polos (corta el mando): acciona sus contactos.
-    const indices = p.clase === "termico" ? pre.contactosTermico[k]! : p.polos;
+    // El térmico y el de sobrecorriente (T46) disparados no abren sus polos (cortan el mando): accionan sus contactos.
+    const indices = p.clase === "termico" || p.clase === "sobrecorriente" ? pre.contactosTermico[k]! : p.polos;
     for (const i of indices) if (i >= 0) f[i] = 1;
   }
   for (const [comp, polos] of fundidos) {
@@ -908,7 +996,7 @@ export function tocar(sim: Simulacion, comp: string, toque: Toque): Simulacion {
     protecciones = copia;
   }
   const forzado = armarForzado(n, preparar(n), protecciones, fundidos);
-  return resolver(sim, sim.pulsados, sim.tension, { protecciones, fundidos, forzado }, primeros);
+  return resolver(sim, sim.pulsados, estadoDe(sim), { protecciones, fundidos, forzado }, primeros);
 }
 
 export type Entrada = { readonly ok: true; readonly sim: Simulacion } | { readonly ok: false; readonly errores: readonly Aviso[] };
@@ -936,6 +1024,15 @@ const SIN_ETIQUETA: Readonly<Record<Extract<AvisoSim, { tipo: "disparo" }>["clas
   termico: "Relé térmico sin etiqueta",
   guardamotor: "Guardamotor sin etiqueta",
   diferencial: "Diferencial sin etiqueta",
+  sobrecorriente: "Relé de sobrecorriente sin etiqueta",
+};
+
+/** Por qué disparó con un clic (T44, T46): el diferencial, su prueba; el de sobrecorriente, eso; el resto, sobrecarga. */
+const CAUSA_DISPARO: Readonly<Record<Extract<AvisoSim, { tipo: "disparo" }>["clase"], string>> = {
+  termico: "sobrecarga",
+  guardamotor: "sobrecarga",
+  diferencial: "prueba",
+  sobrecorriente: "sobrecorriente",
 };
 
 /** El texto de la barra para un aviso de la simulación. */
@@ -956,9 +1053,11 @@ export function textoAvisoSim(a: AvisoSim): string {
     case "falta_fase":
       return `Falta de fase en ${a.etiqueta || "un motor sin etiqueta"}`;
     case "disparo":
-      return `${a.etiqueta || SIN_ETIQUETA[a.clase]} disparó (${a.clase === "diferencial" ? "prueba" : "sobrecarga"})`;
+      return `${a.etiqueta || SIN_ETIQUETA[a.clase]} disparó (${CAUSA_DISPARO[a.clase]})`;
     case "fundido":
       return `${a.etiqueta || "Fusible sin etiqueta"} fundido en ${a.donde}`;
+    case "rele_fases":
+      return `${a.causa === "falta" ? "Falta de fase" : "Secuencia invertida"} en ${a.etiqueta || "un relé de fases sin etiqueta"}`;
     case "disparo_corto": {
       const corto = `cortocircuito entre ${listaY(a.nombres)}`;
       const quien = a.etiqueta || SIN_ETIQUETA_CORTO[a.clase];

@@ -16,11 +16,11 @@ describe("agruparSimbolos (T38, D26-A)", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it("cada uno de los 49 queda en un solo subgrupo, con el orden y la ubicación del plan", () => {
-    expect(SIMBOLOS).toHaveLength(49);
+  it("cada uno de los 53 (T46) queda en un solo subgrupo, con el orden y la ubicación del plan", () => {
+    expect(SIMBOLOS).toHaveLength(53);
     const tipos = agruparSimbolos(SIMBOLOS).flatMap((g) => g.subgrupos.flatMap((s) => s.simbolos.map((x) => x.tipo)));
-    expect(tipos).toHaveLength(49);
-    expect(new Set(tipos).size).toBe(49);
+    expect(tipos).toHaveLength(53);
+    expect(new Set(tipos).size).toBe(53);
     expect(lugares()).toEqual({
       "Mando › Alimentación": ["Fase (L)", "Neutro (N)", "Fusible", "Fuente de continua 12/24 V", "Fuente variable", "Fuente conmutada (riel)"],
       "Mando › Entradas": ["Pulsador NA", "Pulsador NC", "Selector NA", "Seta NC", "Final de carrera NA", "Final de carrera NC"],
@@ -33,7 +33,7 @@ describe("agruparSimbolos (T38, D26-A)", () => {
         "Termostato NA",
         "Termostato NC",
       ],
-      "Mando › Contactos": ["Contacto auxiliar NA", "Contacto auxiliar NC", "Contacto del térmico NC", "Contacto del térmico NA"],
+      "Mando › Contactos": ["Contacto auxiliar NA", "Contacto auxiliar NC", "Contacto del térmico NC", "Contacto del térmico NA", "Contacto de relé NA", "Contacto de relé NC"],
       "Mando › Bobinas": ["Bobina de contactor"],
       "Mando › Actuadores": ["Electroválvula monoestable", "Electroválvula biestable"],
       "Mando › Señalización": ["Lámpara", "Bocina"],
@@ -48,6 +48,8 @@ describe("agruparSimbolos (T38, D26-A)", () => {
         "Fusible tripolar",
         "Relé térmico",
         "Diferencial tripolar",
+        "Relé de control de fases",
+        "Relé de sobrecorriente",
       ],
       "Potencia › Maniobra": ["Contactos principales", "Seccionador"],
       "Potencia › Cargas": ["Motor trifásico", "Motor estrella-triángulo", "Motor de continua"],

@@ -1529,6 +1529,102 @@ export const MOTOR_CONTINUA: DefinicionSimbolo = {
   bornes: dosBornes("A1", "A2"),
 };
 
+// ── Relés (T46; D-6b-3, D-6b-14 A, ajuste 4; docs/plan-T46.md) ─────────────
+// Dos partes por la etiqueta, como el contactor: el relé y sus contactos NA
+// 11-14 y NC 11-12 (`rele`), los mismos para los dos relés.
+// - Relé de control de fases: mide L1, L2 y L3 (sin N). No conduce ni es carga
+//   (como el motor trifásico, T43): sus bornes son «otros». Accionado con tres
+//   fases distintas en secuencia directa.
+// - Relé de sobrecorriente: tres polos que conducen siempre, como el térmico;
+//   accionado es disparado. No corta un corto (no tiene poder de corte).
+
+/** Flecha circular de centro (cx, cy) y radio r, de `desde` a `hasta` grados (horario con y hacia abajo), con la punta al final. */
+function flechaCircular(cx: number, cy: number, r: number, desde: number, hasta: number): Primitiva[] {
+  const a = (hasta * Math.PI) / 180;
+  const px = cx + r * Math.cos(a);
+  const py = cy + r * Math.sin(a);
+  // Hacia atrás de la punta: contra la tangente en el sentido del giro (horario).
+  const atras = Math.atan2(-Math.cos(a), Math.sin(a));
+  const lado = (d: number) => linea(px, py, px + 0.3 * Math.cos(atras + (d * Math.PI) / 180), py + 0.3 * Math.sin(atras + (d * Math.PI) / 180));
+  return [{ forma: "arco", cx, cy, r, desde, hasta }, lado(30), lado(-30)];
+}
+
+/** Arriba del cuerpo del relé de fases. */
+const Y_CUERPO_FASES = -0.6;
+
+/**
+ * Relé de control de fases: L1, L2 y L3 arriba, que bajan a un recuadro con
+ * «3~» y la flecha de la secuencia. Sus contactos 11-14 y 11-12 lo siguen por
+ * la etiqueta (D-6b-14 A).
+ */
+export const RELE_FASES: DefinicionSimbolo = {
+  tipo: "rele.fases",
+  nombre: "Relé de control de fases",
+  subgrupo: "proteccion",
+  elemento: "carga",
+  prefijoEtiqueta: "F",
+  tamano: { ancho: 6, alto: 4 },
+  primitivas: [
+    ...POLOS_X.map((x) => linea(x, -2, x, Y_CUERPO_FASES)),
+    { forma: "rectangulo", x: -2.5, y: Y_CUERPO_FASES, ancho: 5, alto: 2.2 },
+    { forma: "texto", x: -0.9, y: 0.5, texto: "3~", alto: 0.7, alineacion: "centro" },
+    ...flechaCircular(0.9, 0.5, 0.55, -150, 120),
+  ],
+  bornes: POLOS_X.map((x, i) => ({ nombre: `L${i + 1}`, x, y: -2, direccion: "arriba" as const })),
+};
+
+/**
+ * Relé de sobrecorriente: por polo, el conductor entra a un recuadro con «I>»,
+ * y los recuadros van unidos con trazos, como el térmico. Sus polos conducen
+ * siempre; sus contactos 11-14 y 11-12 lo siguen por la etiqueta (ajuste 4).
+ */
+export const SOBRECORRIENTE: DefinicionSimbolo = {
+  tipo: "proteccion.sobrecorriente",
+  nombre: "Relé de sobrecorriente",
+  subgrupo: "proteccion",
+  elemento: "proteccion",
+  corta: false,
+  prefijoEtiqueta: "F",
+  tamano: { ancho: 6, alto: 4 },
+  primitivas: [
+    ...multipolar([linea(0, -2, 0, -0.8), linea(0, 0.8, 0, 2), { forma: "rectangulo", x: -0.5, y: -0.8, ancho: 1, alto: 1.6 }], POLOS_X),
+    ...POLOS_X.map((x): Primitiva => ({ forma: "texto", x, y: 0, texto: "I>", alto: 0.5, alineacion: "centro" })),
+    ...discontinua(-1.5, 0, -0.5, 0),
+    ...discontinua(0.5, 0, 1.5, 0),
+  ],
+  ladoNombresBornes: "derecha",
+  bornes: bornesPolos(POLOS_X),
+  polos: polosNumerados(3),
+};
+
+/** Contacto NA de un relé (T46), 11-14: sigue al relé de fases o al de sobrecorriente de su etiqueta. */
+export const RELE_NA: DefinicionSimbolo = {
+  tipo: "rele.contacto_na",
+  nombre: "Contacto de relé NA",
+  subgrupo: "contactos",
+  elemento: "contacto_na",
+  accionamiento: "rele",
+  tamano: { ancho: 2, alto: 4 },
+  primitivas: contactoNA(),
+  primitivasAccionado: contactoNACerrado(),
+  ladoNombresBornes: "derecha",
+  bornes: dosBornes("11", "14"),
+};
+
+/** Contacto NC de un relé (T46), 11-12: sigue al relé de fases o al de sobrecorriente de su etiqueta. */
+export const RELE_NC: DefinicionSimbolo = {
+  tipo: "rele.contacto_nc",
+  nombre: "Contacto de relé NC",
+  subgrupo: "contactos",
+  elemento: "contacto_nc",
+  accionamiento: "rele",
+  tamano: { ancho: 2, alto: 4 },
+  primitivas: contactoNC(),
+  primitivasAccionado: contactoNCAbierto(),
+  ladoNombresBornes: "izquierda",
+  bornes: dosBornes("11", "12"),
+};
+
 /** Todos los símbolos de la biblioteca. */
 export const SIMBOLOS: readonly DefinicionSimbolo[] = [
   FASE,
@@ -1580,6 +1676,10 @@ export const SIMBOLOS: readonly DefinicionSimbolo[] = [
   ELECTROVALVULA_MONOESTABLE,
   ELECTROVALVULA_BIESTABLE,
   MOTOR_CONTINUA,
+  RELE_FASES,
+  SOBRECORRIENTE,
+  RELE_NA,
+  RELE_NC,
 ];
 
 const POR_TIPO = new Map(SIMBOLOS.map((s) => [s.tipo, s]));

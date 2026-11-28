@@ -97,6 +97,7 @@ describe("protecciones (T44): qué responde al clic", () => {
         "proteccion.fusible",
         "proteccion.fusible_tripolar",
         "proteccion.termico",
+        "proteccion.sobrecorriente",
       ].sort(),
     );
   });

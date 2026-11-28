@@ -2,7 +2,7 @@
 // (docs/plan-T38.md), en `npm run dev` a 1024×600.
 //
 // Comprueba:
-//  - las miniaturas, una por símbolo (49 desde T40), cada una con su canvas dibujado y el nombre en
+//  - las miniaturas, una por símbolo (53 desde T46), cada una con su canvas dibujado y el nombre en
 //    `title`, en `aria-label` y como texto (ajuste 5);
 //  - la marca de las miniaturas, una sola vez y después de la de arranque
 //    (fase 6 §4: no demoran el primer cuadro); desde C1 también la de los

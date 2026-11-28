@@ -240,7 +240,8 @@ describe("no regresión de T40: los 38 símbolos de antes, como en 5aeec6a", () 
       }
       salida.push(`${nombre}\n${lineas(doc.hojas.map((h) => correr(h)))}`);
     }
-    expect(afuera).toEqual(["biblioteca2.brn", "inversion-corto.brn"]);
+    // T46: inversion-fases.brn lleva los relés (tipos nuevos): afuera por `nuevo`.
+    expect(afuera).toEqual(["biblioteca2.brn", "inversion-corto.brn", "inversion-fases.brn"]);
     await expect(salida.join("")).toMatchFileSnapshot("./__snapshots__/no-regresion-T40-corpus.txt");
   });
 

@@ -15,6 +15,11 @@
 // - `inversionCorto()` (T45): la misma sin el enclavamiento (sin los NC de K1
 //   y K2 en el mando; cada pulsador va directo a su bobina). Apretar S1 y S2
 //   cierra K1 y K2: corto entre L1 y L3 en la potencia, que dispara Q1.
+// - `inversionFases()` (T46): la de T36 con el relé de control de fases F3,
+//   que mide L1, L2 y L3 después de Q1 (una T por fase, a la izquierda), y su
+//   11-14 en el mando común, entre F1 y el 95-96 (el mando baja 6). Con las
+//   fases bien gira en los dos sentidos; con L1 y L2 cruzadas a la entrada, F3
+//   no acciona y nada arranca.
 
 import { indexarHoja } from "../model/cables";
 import { CambiarEtiqueta, cablear, colocar } from "../model/comandos";
@@ -27,6 +32,8 @@ import { buscarSimbolo, type Rotacion } from "../symbols";
 export const META_INVERSION_POTENCIA = { titulo: "Inversión de giro con potencia", autor: "", fecha: "2026-11-25" } as const;
 /** Los de la inversión sin enclavamiento (T45). */
 export const META_INVERSION_CORTO = { titulo: "Inversión sin enclavamiento (corto)", autor: "", fecha: "2026-11-28" } as const;
+/** Los de la inversión con relé de control de fases (T46). */
+export const META_INVERSION_FASES = { titulo: "Inversión con relé de control de fases", autor: "", fecha: "2026-11-28" } as const;
 
 /** Cuánto baja el mando respecto de `inversion.ts`: lugar para F1 y el 95-96. */
 const DY = 12;
@@ -86,9 +93,36 @@ export function inversionCorto(): InversionCorto {
   return { doc, historial, comp: resto };
 }
 
-/** Con `enclavamiento`, la de T36; sin él, sin los NC (cada pulsador directo a su bobina) y con sus metadatos. */
-function armar(enclavamiento: boolean): { doc: Documento; historial: Historial; comp: ComponentesInversionCorto & Partial<ComponentesInversionPotencia> } {
-  const doc = crearDocumento({ ...(enclavamiento ? META_INVERSION_POTENCIA : META_INVERSION_CORTO) });
+/** La de T36 con el relé de control de fases (T46): F3 y su 11-14. */
+export interface ComponentesInversionFases extends ComponentesInversionPotencia {
+  f3: string;
+  /** 11-14 de F3, en el mando común. */
+  f3Contacto: string;
+}
+
+export interface InversionFases {
+  doc: Documento;
+  historial: Historial;
+  comp: ComponentesInversionFases;
+}
+
+/** La inversión con potencia y el relé de control de fases F3 (T46): su 11-14 corta el mando sin las fases bien. */
+export function inversionFases(): InversionFases {
+  const { doc, historial, comp } = armar(true, true);
+  return { doc, historial, comp: comp as ComponentesInversionFases };
+}
+
+/**
+ * Con `enclavamiento`, la de T36; sin él, sin los NC (cada pulsador directo a su bobina) y con sus metadatos.
+ * Con `rele` (T46), además F3 y su 11-14 en el mando (que baja 6).
+ */
+function armar(
+  enclavamiento: boolean,
+  rele = false,
+): { doc: Documento; historial: Historial; comp: ComponentesInversionCorto & Partial<ComponentesInversionFases> } {
+  const doc = crearDocumento({ ...(rele ? META_INVERSION_FASES : enclavamiento ? META_INVERSION_POTENCIA : META_INVERSION_CORTO) });
+  /** Cuánto baja el mando: con el relé, 6 más (lugar para su 11-14). */
+  const dy = DY + (rele ? 6 : 0);
   const historial = new Historial(doc);
 
   const poner = (tipo: string, x: number, y: number, etiqueta: string | null, rot: Rotacion = 0): string => {
@@ -103,19 +137,20 @@ function armar(enclavamiento: boolean): { doc: Documento; historial: Historial; 
   // Mando.
   const fase = poner("fuente.fase", 0, 0, "L1");
   const f1 = poner("proteccion.fusible", 0, 4, "F1");
-  const f2Contacto = poner("termico.contacto_nc", 0, 10, "F2");
-  const s0 = poner("pulsador.nc", 0, 5 + DY, "S0");
-  const s1 = poner("pulsador.na", 0, 11 + DY, "S1");
-  const k1Auxiliar = poner("contactor.auxiliar_na", 10, 11 + DY, "K1");
-  const k2AuxiliarNC = enclavamiento ? poner("contactor.auxiliar_nc", 0, 17 + DY, "K2") : undefined;
-  const k1Bobina = poner("contactor.bobina", 0, 28 + DY, "K1");
-  const h1 = poner("senalizacion.lampara", 16, 28 + DY, "H1");
-  const s2 = poner("pulsador.na", DX, 11 + DY, "S2");
-  const k2Auxiliar = poner("contactor.auxiliar_na", DX + 10, 11 + DY, "K2");
-  const k1AuxiliarNC = enclavamiento ? poner("contactor.auxiliar_nc", DX, 17 + DY, "K1") : undefined;
-  const k2Bobina = poner("contactor.bobina", DX, 28 + DY, "K2");
-  const h2 = poner("senalizacion.lampara", DX + 16, 28 + DY, "H2");
-  const neutro = poner("fuente.neutro", 0, 39 + DY, null, 180);
+  const f3Contacto = rele ? poner("rele.contacto_na", 0, 10, "F3") : undefined;
+  const f2Contacto = poner("termico.contacto_nc", 0, 10 + (rele ? 6 : 0), "F2");
+  const s0 = poner("pulsador.nc", 0, 5 + dy, "S0");
+  const s1 = poner("pulsador.na", 0, 11 + dy, "S1");
+  const k1Auxiliar = poner("contactor.auxiliar_na", 10, 11 + dy, "K1");
+  const k2AuxiliarNC = enclavamiento ? poner("contactor.auxiliar_nc", 0, 17 + dy, "K2") : undefined;
+  const k1Bobina = poner("contactor.bobina", 0, 28 + dy, "K1");
+  const h1 = poner("senalizacion.lampara", 16, 28 + dy, "H1");
+  const s2 = poner("pulsador.na", DX, 11 + dy, "S2");
+  const k2Auxiliar = poner("contactor.auxiliar_na", DX + 10, 11 + dy, "K2");
+  const k1AuxiliarNC = enclavamiento ? poner("contactor.auxiliar_nc", DX, 17 + dy, "K1") : undefined;
+  const k2Bobina = poner("contactor.bobina", DX, 28 + dy, "K2");
+  const h2 = poner("senalizacion.lampara", DX + 16, 28 + dy, "H2");
+  const neutro = poner("fuente.neutro", 0, 39 + dy, null, 180);
   // Potencia: polos en x 58, 60 y 62 (K2 en 68, 70 y 72).
   const trifasica = poner("fuente.trifasica", 60, 0, null);
   const q1 = poner("proteccion.termomagnetica_tripolar", 60, 6, "Q1");
@@ -123,6 +158,8 @@ function armar(enclavamiento: boolean): { doc: Documento; historial: Historial; 
   const k2Principal = poner("contactor.principal", 70, 18, "K2");
   const f2 = poner("proteccion.termico", 60, 26, "F2");
   const m1 = poner("motor.trifasico", 60, 32, "M1");
+  // T46: el relé de fases a la izquierda de la potencia, con L1, L2 y L3 en x 46, 48 y 50 (y 16).
+  const f3 = rele ? poner("rele.fases", 48, 18, "F3") : undefined;
 
   const tender = (desde: Extremo, hasta: Extremo, codos: [number, number][] = []): string => {
     const hoja = doc.hojas[0]!;
@@ -138,34 +175,37 @@ function armar(enclavamiento: boolean): { doc: Documento; historial: Historial; 
   const borne = (comp: string, nombre: string): Extremo => ({ tipo: "borne", comp, borne: nombre });
   const enCable = (cable: string, x: number, y: number): Extremo => ({ tipo: "cable", cable, x, y });
 
-  // Mando: la fase, F1 y el 95-96 hasta S0.
+  // Mando: la fase, F1 (y el 11-14 de F3, T46) y el 95-96 hasta S0.
   tender(borne(fase, "L"), borne(f1, "1"));
-  tender(borne(f1, "2"), borne(f2Contacto, "95"));
+  if (f3Contacto) {
+    tender(borne(f1, "2"), borne(f3Contacto, "11"));
+    tender(borne(f3Contacto, "14"), borne(f2Contacto, "95"));
+  } else tender(borne(f1, "2"), borne(f2Contacto, "95"));
   tender(borne(f2Contacto, "96"), borne(s0, "11"));
-  // Rama de K1 (la de `inversion.ts`, corrida DY).
+  // Rama de K1 (la de `inversion.ts`, corrida dy).
   tender(borne(s0, "12"), borne(s1, "13"));
-  const w3 = tender(borne(s0, "12"), borne(k1Auxiliar, "13"), [[10, 7 + DY]]);
+  const w3 = tender(borne(s0, "12"), borne(k1Auxiliar, "13"), [[10, 7 + dy]]);
   // Sin enclavamiento (T45), S1 va directo a la bobina: ese cable es el de la T de H1.
   const w6 = k2AuxiliarNC ? undefined : tender(borne(s1, "14"), borne(k1Bobina, "A1"));
   if (k2AuxiliarNC) tender(borne(s1, "14"), borne(k2AuxiliarNC, "21"));
   tender(borne(k1Auxiliar, "14"), borne(s1, "14"));
   const w6b = k2AuxiliarNC ? tender(borne(k2AuxiliarNC, "22"), borne(k1Bobina, "A1")) : w6!;
   const w7 = tender(borne(k1Bobina, "A2"), borne(neutro, "N"));
-  tender(enCable(w6b, 0, 22 + DY), borne(h1, "X1"), [[16, 22 + DY]]);
-  tender(enCable(w7, 0, 34 + DY), borne(h1, "X2"), [[16, 34 + DY]]);
+  tender(enCable(w6b, 0, 22 + dy), borne(h1, "X1"), [[16, 22 + dy]]);
+  tender(enCable(w7, 0, 34 + dy), borne(h1, "X2"), [[16, 34 + dy]]);
   // Rama de K2.
   const w12a = k1AuxiliarNC ? undefined : tender(borne(s2, "14"), borne(k2Bobina, "A1"));
   if (k1AuxiliarNC) tender(borne(s2, "14"), borne(k1AuxiliarNC, "21"));
   tender(borne(k2Auxiliar, "14"), borne(s2, "14"));
   const w12 = k1AuxiliarNC ? tender(borne(k1AuxiliarNC, "22"), borne(k2Bobina, "A1")) : w12a!;
-  tender(enCable(w12, DX, 22 + DY), borne(h2, "X1"), [[DX + 16, 22 + DY]]);
+  tender(enCable(w12, DX, 22 + dy), borne(h2, "X1"), [[DX + 16, 22 + dy]]);
   const w14 = tender(borne(s2, "13"), borne(k2Auxiliar, "13"), [
-    [DX, 7 + DY],
-    [DX + 10, 7 + DY],
+    [DX, 7 + dy],
+    [DX + 10, 7 + dy],
   ]);
-  tender(enCable(w3, 10, 8 + DY), enCable(w14, DX, 8 + DY));
-  const w16 = tender(borne(h2, "X2"), enCable(w7, 0, 36 + DY), [[DX + 16, 36 + DY]]);
-  tender(borne(k2Bobina, "A2"), enCable(w16, DX, 36 + DY));
+  tender(enCable(w3, 10, 8 + dy), enCable(w14, DX, 8 + dy));
+  const w16 = tender(borne(h2, "X2"), enCable(w7, 0, 36 + dy), [[DX + 16, 36 + dy]]);
+  tender(borne(k2Bobina, "A2"), enCable(w16, DX, 36 + dy));
 
   // Potencia: trifásica → Q1 → K1.
   for (const [l, q] of [
@@ -183,6 +223,12 @@ function armar(enclavamiento: boolean): { doc: Documento; historial: Historial; 
   tender(enCable(qk[0]!, 58, 10), borne(k2Principal, "1"), [[68, 10]]);
   tender(enCable(qk[1]!, 60, 11), borne(k2Principal, "3"), [[70, 11]]);
   tender(enCable(qk[2]!, 62, 12), borne(k2Principal, "5"), [[72, 12]]);
+  // T46: F3 mide después de Q1, con una T por fase hacia la izquierda (y 13, 14 y 15, debajo de las de K2).
+  if (f3) {
+    tender(enCable(qk[0]!, 58, 13), borne(f3, "L1"), [[46, 13]]);
+    tender(enCable(qk[1]!, 60, 14), borne(f3, "L2"), [[48, 14]]);
+    tender(enCable(qk[2]!, 62, 15), borne(f3, "L3"), [[50, 15]]);
+  }
   // K1 → F2, derecho.
   const kf = [
     tender(borne(k1Principal, "2"), borne(f2, "1")),
@@ -220,6 +266,7 @@ function armar(enclavamiento: boolean): { doc: Documento; historial: Historial; 
     k2Principal,
     f2,
     m1,
+    ...(f3 && f3Contacto ? { f3, f3Contacto } : {}),
   };
   return { doc, historial, comp };
 }

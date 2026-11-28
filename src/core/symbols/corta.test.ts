@@ -24,13 +24,17 @@ function sinCorta(d: DefinicionSimbolo): string {
   return JSON.stringify(resto);
 }
 
+/** Los 4 de T46 (relés): no estaban en eb46c21. */
+const DE_T46 = ["rele.fases", "rele.contacto_na", "rele.contacto_nc", "proteccion.sobrecorriente"];
+
 describe("símbolos: `corta` (T45)", () => {
   it("los 49 símbolos, sin `corta`, iguales a los de eb46c21", () => {
-    expect(SIMBOLOS).toHaveLength(49);
-    expect(Object.fromEntries(SIMBOLOS.map((d) => [d.tipo, huella(sinCorta(d))]))).toMatchSnapshot();
+    const antes = SIMBOLOS.filter((d) => !DE_T46.includes(d.tipo));
+    expect(antes).toHaveLength(49);
+    expect(Object.fromEntries(antes.map((d) => [d.tipo, huella(sinCorta(d))]))).toMatchSnapshot();
   });
 
-  it("cada protección lo dice: cortan la termomagnética 1P–4P, el guardamotor y los fusibles; el seccionador, los diferenciales y el térmico no", () => {
+  it("cada protección lo dice: cortan la termomagnética 1P–4P, el guardamotor y los fusibles; el seccionador, los diferenciales, el térmico y el de sobrecorriente (T46) no", () => {
     const protecciones = SIMBOLOS.filter((d) => d.elemento === "proteccion");
     expect(protecciones.filter((d) => typeof d.corta !== "boolean").map((d) => d.tipo)).toEqual([]);
     expect(protecciones.filter((d) => d.corta).map((d) => d.tipo).sort()).toEqual([
@@ -47,6 +51,7 @@ describe("símbolos: `corta` (T45)", () => {
       "proteccion.diferencial_bipolar",
       "proteccion.diferencial_tetrapolar",
       "proteccion.diferencial_tripolar",
+      "proteccion.sobrecorriente",
       "proteccion.termico",
     ]);
     // Fuera de las protecciones, nadie lo lleva.
