@@ -1,0 +1,60 @@
+# Plan fase 6b — Simular la potencia
+
+**Aprobado por Bruno el 2026-11-28:** D-6b-1 a D-6b-5 A, la A en D-6b-6 a D-6b-17 (§4) y 5 ajustes (incluidos). Base `c516f44`. Sale en `0.1.7`. De `plan-fase6.md` §6 y de «6b» en `ideas.md`.
+
+## 0. Alcance (D-6b-2 A)
+- **Entra:** M gira con sentido (3 y 6 bornes, estrella o triángulo); falta de fase con aviso; abrir y cerrar a mano TM, diferenciales (D-6b-4), guardamotor y seccionador; térmico que dispara y se rearma; fusible (D-6b-5); corto que dispara la protección de aguas arriba; nuevos: relé de control de fases (falta de fase y secuencia, al instante) y de sobrecorriente (D-6b-3).
+- **Fuera:** variador y arrancador (Automatización); fuga con PE; disparo por falta de fase (con retardo: temporizadores).
+- **Solo de Simular** (ajuste 2): «abierta», «disparada» y «fundido» no van al `.brn` ni al historial; al salir se borran, como los pulsadores.
+- **6c**, después de 6b y antes de temporizadores (plan aparte): sistemas por fuente, secundario condicionado al primario, AC/DC (sensor PNP en continua).
+- **Pasa cuando:** en `inversion-potencia.brn` M1 gira en los dos sentidos y F2 disparado lo para; K1 y K2 sin enclavamiento disparan Q1 y sigue; un estrella-triángulo a mano pasa a triángulo con el mismo sentido; `npm run circuito` con base nueva; `formato-v1/` abre igual.
+
+## 1. Estado en `c516f44`
+**Verificado** (leído en el código):
+- **Protecciones:** `proteccion`, un NA por polo sin accionamiento; el motor las da cerradas (modo 3); no son `pulsables`. Sin abierta ni disparada. Cerradas, con `primitivasAccionado`; fusibles y térmico, un dibujo. El clic busca por componente: sin zonas (polo, botón).
+- **Térmico:** sus polos conducen siempre; 95-96 y 97-98 (`termico`) quedan en reposo (modo 2); R2 avisa el contacto sin su F.
+- **Motor trifásico:** `carga` de 3 o 6 bornes; `cargasDe` da vacío: no es carga ni conduce; sus bornes son «otros» (sin falsas «cargas en serie»). Potenciales en orden natural (L1 < L2 < L3; T1.2U < T1.2V). `motor.continua`: carga A1-A2, como lámpara.
+- **Corto:** un grupo con dos potenciales detiene en el estado en que aparece (M2-A), red en `--conflicto`, «Cortocircuito entre L1 y L2». No mira protecciones.
+- **Falta:** estado por componente, clic y marca; disparo por etiqueta para 95-96/97-98; motores en la netlist (giro, conexión, falta de fase); abrir la protección que corta el corto.
+
+**Supuesto:** el disparo cuesta un recálculo por protección candidata, solo con corto; los 95 M de S6 entran en la no regresión; un `.brn` con símbolos nuevos no abre en 0.1.6 (nota (d); se verifica en C1).
+
+## 2. Tareas
+Una por sesión; cierran con `bornera-cierre`, humo `tNN-*.mjs`, lento y azar al día y ABBA (§3) contra el commit anterior.
+
+| Tarea | Qué | Opus |
+|---|---|---|
+| T41 | Rótulos de los 6 de la 0.1.6 (TM 1P–4P, guardamotor, M trifásico) sin mover bornes; fuera `EXCEPCIONES`. ABBA contra `c516f44` | medio |
+| T42 | Ocios cortos de la copia por partes en WebView2: causa y, si hace falta, plazo propio (como el de `8ad3886`) | alto |
+| T43 | Motor como carga: gira con tres fases distintas, sentido por paridad (D-6b-12); 6 bornes por los puentes (D-6b-13); «Falta de fase en M1»; flecha fija | xhigh |
+| T44 | Protecciones a mano: estado en `Simulacion`; clic abre y cierra Q; diferencial (D-6b-9); fusible (D-6b-8); al entrar (D-6b-11). Térmico disparado: sus polos siguen cerrados, solo abre 95-96 y cierra 97-98 (corta por el mando); guardamotor disparado: abre sus polos (ajuste 1). Abierta: dibujo abierto; disparada: además contorno rojo y aviso (ajuste 3, D-6b-10) | xhigh |
+| T45 | Corto con disparo (D-6b-6, 7 y 16): abre la que lo corta y sigue; «Q1 disparó: cortocircuito entre L1 y L2»; sin protección, se detiene. `.brn` de referencia: K1 y K2 sin enclavamiento | xhigh |
+| T46 | Relé de control de fases (D-6b-14, secuencia de T43) y de sobrecorriente; los dos como D-6b-14: relé + contactos por la etiqueta (ajuste 4). Definición, bornes, rótulos, paleta | alto |
+| T47 | Banco: «Probar la fase 6b», S7 y S8 (D-6b-15), `--fase6b` | alto |
+
+## 3. Banco y cierre
+- **Regla vigente** (`plan-fase6.md` §4): B1–B16 D6b-C; F y P1 por tope; S por tope y no regresión (S1, S4 solo tope); P2 A ≤ B + máx(1 ms, 10 %).
+- **S7** (D-6b-15 A): clic en un Q con M girando, escena de S6, sin dibujo; mediana / máx. de 20: netbook ≤ 5 / 16, PC ≤ 1,7 / 5,3 (K1). **S8:** cerrar un Q sobre un puente entre fases; máx.: netbook ≤ 50, PC ≤ 16,7.
+- **C1:** circuito a mano (§0), base de `npm run circuito`; verificar la nota (d) en 0.1.6; **ABBA final con la regla vigente contra `c516f44`** (o el commit de T42, si cambia el banco) (alto).
+- **C2:** `0.1.7-alpha.1` sin publicar y `docs/netbook-fase6b.md` (alto). **C3:** medir la netbook con la 6b (y la biblioteca 2) y la PC el mismo día (Sonnet). **C4:** docs y Obsidian (Sonnet).
+- **C5:** `0.1.7`; la release lleva las notas (a) a (d) de `ideas.md` (ajuste 5) (alto).
+
+## 4. Decisiones nuevas (Bruno, 2026-11-28: A)
+| # | Qué | A (elegida) | B (descartada) |
+|---|---|---|---|
+| D-6b-6 | Dos en serie | la más cercana al corto (de las que solas lo cortan); si ninguna, se detiene | todas las del camino |
+| D-6b-7 | Cuáles cortan | TM, guardamotor, fusibles | también el diferencial |
+| D-6b-8 | Fusible 3P | clic funde un polo; el corto, los de sus fases | clic funde los tres |
+| D-6b-9 | Diferencial | clic abre y cierra; botón «T» dibujado dispara | clic dispara y rearma; sin «abierto» |
+| D-6b-10 | Lo disparado | dibujo abierto + contorno rojo (`--conflicto`) + aviso | dibujo propio por estado |
+| D-6b-11 | Al entrar | todo cerrado y rearmado | todo abierto |
+| D-6b-12 | Sentido | orden natural de los nombres de fase | solo L1–L3 y secundario trifásico |
+| D-6b-13 | 6 bornes sin puentes | quieto, sin aviso | «Conexión incompleta en M1» |
+| D-6b-14 | Relé de fases | dos partes por etiqueta: relé + NA 11-14 y NC 11-12 | un símbolo con el conmutado |
+| D-6b-15 | Banco | S7 y S8 nuevas | sin filas nuevas |
+| D-6b-16 | Fase-neutro | dispara igual (F1 del mando) | solo entre fases |
+| D-6b-17 | Resto de «6b» | sensor alimentado y M de continua, a 6c | en 6b |
+
+## 5. Riesgos
+- El M deja de ser «otro» en la red: cuidar «cargas en serie». Zonas de clic con la transformación del símbolo. El botón «T» toca rótulos y P1.
+- Sesiones: 11 a 14. Push, tags y publicar, con autorización. Sin dependencias.

@@ -3,7 +3,7 @@
 Ideas anotadas por Bruno. No son tareas ni tienen plan: cuando una entra en una fase, se planea ahí (`docs/plan-...`). El orden de las fases está en `docs/arquitectura.md`, «Hoja de ruta por fases».
 
 ## Orden de la hoja de ruta
-- **Orden** (Bruno, 2026-11-27): 6a (cerrada) → biblioteca 2 (cerrada, 2026-11-28) → 6b → temporizadores → Automatización industrial → instrumentos y analógicos.
+- **Orden** (Bruno, 2026-11-27): 6a (cerrada) → biblioteca 2 (cerrada, 2026-11-28) → 6b → temporizadores → Automatización industrial → instrumentos y analógicos. Desde el 2026-11-28 (Bruno), 6c va entre 6b y temporizadores (`docs/plan-fase6b.md`).
 - Las fases 7 (Exportación) y 8 (Distribución) quedan sin ubicar.
 - Versiones (D12 de `docs/plan-fase6.md`, cambiada el 2026-11-27): `0.1.6` estable sale al cerrar 6a y 6b sale como `0.1.7`.
 
@@ -14,6 +14,10 @@ Ideas anotadas por Bruno. No son tareas ni tienen plan: cuando una entra en una 
 De la fila C1 de `docs/plan-biblioteca2.md`, tal como están:
 - (a) «0.1.6 rechaza un .brn con G o T cableados; con los tipos de T40 se supone igual (mismo mecanismo, no verificado)»
 - (b) «Arreglo: la copia de una vez podía colgarse sin fin (plazo de 1 s, 8ad3886); el bug está en la 0.1.6»
+
+De `docs/plan-fase6b.md` (ajuste 5 de Bruno, 2026-11-28):
+- (c) «con fases de fuentes distintas el motor puede girar; lo corrige la 6c»
+- (d) «un .brn con símbolos nuevos no abre en 0.1.6» (supuesto: se verifica en C1 de 6b)
 
 ## Ocios cortos de la copia por partes en WebView2
 - **Qué:** en T40, en WebView2, las copias por partes tardaron unos 5 s cada una: los ratos de ocio eran cortos (de 0 a 7 ms, pantalla de 144 Hz). Averiguar la causa y si la copia por partes necesita un plazo propio (la de una vez ya tiene el de 1 s, `8ad3886`).
@@ -36,7 +40,7 @@ De la fila C1 de `docs/plan-biblioteca2.md`, tal como están:
 - **Cuándo:** en la fase de instrumentos (`docs/plan-biblioteca2.md`, sección 0).
 
 ## 6b: simular la potencia
-Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6.
+Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (2026-11-28): `docs/plan-fase6b.md`. Variador y arrancador pasan a Automatización; sistemas, secundario condicionado, AC/DC (sensor PNP en continua), sensor alimentado y motor de continua, a 6c (D-6b-17 A).
 - El motor como carga muestra si gira y en qué sentido (secuencia U-V-W).
 - Un clic en el térmico de potencia lo dispara (abre 95-96, cierra 97-98 y corta el mando), con rearme.
 - Abrir y cerrar a mano las termomagnéticas y los diferenciales (todos los polos).
@@ -49,7 +53,8 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6.
 
 ## Temporizadores (fase propia)
 - **Qué:** temporizadores en la simulación. El motor de simulación necesita un reloj (D3-A de `docs/plan-fase6.md`).
-- **Cuándo:** después de 6b.
+- **Suma (Bruno, 2026-11-28):** disparo por falta de fase con retardo. En 6b el guardamotor y el térmico no se disparan solos por falta de fase (necesitan corriente y tiempo).
+- **Cuándo:** después de 6c (desde el 2026-11-28; antes, después de 6b).
 
 ## Automatización industrial
 - **Qué:** PLC, módulos DI/DO, ciclo de scan y ladder; las rampas del variador y del arrancador.
