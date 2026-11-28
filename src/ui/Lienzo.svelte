@@ -47,6 +47,7 @@
     diagnostico = { modo: "auto", sonda: false },
     onseleccion,
     onaviso,
+    onquitaraviso,
     oncambiodocumento,
   }: {
     /** Zoom actual (1 = 100 %). Solo lectura desde afuera. */
@@ -96,6 +97,8 @@
     onseleccion?: (resumen: ResumenSeleccion) => void;
     /** Una acción que no se pudo hacer (para la barra de estado). */
     onaviso?: (texto: string) => void;
+    /** Borrar ese aviso si sigue en la barra (T44, ajuste 3: al rearmar o reponer una protección en Simular). */
+    onquitaraviso?: (texto: string) => void;
     /**
      * Cambió el historial del editor del documento (un comando, deshacer,
      * rehacer, la marca de guardado) o el documento mismo (Abrir, Nuevo). Lo
@@ -160,13 +163,22 @@
     historial();
     cuentaAvisos = ed?.avisos.cuenta ?? null;
     estadoSimulacion = ed?.simulacion?.textoEstado() ?? null;
+    /** El último aviso de Simular que se mandó a la barra (T44, ajuste 3). */
+    let ultimoAvisoSim: string | null = null;
     if (!ed) return;
     ed.alCambiarAvisos = () => (cuentaAvisos = ed.avisos.cuenta);
     // Simular (T32): el texto fijo de la barra y los avisos nuevos de cada operación (AV-A).
     ed.alCambiarSimulacion = () => {
       estadoSimulacion = ed.simulacion?.textoEstado() ?? null;
       const nuevos = ed.simulacion?.textoNuevos() ?? null;
-      if (nuevos) onaviso?.(nuevos);
+      if (nuevos) {
+        ultimoAvisoSim = nuevos;
+        onaviso?.(nuevos);
+      } else if (ultimoAvisoSim !== null && ed.simulacion?.borraAviso) {
+        // T44 (ajuste 3): rearmar o reponer borra el aviso de Simular que siga a la vista.
+        onquitaraviso?.(ultimoAvisoSim);
+        ultimoAvisoSim = null;
+      }
       herramientas?.refrescar();
     };
     ed.vista = v;

@@ -9,6 +9,10 @@
 // T43: los motores trifásicos giran por grupos (BFS) y el sentido sale de
 // comparar con las tres rotaciones del orden de menor a mayor, no de contar
 // inversiones como `motor.ts`; la falta de fase avisa en cada paso a falta.
+// T44: protecciones a mano. El estado va en un mapa por id y un conjunto de
+// «id|polo» fundidos; la protección de un clic se busca recorriendo la lista,
+// y el contacto del térmico mira en cada cálculo si hay un térmico disparado
+// con su etiqueta.
 // Solo lo importan los tests: el código de la app no lo usa.
 import type { Netlist } from "./netlist";
 
@@ -20,6 +24,8 @@ export interface FotoLenta {
   posiciones: boolean[];
   potencialDeRed: (number | null)[];
   giros: number[];
+  protecciones: [string, string][];
+  fundidos: string[];
   detenida: unknown;
   avisos: unknown[];
   nuevos: unknown[];
@@ -31,6 +37,10 @@ export class SimulacionLenta {
   private posiciones: boolean[];
   private giros: number[] = [];
   private faltas: boolean[];
+  /** Protecciones abiertas o disparadas (T44), por id. */
+  private estados = new Map<string, string>();
+  /** Polos fundidos (T44): «id|polo». */
+  private fundidos = new Set<string>();
   private detenida: unknown = null;
   private avisos: unknown[] = [];
   private nuevos: unknown[] = [];
@@ -65,6 +75,39 @@ export class SimulacionLenta {
     this.correr();
   }
 
+  /** Un clic en una protección o en un contacto de su térmico (T44). */
+  tocar(comp: string, toque: { disparo: boolean; polo: number }): void {
+    this.nuevos = [];
+    if (this.detenida) return;
+    const n = this.n;
+    const p = n.protecciones.find((x) => x.comp === comp) ?? n.protecciones.find((x) => x.clase === "termico" && x.contactosTermico.includes(comp));
+    if (!p) return;
+    const e = this.estados.get(p.comp);
+    const polo = Math.min(Math.max(0, Math.trunc(toque.polo)), Math.max(0, p.polos.length - 1));
+    const previos: { tipo: string; [k: string]: unknown }[] = [];
+    if (p.clase === "fusible") {
+      const k = `${p.comp}|${polo}`;
+      if (this.fundidos.has(k)) this.fundidos.delete(k);
+      else {
+        const i = p.polos[polo]!;
+        const c = i >= 0 ? n.contactos[i]! : null;
+        const pot = c ? (this.ultimo.potencialDeRed[c.a] ?? this.ultimo.potencialDeRed[c.b] ?? null) : null;
+        const donde = pot !== null ? n.potenciales[pot]!.nombre : p.bornes[polo]!.join("-");
+        this.fundidos.add(k);
+        previos.push({ tipo: "fundido", comp: p.comp, etiqueta: p.etiqueta, polo, donde });
+      }
+    } else if (p.clase === "termico" || ((p.clase === "diferencial" || p.clase === "guardamotor") && toque.disparo)) {
+      if (e === "disparada" && p.clase === "termico") this.estados.delete(p.comp);
+      else if (e !== undefined) return;
+      else {
+        this.estados.set(p.comp, "disparada");
+        previos.push({ tipo: "disparo", comp: p.comp, etiqueta: p.etiqueta, clase: p.clase });
+      }
+    } else if (e !== undefined) this.estados.delete(p.comp);
+    else this.estados.set(p.comp, "abierta");
+    this.correr(previos);
+  }
+
   foto(): FotoLenta {
     return {
       pulsados: [...this.pulsados].sort(),
@@ -74,6 +117,8 @@ export class SimulacionLenta {
       posiciones: [...this.posiciones],
       potencialDeRed: this.ultimo.potencialDeRed,
       giros: [...this.giros],
+      protecciones: [...this.estados].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+      fundidos: [...this.fundidos].sort(),
       detenida: this.detenida,
       avisos: [...this.avisos],
       nuevos: [...this.nuevos],
@@ -95,7 +140,14 @@ export class SimulacionLenta {
     const conducen = n.contactos.map((c) => {
       let activo = false;
       if (c.accionamiento === "manual_momentaneo" || c.accionamiento === "manual_enclavado") activo = this.pulsados.has(c.comp);
-      else if (c.accionamiento === null) activo = true; // protección: cerrada en 6a (T36)
+      else if (c.accionamiento === null) {
+        // Protección (T44): cerrada salvo abierta, disparada (menos el térmico, que no abre sus polos) o fundida.
+        const termico = n.protecciones.find((x) => x.comp === c.comp)?.clase === "termico";
+        activo = !(this.estados.has(c.comp) && !termico) && !this.fundidos.has(`${c.comp}|${c.polo}`);
+      } else if (c.accionamiento === "termico") {
+        // 95-96 y 97-98 (T44): accionados con un térmico disparado de su etiqueta.
+        activo = c.etiqueta !== "" && n.protecciones.some((x) => x.clase === "termico" && x.etiqueta === c.etiqueta && this.estados.get(x.comp) === "disparada");
+      }
       else if (c.accionamiento === "bobina") {
         const g = n.bobinas.findIndex((b) => b.etiqueta === c.etiqueta);
         activo = g >= 0 && this.tension[g]!;
@@ -140,9 +192,10 @@ export class SimulacionLenta {
     return { conducen, grupoDe, grupos, potsDe, unico, encendidas, deseado, enCorto };
   }
 
-  private correr(): void {
+  private correr(previos: { tipo: string; [k: string]: unknown }[] = []): void {
     const n = this.n;
-    this.nuevos = [];
+    this.nuevos = [...previos];
+    this.avisos.push(...previos);
     const vistos: string[] = [];
     const cambiadas: number[] = [];
     let antes: number[] = [];

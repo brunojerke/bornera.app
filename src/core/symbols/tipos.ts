@@ -161,6 +161,13 @@ export type DefinicionSimbolo = Comportamiento & {
    * de dibujo no cambia (`validarDefinicion`).
    */
   primitivasGiro?: { horario: Primitiva[]; antihorario: Primitiva[] };
+  /**
+   * Zona de disparo (T44), en coordenadas del símbolo sin girar: el botón «T»
+   * del diferencial y el bloque de disparo del guardamotor. En Simular un clic
+   * ahí dispara la protección; en el resto, la abre y la cierra. Solo en una
+   * protección, dentro de `tamano` (`validarDefinicion`).
+   */
+  zonaDisparo?: { x: number; y: number; ancho: number; alto: number };
   bornes: Borne[];
   /**
    * Polos de un contacto o de una protección (T34, T35 D13-A): pares de

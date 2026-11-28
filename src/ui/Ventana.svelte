@@ -105,6 +105,12 @@
     clearTimeout(temporizadorAviso);
     temporizadorAviso = window.setTimeout(() => (aviso = null), DURACION_AVISO_MS);
   }
+  /** Borra el aviso de la barra si todavía es `texto` (T44, ajuste 3); si ya es otro, lo deja. */
+  function quitarAviso(texto: string) {
+    if (aviso !== texto) return;
+    aviso = null;
+    clearTimeout(temporizadorAviso);
+  }
   let lienzo: ReturnType<typeof Lienzo>;
   let panel: ReturnType<typeof PanelPropiedades> | undefined = $state();
   /** Editor de lo que muestra el lienzo: a él van las ediciones del panel. */
@@ -672,6 +678,7 @@
       {diagnostico}
       onseleccion={alCambiarSeleccion}
       onaviso={avisar}
+      onquitaraviso={quitarAviso}
       oncambiodocumento={() => autoguardado?.alCambiar()}
     />
     <PanelPropiedades

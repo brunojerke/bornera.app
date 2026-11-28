@@ -113,7 +113,8 @@ import { normalizarEtiqueta } from "../core/model/etiquetas";
 import type { MotivoSinArrastre } from "../core/model/etiquetado";
 import { Historial, type MarcaGuardado, type OpcionesHistorial } from "../core/model/historial";
 import { problemasPegado, recortar, recorteVacio, type Recorte } from "../core/model/portapapeles";
-import { bornesColocados, buscarSimbolo, nombraRed, type DefinicionSimbolo } from "../core/symbols";
+import { bornesColocados, buscarSimbolo, nombraRed, zonaDeClic, type DefinicionSimbolo } from "../core/symbols";
+import type { Toque } from "../core/sim/motor";
 import type { Caja } from "../render/camara";
 import type { InfoDinamico } from "../render/capas";
 import { nivelDetalle } from "../render/detalle";
@@ -762,28 +763,58 @@ export class Editor {
     this.invalidarEstado(cajas);
   }
 
-  /** El pulsador bajo (x, y) en Simular, con la tolerancia del clic de Editar (P-A); null si no hay. */
-  private pulsadorEn(x: number, y: number, escala: number): string | null {
+  /**
+   * El pulsador o la protección (T44) bajo (x, y) en Simular, con la
+   * tolerancia del clic de Editar (P-A); null si no hay.
+   */
+  private clicableEn(x: number, y: number, escala: number): string | null {
     const s = this._simulacion;
     if (!s) return null;
     const id = this.escena.componenteEnPunto(x, y, TOLERANCIA_PX / escala);
-    return id !== null && s.esPulsable(id) ? id : null;
+    return id !== null && (s.esPulsable(id) || s.esProteccion(id)) ? id : null;
   }
 
-  /** Hay un pulsador bajo (x, y) en Simular (cursor de mano). */
+  /** Hay un pulsador o una protección bajo (x, y) en Simular (cursor de mano). */
   sobrePulsador(x: number, y: number, escala: number): boolean {
-    return this.pulsadorEn(x, y, escala) !== null;
+    return this.clicableEn(x, y, escala) !== null;
+  }
+
+  /**
+   * Lo que toca un clic en (x, y) del componente `id` (T44): la zona de
+   * disparo y el polo, en coordenadas del símbolo (girado y espejado).
+   */
+  private toqueEn(id: string, x: number, y: number, tolerancia: number): Toque {
+    const c = this.indiceHoja.componentes.get(id);
+    const def = c ? buscarSimbolo(c.tipo) : undefined;
+    if (!c || !def) return { disparo: false, polo: 0 };
+    return zonaDeClic(def, c.x, c.y, { rotacion: c.rot, espejado: c.espejado }, x, y, tolerancia);
   }
 
   /**
    * El botón se aprieta en (x, y) en Simular (D5-B): el pulsador de ahí se
-   * mantiene o, con Mayús, se fija; uno fijado se suelta. Devuelve si cambió
-   * algo. No es un gesto: F5 sale aunque haya algo apretado (ajuste 4).
+   * mantiene o, con Mayús, se fija; uno fijado se suelta. En una protección
+   * (T44), el clic la maneja según la zona tocada (`SesionSimulacion.tocar`).
+   * Devuelve si cambió algo. No es un gesto: F5 sale aunque haya algo
+   * apretado (ajuste 4).
    */
   presionarSimulacion(x: number, y: number, escala: number, mayus: boolean): boolean {
     const s = this._simulacion;
-    const id = this.pulsadorEn(x, y, escala);
-    if (!s || id === null || !s.presionar(id, mayus)) return false;
+    const id = this.clicableEn(x, y, escala);
+    if (!s || id === null) return false;
+    const hecho = s.esPulsable(id) ? s.presionar(id, mayus) : s.tocar(id, this.toqueEn(id, x, y, TOLERANCIA_PX / escala));
+    if (!hecho) return false;
+    this.actualizarDibujoSim();
+    this.alCambiarSimulacion?.();
+    return true;
+  }
+
+  /**
+   * Un clic en la protección `id` con `toque` (T44), sin buscarla por el
+   * punto: para el banco y el humo. Devuelve si cambió algo.
+   */
+  tocarProteccion(id: string, toque: Toque = { disparo: false, polo: 0 }): boolean {
+    const s = this._simulacion;
+    if (!s || !s.tocar(id, toque)) return false;
     this.actualizarDibujoSim();
     this.alCambiarSimulacion?.();
     return true;

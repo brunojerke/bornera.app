@@ -98,6 +98,15 @@ export function validarDefinicion(def: DefinicionSimbolo): string[] {
     }
   }
 
+  // Zona de disparo (T44): solo en una protección, dentro de la caja.
+  const z = def.zonaDisparo;
+  if (z !== undefined) {
+    if (def.elemento !== "proteccion") errores.push("Solo una protección lleva zona de disparo.");
+    if (!(z.ancho > 0 && z.alto > 0) || z.x < -ancho / 2 || z.y < -alto / 2 || z.x + z.ancho > ancho / 2 || z.y + z.alto > alto / 2) {
+      errores.push("La zona de disparo sale de la caja del símbolo.");
+    }
+  }
+
   if (def.bornes.length === 0) errores.push("El símbolo no tiene bornes.");
 
   const nombres = new Set<string>();

@@ -16,7 +16,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { deserializar } from "../../src/core/io";
 import type { Cable, Componente, Documento, Hoja } from "../../src/core/model/documento";
-import { buscarSimbolo } from "../../src/core/symbols";
+import { buscarSimbolo, type DefinicionSimbolo, type Primitiva } from "../../src/core/symbols";
 import { enclavados, iniciar, pulsables, pulsar, soltar, type Simulacion } from "../../src/core/sim/motor";
 import { armarNetlist, type Netlist } from "../../src/core/sim/netlist";
 import { azar, generar as generarLote } from "../../src/core/sim/prueba-azar";
@@ -247,12 +247,39 @@ describe("no regresión de T40: los 38 símbolos de antes, como en 5aeec6a", () 
   });
 });
 
+/**
+ * El dibujo sin el botón «T» de T44 (D-6b-9): sin su cuadro (`zonaDisparo`) ni
+ * su texto, y con la línea del bloque al toroide entera otra vez, como en
+ * `5aeec6a`. Así la instantánea no se regenera y se ve que T44 solo sumó eso.
+ */
+function sinBotonT(ps: readonly Primitiva[], z: NonNullable<DefinicionSimbolo["zonaDisparo"]>): Primitiva[] {
+  const cx = z.x + z.ancho / 2;
+  const salida = ps.filter((p) => !(p.forma === "rectangulo" && p.x === z.x && p.y === z.y && p.ancho === z.ancho && p.alto === z.alto) && !(p.forma === "texto" && p.texto === "T"));
+  const i = salida.findIndex((p) => p.forma === "linea" && p.x1 === cx && p.x2 === cx && p.y2 === z.y);
+  const j = salida.findIndex((p) => p.forma === "linea" && p.x1 === cx && p.x2 === cx && p.y1 === z.y + z.alto);
+  const [a, b] = [salida[i], salida[j]];
+  if (a?.forma !== "linea" || b?.forma !== "linea") throw new Error("Sin la línea del botón «T»");
+  salida[i] = { forma: "linea", x1: cx, y1: a.y1, x2: cx, y2: b.y2 };
+  salida.splice(j, 1);
+  return salida;
+}
+
 // Ajuste 3 de Bruno: `diferencial()` suma el 3P sin N; el 2P y el 4P de antes dibujan igual (mismas
 // primitivas en reposo y accionado, mismos bornes, polos y caja), con la instantánea de `5aeec6a`.
+// T44 suma el botón «T» (D-6b-9): se compara sin él (`sinBotonT`).
 describe("no regresión de T40: diferenciales 2P y 4P", () => {
   it.each(["proteccion.diferencial_bipolar", "proteccion.diferencial_tetrapolar"])("%s", async (tipo) => {
     const d = buscarSimbolo(tipo)!;
-    const dibujo = { tamano: d.tamano, primitivas: d.primitivas, primitivasAccionado: d.primitivasAccionado, bornes: d.bornes, polos: d.polos, ladoNombresBornes: d.ladoNombresBornes, prefijoEtiqueta: d.prefijoEtiqueta };
+    const z = d.zonaDisparo!;
+    const dibujo = {
+      tamano: d.tamano,
+      primitivas: sinBotonT(d.primitivas, z),
+      primitivasAccionado: sinBotonT(d.primitivasAccionado!, z),
+      bornes: d.bornes,
+      polos: d.polos,
+      ladoNombresBornes: d.ladoNombresBornes,
+      prefijoEtiqueta: d.prefijoEtiqueta,
+    };
     await expect(`${JSON.stringify(dibujo, null, 1)}\n`).toMatchFileSnapshot(`./__snapshots__/no-regresion-T40-${tipo}.json`);
   });
 });

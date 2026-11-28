@@ -2,7 +2,8 @@
 // hasta que las bobinas quedan quietas. Criterio en docs/plan-T30.md y
 // docs/plan-fase5.md (sección 2, D2-B, D3-A, D4-A, D10-A).
 //
-// - Protecciones y seccionador (T36, D17-A): polos NA siempre cerrados.
+// - Protecciones y seccionador (T36, D17-A): polos NA, cerrados salvo que un
+//   clic los abra, los dispare o los funda (T44, más abajo).
 // - Estado: pulsadores apretados y bobinas con tensión, una por etiqueta, en
 //   el orden de `netlist.bobinas` (natural: K2 antes que K10). No es
 //   documento: sin Comandos ni historial; el documento no cambia.
@@ -41,12 +42,21 @@
 //   en triángulo (U1-W2, V1-U2, W1-V2), por grupos después de los contactos;
 //   si no, quieto y sin aviso. Fuentes de sistemas distintos se ordenan por
 //   nombre y pueden girar mal (D-6b-12, hasta la 6c). No mueve contactos.
+// - Protecciones a mano (T44; D-6b-8 a D-6b-11 A, docs/plan-T44.md):
+//   `protecciones` (abierta o disparada; sin entrada, cerrada) y `fundidos`
+//   (los polos fundidos de cada fusible), solo de la simulación: no van al
+//   `.brn`, al historial ni a la netlist, y cada entrada arranca con todo
+//   cerrado. `tocar` aplica un clic según la clase (`CLASE_PROTECCION`). Una
+//   abierta, disparada o fundida no conduce en esos polos; el térmico
+//   disparado no abre los suyos: acciona sus 95-96 y 97-98 (por la etiqueta)
+//   y corta el mando. El recálculo es completo, como pulsar (M3-A). Cada
+//   disparo y cada fundido avisa; abrir, cerrar, rearmar y reponer no.
 //
 // No lee el reloj: el límite es la cantidad de cambios. Sin DOM.
 
 import type { Hoja } from "../model/documento";
 import { listaY, validar, type Aviso } from "../model/validaciones";
-import { armarNetlist, type MotorNetlist, type Netlist } from "./netlist";
+import { armarNetlist, type ClaseProteccion, type MotorNetlist, type Netlist, type ProteccionNetlist } from "./netlist";
 
 /** Sentido de giro de un motor trifásico (T43): 1 horario, −1 antihorario, 0 quieto. */
 export type Giro = 1 | -1 | 0;
@@ -64,6 +74,10 @@ export type AvisoSim =
   | { readonly tipo: "dos_bobinas"; readonly comp: string; readonly etiqueta: string }
   /** Motor trifásico con 1 o 2 fases (T43); `etiqueta` normalizada, "" sin etiqueta. Avisa en cada paso a falta. */
   | { readonly tipo: "falta_fase"; readonly comp: string; readonly etiqueta: string }
+  /** Protección disparada con un clic (T44): el térmico y el guardamotor (sobrecarga) y el diferencial (su «T»). Avisa cada vez. */
+  | { readonly tipo: "disparo"; readonly comp: string; readonly etiqueta: string; readonly clase: Extract<ClaseProteccion, "termico" | "guardamotor" | "diferencial"> }
+  /** Polo fundido de un fusible con un clic (T44); `donde`: el potencial de su red («L2») o sus bornes («3-4»). Avisa cada vez. */
+  | { readonly tipo: "fundido"; readonly comp: string; readonly etiqueta: string; readonly polo: number; readonly donde: string }
   /** `redes`: índices en `netlist.redes`; `potenciales`: en `netlist.potenciales`; `nombres`: los suyos, como se muestran. */
   | { readonly tipo: "corto"; readonly redes: readonly number[]; readonly potenciales: readonly number[]; readonly nombres: readonly string[] };
 
@@ -90,8 +104,14 @@ export interface Simulacion {
   readonly giros: readonly Giro[];
   /** Por motor: le faltaba fase en el último estado estable (interno: el aviso sale al pasar a falta). */
   readonly faltas: readonly boolean[];
+  /** Protecciones abiertas o disparadas (T44), por id; sin entrada, cerrada. */
+  readonly protecciones: ReadonlyMap<string, EstadoProteccion>;
+  /** Polos fundidos de los fusibles (T44), por id: índices en `polosDe`. */
+  readonly fundidos: ReadonlyMap<string, ReadonlySet<number>>;
+  /** Por polo de `netlist.contactos` (interno): 1 abre la protección (modo 3) o acciona el contacto del térmico (modo 4). */
+  readonly forzado: Uint8Array;
   readonly detenida: Detencion | null;
-  /** Todos los de esta entrada a Simular, en el orden en que salieron; sin repetir, salvo la falta de fase (T43). */
+  /** Todos los de esta entrada a Simular, en el orden en que salieron; sin repetir, salvo la falta de fase (T43), el disparo y el fundido (T44). */
   readonly avisos: readonly AvisoSim[];
   /** Los que sumó la última operación (entrar, pulsar o soltar). */
   readonly nuevos: readonly AvisoSim[];
@@ -99,13 +119,20 @@ export interface Simulacion {
   readonly vistos: ReadonlySet<string>;
 }
 
+/** Estado de una protección que no está cerrada (T44). */
+export type EstadoProteccion = "abierta" | "disparada";
+
 /** Lo que no cambia en toda la entrada: armado una vez por netlist. */
 interface Pre {
   /** Por red: índice del potencial, -1 sin potencial, -2 con dos o más. */
   potRed: Int32Array;
   /** Por potencial: es fase. */
   esFase: boolean[];
-  /** Por contacto: 0 a mano (pulsado), 1 por bobina (`bobinaDe`), 2 en reposo, 3 cerrado (protección, T36). */
+  /**
+   * Por contacto: 0 a mano (pulsado), 1 por bobina (`bobinaDe`), 2 en reposo, 3
+   * protección (cerrada salvo `forzado`, T36 y T44), 4 contacto del térmico de
+   * su etiqueta (accionado con `forzado`, T44).
+   */
   modo: Int8Array;
   /** Por contacto con modo 1: índice en `netlist.bobinas`. */
   bobinaDe: Int32Array;
@@ -121,6 +148,12 @@ interface Pre {
   contactosEnRed: number[][];
   /** Por red: bornes que no son de cargas ni de contactos. */
   otrosEnRed: Int32Array;
+  /** Por id de protección, o de un contacto 95-96 o 97-98 de un térmico: índice en `netlist.protecciones` (T44). */
+  objetivo: Map<string, number>;
+  /** Por protección (T44): en el térmico, sus contactos de modo 4 (índices en `netlist.contactos`). */
+  contactosTermico: number[][];
+  /** `forzado` sin nada abierto ni disparado (T44): el de cada entrada, sin pedir memoria al pulsar. */
+  ceros: Uint8Array;
 }
 
 const CACHE = new WeakMap<Netlist, Pre>();
@@ -138,6 +171,16 @@ function preparar(n: Netlist): Pre {
   const bobinaDe = new Int32Array(n.contactos.length).fill(-1);
   const pulsables = new Set<string>();
   const enclavados = new Set<string>();
+  // Protecciones (T44): cada una y los contactos de cada térmico por su etiqueta (única: R4 impide entrar con dos).
+  const objetivo = new Map<string, number>();
+  const termicoDe = new Map<string, number>();
+  const contactosTermico: number[][] = n.protecciones.map(() => []);
+  n.protecciones.forEach((p, k) => {
+    objetivo.set(p.comp, k);
+    if (p.clase !== "termico") return;
+    for (const id of p.contactosTermico) objetivo.set(id, k);
+    if (p.etiqueta !== "") termicoDe.set(p.etiqueta, k);
+  });
   n.contactos.forEach((c, i) => {
     if (c.accionamiento === "manual_momentaneo" || c.accionamiento === "manual_enclavado") {
       modo[i] = 0;
@@ -148,8 +191,11 @@ function preparar(n: Netlist): Pre {
     } else if (c.accionamiento === "bobina" && indiceBobina.has(c.etiqueta)) {
       modo[i] = 1;
       bobinaDe[i] = indiceBobina.get(c.etiqueta)!;
+    } else if (c.accionamiento === "termico" && termicoDe.has(c.etiqueta)) {
+      modo[i] = 4; // 95-96 o 97-98: sigue al térmico de su etiqueta (T44)
+      contactosTermico[termicoDe.get(c.etiqueta)!]!.push(i);
     } else {
-      modo[i] = 2; // sin bobina de su etiqueta, o térmico: en reposo
+      modo[i] = 2; // sin bobina (o sin térmico) de su etiqueta: en reposo
     }
   });
 
@@ -177,7 +223,8 @@ function preparar(n: Netlist): Pre {
     otrosEnRed[c.b]!--;
   });
 
-  const pre: Pre = { potRed, esFase, modo, bobinaDe, pulsables, enclavados, cargaBobina, cargasEnRed, contactosEnRed, otrosEnRed };
+  const ceros = new Uint8Array(n.contactos.length);
+  const pre: Pre = { potRed, esFase, modo, bobinaDe, pulsables, enclavados, cargaBobina, cargasEnRed, contactosEnRed, otrosEnRed, objetivo, contactosTermico, ceros };
   CACHE.set(n, pre);
   return pre;
 }
@@ -195,7 +242,7 @@ interface Calculo {
   corto: boolean;
 }
 
-function calcular(n: Netlist, pre: Pre, pulsados: ReadonlySet<string>, tension: readonly boolean[]): Calculo {
+function calcular(n: Netlist, pre: Pre, pulsados: ReadonlySet<string>, tension: readonly boolean[], forzado: Uint8Array): Calculo {
   const R = n.redes.length;
   const padre = new Int32Array(R);
   for (let i = 0; i < R; i++) padre[i] = i;
@@ -209,7 +256,7 @@ function calcular(n: Netlist, pre: Pre, pulsados: ReadonlySet<string>, tension: 
 
   const conducen = n.contactos.map((c, i) => {
     const m = pre.modo[i]!;
-    const activo = m === 0 ? pulsados.has(c.comp) : m === 1 ? tension[pre.bobinaDe[i]!]! : m === 3;
+    const activo = m === 0 ? pulsados.has(c.comp) : m === 1 ? tension[pre.bobinaDe[i]!]! : m === 3 ? forzado[i] === 0 : m === 4 && forzado[i] === 1;
     const conduce = c.na ? activo : !activo;
     if (conduce) {
       const ra = buscar(c.a);
@@ -348,6 +395,10 @@ function claveAviso(a: AvisoSim): string {
       return `dos_bobinas\u0000${a.comp}`;
     case "falta_fase":
       return `falta_fase\u0000${a.comp}`;
+    case "disparo":
+      return `disparo\u0000${a.comp}`;
+    case "fundido":
+      return `fundido\u0000${a.comp}\u0000${a.polo}`;
     default:
       return a.tipo;
   }
@@ -358,13 +409,27 @@ export function topePorDefecto(n: Netlist): number {
   return 2 * n.bobinas.length + 50;
 }
 
-/** Itera desde `tension0` con los pulsados dados hasta estable o detenido. */
-function resolver(base: Simulacion, pulsados: ReadonlySet<string>, tension0: readonly boolean[]): Simulacion {
+/** El estado de las protecciones (T44) con que se recalcula. */
+type Protecciones = Pick<Simulacion, "protecciones" | "fundidos" | "forzado">;
+
+/**
+ * Itera desde `tension0` con los pulsados y las protecciones dados hasta
+ * estable o detenido. `primeros`: los avisos de la operación que van antes que
+ * los del recálculo (el disparo o el fundido, T44).
+ */
+function resolver(
+  base: Simulacion,
+  pulsados: ReadonlySet<string>,
+  tension0: readonly boolean[],
+  prot: Protecciones = base,
+  primeros: readonly AvisoSim[] = [],
+): Simulacion {
   const n = base.netlist;
   const pre = preparar(n);
+  const forzado = prot.forzado;
   const tension = tension0.slice();
   const vistos = new Set(base.vistos);
-  const nuevos: AvisoSim[] = [];
+  const nuevos: AvisoSim[] = [...primeros];
   const avisar = (a: AvisoSim) => {
     const k = claveAviso(a);
     if (vistos.has(k)) return;
@@ -376,7 +441,7 @@ function resolver(base: Simulacion, pulsados: ReadonlySet<string>, tension0: rea
   const cambios: number[] = [];
   let anteriores: number[] = [];
   let cambiada = -1;
-  let calc = calcular(n, pre, pulsados, tension);
+  let calc = calcular(n, pre, pulsados, tension, forzado);
   let detenida: Detencion | null = null;
 
   for (let paso = 0; ; paso++) {
@@ -409,7 +474,7 @@ function resolver(base: Simulacion, pulsados: ReadonlySet<string>, tension0: rea
     tension[cambiada] = !tension[cambiada];
     cambios.push(cambiada);
     anteriores = quieren;
-    calc = calcular(n, pre, pulsados, tension);
+    calc = calcular(n, pre, pulsados, tension, forzado);
   }
   if (detenida) avisar(detenida);
 
@@ -450,6 +515,9 @@ function resolver(base: Simulacion, pulsados: ReadonlySet<string>, tension0: rea
     }),
     giros,
     faltas,
+    protecciones: prot.protecciones,
+    fundidos: prot.fundidos,
+    forzado,
     detenida,
     avisos: [...base.avisos, ...nuevos],
     nuevos,
@@ -462,7 +530,7 @@ export interface OpcionesSimulacion {
   tope?: number;
 }
 
-/** Entra a Simular sobre una netlist: todo suelto, bobinas sin tensión, y recalcula (el reposo puede mover bobinas). */
+/** Entra a Simular sobre una netlist: todo suelto, las protecciones cerradas (D-6b-11), bobinas sin tensión, y recalcula (el reposo puede mover bobinas). */
 export function iniciar(n: Netlist, opciones: OpcionesSimulacion = {}): Simulacion {
   const vacia: Simulacion = {
     netlist: n,
@@ -475,6 +543,9 @@ export function iniciar(n: Netlist, opciones: OpcionesSimulacion = {}): Simulaci
     potencialDeRed: [],
     giros: [],
     faltas: n.motores.map(() => false),
+    protecciones: new Map(),
+    fundidos: new Map(),
+    forzado: preparar(n).ceros,
     detenida: null,
     avisos: [],
     nuevos: [],
@@ -517,6 +588,135 @@ export function enclavados(n: Netlist): ReadonlySet<string> {
   return preparar(n).enclavados;
 }
 
+// ── Protecciones a mano (T44) ───────────────────────────────────────────────
+
+/** Dónde tocó el clic (T44, `zonaDeClic`): en la zona de disparo y qué polo. */
+export interface Toque {
+  readonly disparo: boolean;
+  readonly polo: number;
+}
+
+/** Lo que hace un clic en una protección (T44). */
+export type AccionProteccion = "abrir" | "cerrar" | "disparar" | "rearmar" | "fundir" | "reponer";
+
+/**
+ * La protección que maneja un clic sobre `comp`: ella misma o, en un contacto
+ * 95-96 o 97-98, el térmico de su etiqueta (ajuste 2 de T44); null si ninguna.
+ */
+export function proteccionDe(n: Netlist, comp: string): ProteccionNetlist | null {
+  const k = preparar(n).objetivo.get(comp);
+  return k === undefined ? null : n.protecciones[k]!;
+}
+
+/** El polo que toca `toque` en `p`, dentro de sus polos. */
+function poloDe(p: ProteccionNetlist, toque: Toque): number {
+  return Math.min(Math.max(0, Math.trunc(toque.polo)), Math.max(0, p.polos.length - 1));
+}
+
+/**
+ * Qué haría un clic en `comp` con `toque` (docs/plan-T44.md §1); null si no
+ * es una protección, si no hace nada o si la simulación está detenida.
+ * - Maniobra (TM, seccionador): abre y cierra.
+ * - Diferencial y guardamotor: en la zona de disparo, cerrado, dispara (si no,
+ *   nada); en el resto abre y cierra, y disparado rearma y cierra.
+ * - Térmico: dispara y rearma, se toque donde se toque (también en 95-96 y 97-98).
+ * - Fusible: funde el polo tocado y otro clic lo repone.
+ */
+export function accionDe(sim: Simulacion, comp: string, toque: Toque): AccionProteccion | null {
+  if (sim.detenida) return null;
+  const p = proteccionDe(sim.netlist, comp);
+  if (!p) return null;
+  const e = sim.protecciones.get(p.comp);
+  switch (p.clase) {
+    case "termico":
+      return e === "disparada" ? "rearmar" : "disparar";
+    case "fusible":
+      return sim.fundidos.get(p.comp)?.has(poloDe(p, toque)) ? "reponer" : "fundir";
+    case "diferencial":
+    case "guardamotor":
+      if (toque.disparo) return e === undefined ? "disparar" : null;
+      break;
+    case "maniobra":
+      break;
+  }
+  return e === "disparada" ? "rearmar" : e === "abierta" ? "cerrar" : "abrir";
+}
+
+/** El `forzado` de estas protecciones: 1 en cada polo abierto y en cada contacto de un térmico disparado. */
+function armarForzado(
+  n: Netlist,
+  pre: Pre,
+  protecciones: ReadonlyMap<string, EstadoProteccion>,
+  fundidos: ReadonlyMap<string, ReadonlySet<number>>,
+): Uint8Array {
+  if (protecciones.size === 0 && fundidos.size === 0) return pre.ceros;
+  const f = new Uint8Array(n.contactos.length);
+  for (const comp of protecciones.keys()) {
+    const k = pre.objetivo.get(comp)!;
+    const p = n.protecciones[k]!;
+    // El térmico disparado no abre sus polos (corta el mando): acciona sus contactos.
+    const indices = p.clase === "termico" ? pre.contactosTermico[k]! : p.polos;
+    for (const i of indices) if (i >= 0) f[i] = 1;
+  }
+  for (const [comp, polos] of fundidos) {
+    const p = n.protecciones[pre.objetivo.get(comp)!]!;
+    for (const polo of polos) {
+      const i = p.polos[polo]!;
+      if (i >= 0) f[i] = 1;
+    }
+  }
+  return f;
+}
+
+/** Dónde se fundió el polo (T44): el potencial de la red de su primer borne, si no el del segundo; sin ninguno, sus bornes («3-4»). */
+function dondeFundido(sim: Simulacion, p: ProteccionNetlist, polo: number): string {
+  const i = p.polos[polo]!;
+  if (i >= 0) {
+    const c = sim.netlist.contactos[i]!;
+    const pot = sim.potencialDeRed[c.a] ?? sim.potencialDeRed[c.b] ?? null;
+    if (pot !== null) return sim.netlist.potenciales[pot]!.nombre;
+  }
+  const b = p.bornes[polo]!;
+  return `${b[0]}-${b[1]}`;
+}
+
+/**
+ * Un clic en la protección `comp` (o en un contacto de su térmico) con
+ * `toque` (T44): cambia su estado según `accionDe` y recalcula entero, desde
+ * las bobinas de ahora (M3-A). Detenida, o si no hace nada, devuelve la misma.
+ */
+export function tocar(sim: Simulacion, comp: string, toque: Toque): Simulacion {
+  const accion = accionDe(sim, comp, toque);
+  if (accion === null) return igual(sim);
+  const n = sim.netlist;
+  const p = proteccionDe(n, comp)!;
+  let protecciones = sim.protecciones;
+  let fundidos = sim.fundidos;
+  const primeros: AvisoSim[] = [];
+  if (accion === "fundir" || accion === "reponer") {
+    const polo = poloDe(p, toque);
+    const polos = new Set(fundidos.get(p.comp));
+    const copia = new Map(fundidos);
+    if (accion === "fundir") {
+      polos.add(polo);
+      primeros.push({ tipo: "fundido", comp: p.comp, etiqueta: p.etiqueta, polo, donde: dondeFundido(sim, p, polo) });
+    } else polos.delete(polo);
+    if (polos.size > 0) copia.set(p.comp, polos);
+    else copia.delete(p.comp);
+    fundidos = copia;
+  } else {
+    const copia = new Map(protecciones);
+    if (accion === "abrir") copia.set(p.comp, "abierta");
+    else if (accion === "disparar") {
+      copia.set(p.comp, "disparada");
+      if (p.clase !== "maniobra" && p.clase !== "fusible") primeros.push({ tipo: "disparo", comp: p.comp, etiqueta: p.etiqueta, clase: p.clase });
+    } else copia.delete(p.comp); // cerrar y rearmar
+    protecciones = copia;
+  }
+  const forzado = armarForzado(n, preparar(n), protecciones, fundidos);
+  return resolver(sim, sim.pulsados, sim.tension, { protecciones, fundidos, forzado }, primeros);
+}
+
 export type Entrada = { readonly ok: true; readonly sim: Simulacion } | { readonly ok: false; readonly errores: readonly Aviso[] };
 
 /**
@@ -537,6 +737,13 @@ export function entrarSimulacion(hoja: Hoja, opciones: OpcionesSimulacion = {}, 
   return { ok: true, sim: iniciar(n, opciones) };
 }
 
+/** Cómo se nombra en un aviso la protección disparada sin etiqueta (T44). */
+const SIN_ETIQUETA: Readonly<Record<Extract<AvisoSim, { tipo: "disparo" }>["clase"], string>> = {
+  termico: "Relé térmico sin etiqueta",
+  guardamotor: "Guardamotor sin etiqueta",
+  diferencial: "Diferencial sin etiqueta",
+};
+
 /** El texto de la barra para un aviso de la simulación. */
 export function textoAvisoSim(a: AvisoSim): string {
   switch (a.tipo) {
@@ -554,5 +761,9 @@ export function textoAvisoSim(a: AvisoSim): string {
       return `${a.etiqueta || "Electroválvula sin etiqueta"} con las dos bobinas`;
     case "falta_fase":
       return `Falta de fase en ${a.etiqueta || "un motor sin etiqueta"}`;
+    case "disparo":
+      return `${a.etiqueta || SIN_ETIQUETA[a.clase]} disparó (${a.clase === "diferencial" ? "prueba" : "sobrecarga"})`;
+    case "fundido":
+      return `${a.etiqueta || "Fusible sin etiqueta"} fundido en ${a.donde}`;
   }
 }

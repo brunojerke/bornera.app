@@ -61,6 +61,31 @@ export function transformarPunto(x: number, y: number, t: Transformacion): { x: 
   return { x: rx + 0, y: ry + 0 };
 }
 
+/**
+ * La inversa de `transformarPunto` (T44): de un punto relativo al centro del
+ * símbolo colocado, en pantalla, a coordenadas locales del símbolo sin girar.
+ * Primero se deshace la rotación y después el espejado.
+ */
+export function aLocal(x: number, y: number, t: Transformacion): { x: number; y: number } {
+  let rx: number;
+  let ry: number;
+  switch (t.rotacion) {
+    case 0:
+      [rx, ry] = [x, y];
+      break;
+    case 90:
+      [rx, ry] = [y, -x];
+      break;
+    case 180:
+      [rx, ry] = [-x, -y];
+      break;
+    case 270:
+      [rx, ry] = [-y, x];
+      break;
+  }
+  return { x: (t.espejado ? -rx : rx) + 0, y: ry + 0 };
+}
+
 const VECTORES: Record<Direccion, readonly [number, number]> = {
   derecha: [1, 0],
   abajo: [0, 1],

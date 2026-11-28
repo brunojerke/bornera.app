@@ -20,6 +20,16 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - Al final, el banco mide la copia de recuperación con 2000 + 3030 cables (F1 de T23), con la misma medición que «Medir la copia (F1)». En Chrome es informativa: F1 se juzga en WebView2 (`tests/bench/f1-webview2.mjs`).
 - **Escena oficial nueva desde `codosBanco` (2026-11-22).** La escena con cables (2000 + 3030) se tiende entera como W: 0 conexiones aparentes (antes 10 250) y ningún cable entra por el cuerpo (antes 1670). La usan B1–B14, B16, F1–F3 y S5, `npm run bench` (escenarios con cables), F1 de T23 y los `*-node.mjs`. **Un ABBA de un commit desde este contra uno anterior no compara la misma escena: se juzga con el criterio J-A** (`docs/plan-codosBanco.md`): B15 y S1–S4 con la regla de siempre (son el control); las filas con la escena, solo por su tope en A, y A − B informa.
 
+## Protecciones a mano y térmico (fase 6b, T44) — 2026-11-28
+
+**Criterio escrito antes de medir** (`docs/plan-T44.md` §5): ABBA en WebView2, `probar-webview2.mjs --exe=T44,31a5949 --fase6 --base-fase6`, 3 bloques, fría + caliente, regla vigente (`plan-fase6b.md` §3), condiciones de banco de la PC. Repetición: si fallan solo B1 2.º o B4 2.º, se repite una vez el ABBA completo y vale la repetición; si falla otra fila, o vuelve a fallar en la repetición, no pasa y se frena. La regla no se cambia después de medir.
+
+**Cómo se midió:** A = árbol de T44 sobre `31a5949`; B = `31a5949`, de un worktree temporal (`node_modules` enlazado, mismo directorio de Rust). Versiones `0.1.6-t44a.0` y `0.1.6-t44b.0` solo en `package.json` durante el build (`tauri build --no-bundle`), revertidas. Edge 158. Condiciones de banco de la PC (Bruno); sin otra Bornera ni Edge abiertos. 16:44–16:52; aperturas de 39–41 s (la 5, A, 65 s).
+
+**Resultado: pasa a la primera** («nada sube»; no hizo falta repetir). B1 1.º 53,0 → 54,1, B1 2.º 54,8 → 55,5, B4 2.º 8,8 → 8,3: igual; B2 2.º 12,3 → 11,0: baja. F1 2,9–3,4 ms (≤ 9); F2 y F3 ≤ 87,1 ms. **S6** mediana 18,1 (máx. 21,5; no regresión 18,1 ≤ 20,5 contra B 18,6); desglose R4 0,8 · netlist 4,5 · iniciar 1,6 · cuadro 12,6. S1–S5 pasan por tope (S1 18,0 contra B 18,6: informa, R-A). P1 0,6 (B 0,5); P2 145,5 contra 146,0 (≤ 160,6).
+
+**Clic en un Q en la escena de S6 (ajuste 5, sin tope, informa; lo controla S7 en T47).** En Node, sin dibujo, con los 95 M girando (S1 de las 95 inversiones), 10 de calentamiento y 20 clics que abren y cierran el Q de la primera (1997 polos, 95 M), 4 procesos: `tocar` mediana 0,15–0,16 ms, máx. 0,29–0,66; con `dibujoDe` además, mediana 0,35–0,37, máx. 4,1–5,8 (un pico por proceso). Dentro de la estimación del plan (0,2–0,5 ms) y lejos de S7 (PC ≤ 1,7 / 5,3). Medido con un test temporal, borrado.
+
 ## Motor trifásico como carga (fase 6b, T43) — 2026-11-28
 
 **Criterio escrito antes de medir** (`docs/plan-T43.md` §4): ABBA en WebView2, `probar-webview2.mjs --exe=T43,bc1aa2d --fase6 --base-fase6`, 3 bloques, fría + caliente, regla vigente (`plan-fase6b.md` §3). S6 con sus topes de siempre: mediana de las calientes ≤ 54,5 ms, máx. ≤ 60,0 aparte, no regresión A ≤ B + máx(1 ms, 10 %); estimación +0,2–0,5 ms (al entrar, los 95 M de la escena están quietos: K1 y K2 abiertos). Repetición: si fallan solo B1 2.º o B4 2.º, un ABBA completo más y vale la 2.ª; otra fila, «no pasa».

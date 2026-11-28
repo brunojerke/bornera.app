@@ -11,7 +11,12 @@
 // - Enclavados (T36, D7-A): el selector y la seta no se mantienen. Un clic,
 //   con Mayús o sin ella, los acciona (la seta abre su NC) y queda fijado;
 //   otro clic los libera. El final de carrera, como el pulsador.
-// - Detenida (D3-A): los pulsadores no responden hasta salir.
+// - Protecciones (T44, docs/plan-T44.md): un clic en una protección (o en
+//   95-96 y 97-98, que manejan su térmico) la abre, la cierra, la dispara o
+//   funde un polo, según su clase y la zona tocada (`tocar`). Al rearmar o
+//   reponer sin avisos nuevos, `borraAviso` pide borrar el aviso de Simular
+//   que siga en la barra (ajuste 3).
+// - Detenida (D3-A): los pulsadores y las protecciones no responden hasta salir.
 // - Lo que ve el usuario (V-A, AV-A): los avisos nuevos de cada operación
 //   (`nuevos`) y un texto fijo con la detención (`textoEstado`). Desde T33
 //   (F-A) los fijados ya no van en la barra: el lienzo los dibuja accionados
@@ -22,15 +27,19 @@
 import type { Hoja } from "../core/model/documento";
 import { listaY, type Aviso } from "../core/model/validaciones";
 import {
+  accionDe,
   enclavados,
   entrarSimulacion,
+  proteccionDe,
   pulsables,
   pulsar,
   soltar,
   textoAvisoSim,
+  tocar,
   type AvisoSim,
   type OpcionesSimulacion,
   type Simulacion,
+  type Toque,
 } from "../core/sim/motor";
 
 export type EntradaSesion = { readonly ok: true; readonly sesion: SesionSimulacion } | { readonly ok: false; readonly errores: readonly Aviso[] };
@@ -53,6 +62,8 @@ export class SesionSimulacion {
   private readonly _fijados = new Set<string>();
   /** Los avisos que sumó la última operación (entrar, presionar o soltar). */
   private _nuevos: AvisoSim[] = [];
+  /** La última operación rearmó o repuso una protección (T44, ajuste 3). */
+  private _rearmo = false;
 
   private constructor(sim: Simulacion) {
     this._sim = sim;
@@ -97,6 +108,37 @@ export class SesionSimulacion {
     return this._pulsables.has(id);
   }
 
+  /** Un clic en `id` maneja una protección (T44): ella, o 95-96 y 97-98 con su térmico. */
+  esProteccion(id: string): boolean {
+    return proteccionDe(this._sim.netlist, id) !== null;
+  }
+
+  /**
+   * La última operación rearmó o repuso una protección sin avisos nuevos
+   * (ajuste 3 de T44): se borra el aviso de Simular que siga en la barra.
+   */
+  get borraAviso(): boolean {
+    return this._rearmo && this._nuevos.length === 0;
+  }
+
+  /**
+   * Un clic en la protección `id` (o en un contacto de su térmico) con
+   * `toque` (T44): la abre, la cierra, la dispara, la rearma, o funde o
+   * repone el polo tocado. Suelta antes el pulsador mantenido, como
+   * `presionar`. Devuelve si cambió algo: detenida, o si no es una
+   * protección o el clic no hace nada, no hace nada.
+   */
+  tocar(id: string, toque: Toque): boolean {
+    this._nuevos = [];
+    this._rearmo = false;
+    const accion = accionDe(this._sim, id, toque);
+    if (accion === null) return false;
+    if (this._mantenido !== null) this.soltarMantenido();
+    this._rearmo = accion === "rearmar" || accion === "reponer";
+    this.aplicar(tocar(this._sim, id, toque));
+    return true;
+  }
+
   /**
    * El botón del mouse se aprieta sobre el componente `id`. Un pulsador fijado
    * se suelta (otro clic, con Mayús o sin ella); si no, con Mayús se fija y
@@ -106,6 +148,7 @@ export class SesionSimulacion {
    */
   presionar(id: string, mayus: boolean): boolean {
     this._nuevos = [];
+    this._rearmo = false;
     if (this.detenida || !this._pulsables.has(id)) return false;
     // Un apretar con otro ya mantenido (el soltar se perdió): primero se suelta aquel.
     if (this._mantenido !== null) this.soltarMantenido();
@@ -125,6 +168,7 @@ export class SesionSimulacion {
   /** Se soltó el botón del mouse (en cualquier lado): vuelve el mantenido. Devuelve si había uno. */
   soltarBoton(): boolean {
     this._nuevos = [];
+    this._rearmo = false;
     if (this._mantenido === null) return false;
     this.soltarMantenido();
     return true;

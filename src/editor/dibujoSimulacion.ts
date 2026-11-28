@@ -7,8 +7,9 @@
 // - Componentes: el contacto accionado (NA que conduce, NC que no), la
 //   electroválvula en 14 (T40) con la válvula corrida y sin relleno, la carga
 //   encendida (lámpara o bobina con tensión), el motor trifásico que gira
-//   (T43, con su sentido) y, con la simulación detenida por oscilación, las
-//   bobinas que oscilan (M-A).
+//   (T43, con su sentido), la protección disparada o con un polo fundido
+//   (T44, D-6b-10 A: contorno en `--conflicto`, como lo que oscila) y, con la
+//   simulación detenida por oscilación, las bobinas que oscilan (M-A).
 // - Cada cambio toca solo lo que cambió (D8-A): `aplicarDibujo` compara el
 //   dibujo de antes con el nuevo y devuelve las cajas a rehacer.
 //
@@ -74,6 +75,10 @@ export function dibujoDe(sim: Simulacion): DibujoSimulacion {
     const g = sim.giros[i];
     if (g === 1 || g === -1) estado(m.comp).giro = g;
   });
+  // Protecciones (T44, D-6b-10 A): la abierta ya se ve abierta (sus polos no conducen); la disparada y
+  // la de un polo fundido llevan además el contorno en `--conflicto`.
+  for (const [comp, e] of sim.protecciones) if (e === "disparada") estado(comp).marcado = true;
+  for (const comp of sim.fundidos.keys()) estado(comp).marcado = true;
   if (d?.tipo === "oscila") {
     const oscilan = new Set(d.etiquetas);
     for (const b of n.bobinas) if (oscilan.has(b.etiqueta)) for (const k of b.cargas) estado(n.cargas[k]!.comp).marcado = true;

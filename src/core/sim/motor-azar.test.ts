@@ -5,7 +5,7 @@
 // (estable con algo prendido, carrera, cargas en serie, oscila, tope y corto).
 import { describe, expect, it } from "vitest";
 import { buscarSimbolo } from "../symbols";
-import { iniciar, pulsar, soltar, type Simulacion } from "./motor";
+import { accionDe, iniciar, pulsar, soltar, tocar, type Simulacion } from "./motor";
 import { armarNetlist } from "./netlist";
 import { azar, generar } from "./prueba-azar";
 import { SimulacionLenta } from "./prueba-motor";
@@ -19,6 +19,8 @@ const SEMILLA_MANDO = 36;
 const SEMILLA_T40 = 40;
 /** Lote con motores trifásicos de 3 y 6 bornes (T43), sobre el de polos: los otros cuatro no cambian. */
 const SEMILLA_T43 = 43;
+/** Lote con clics en protecciones (T44), con el generador de T43 más el mando: los otros cinco no cambian. */
+const SEMILLA_T44 = 44;
 const CIRCUITOS = 200;
 const ACCIONES = 10;
 
@@ -31,11 +33,54 @@ function foto(s: Simulacion) {
     posiciones: [...s.posiciones],
     potencialDeRed: [...s.potencialDeRed],
     giros: [...s.giros],
+    protecciones: [...s.protecciones].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+    fundidos: [...s.fundidos].flatMap(([c, polos]) => [...polos].map((p) => `${c}|${p}`)).sort(),
     detenida: s.detenida,
     avisos: [...s.avisos],
     nuevos: [...s.nuevos],
   };
 }
+
+describe("motor contra el cálculo lento, al azar, con protecciones a mano (T44)", () => {
+  it(`${CIRCUITOS} circuitos con polos, mando, protecciones y motores, con clics en protecciones y en los contactos del térmico, semilla ${SEMILLA_T44}: el mismo resultado en cada paso, y cubre cada caso`, () => {
+    const r = azar(SEMILLA_T44);
+    const casos = { estable: 0, corto: 0, abrir: 0, cerrar: 0, disparar: 0, rearmar: 0, fundir: 0, reponer: 0, termicoPorContacto: 0, faltaPorClic: 0, disparoSinEfecto: 0 };
+    for (let n = 0; n < CIRCUITOS; n++) {
+      const { hoja, pulsadores, tope } = generar(r, n, true, true, false, true);
+      const netlist = armarNetlist(hoja);
+      const tocables = [...netlist.protecciones.map((p) => p.comp), ...netlist.protecciones.flatMap((p) => p.contactosTermico)];
+      let s = iniciar(netlist, tope === undefined ? {} : { tope });
+      const lenta = new SimulacionLenta(netlist, tope);
+      expect(foto(s), `circuito ${n}, al entrar`).toEqual(lenta.foto());
+      for (let a = 0; a < 2 * ACCIONES; a++) {
+        if (tocables.length > 0 && r() < 0.5) {
+          const comp = tocables[Math.floor(r() * tocables.length)]!;
+          const toque = { disparo: r() < 0.4, polo: Math.floor(r() * 3) };
+          const accion = accionDe(s, comp, toque);
+          if (accion) casos[accion]++;
+          else if (!s.detenida) casos.disparoSinEfecto++;
+          if (accion && !netlist.protecciones.some((p) => p.comp === comp)) casos.termicoPorContacto++;
+          s = tocar(s, comp, toque);
+          lenta.tocar(comp, toque);
+          if (accion && s.nuevos.some((v) => v.tipo === "falta_fase")) casos.faltaPorClic++;
+        } else {
+          const cuales = pulsadores.filter(() => r() < 0.5);
+          if (r() < 0.6) {
+            s = pulsar(s, ...cuales);
+            lenta.pulsar(...cuales);
+          } else {
+            s = soltar(s, ...cuales);
+            lenta.soltar(...cuales);
+          }
+        }
+        expect(foto(s), `circuito ${n}, acción ${a}`).toEqual(lenta.foto());
+      }
+      if (!s.detenida) casos.estable++;
+      if (s.detenida?.tipo === "corto") casos.corto++;
+    }
+    for (const [caso, veces] of Object.entries(casos)) expect(veces, `el lote no cubre «${caso}»`).toBeGreaterThan(0);
+  });
+});
 
 describe("motor contra el cálculo lento, al azar, con sensores y electroválvulas (T40)", () => {
   it(`${CIRCUITOS} circuitos con sensores, presostato, termostato, electroválvulas, motor de continua y diferencial 3P, semilla ${SEMILLA_T40}: el mismo resultado en cada paso, y cubre cada caso`, () => {
@@ -116,7 +161,7 @@ describe("motor contra el cálculo lento, al azar, con mando y protecciones (T36
         if (!s.detenida && protecciones.some((i) => s.potencialDeRed[netlist.contactos[i]!.a] !== null)) casos.proteccionConTension++;
       }
       if (!s.detenida) casos.estable++;
-      for (const v of s.avisos) if (v.tipo !== "dos_bobinas" && v.tipo !== "falta_fase") casos[v.tipo]++;
+      for (const v of s.avisos) if (v.tipo !== "dos_bobinas" && v.tipo !== "falta_fase" && v.tipo !== "disparo" && v.tipo !== "fundido") casos[v.tipo]++;
     }
     for (const [caso, veces] of Object.entries(casos)) expect(veces, `el lote no cubre «${caso}»`).toBeGreaterThan(0);
   });
@@ -203,7 +248,7 @@ describe("motor contra el cálculo lento, al azar, con polos (T34)", () => {
         if (!s.detenida && principales.some((i) => s.conducen[i])) casos.polosCerrados++;
       }
       if (!s.detenida) casos.estable++;
-      for (const v of s.avisos) if (v.tipo !== "dos_bobinas" && v.tipo !== "falta_fase") casos[v.tipo]++;
+      for (const v of s.avisos) if (v.tipo !== "dos_bobinas" && v.tipo !== "falta_fase" && v.tipo !== "disparo" && v.tipo !== "fundido") casos[v.tipo]++;
       const d = s.detenida;
       if (d?.tipo === "corto" && d.potenciales.filter((p) => /^L[123]$/.test(netlist.potenciales[p]!.nombre)).length >= 2) casos.cortoEntreFases++;
     }
@@ -234,7 +279,7 @@ describe("motor contra el cálculo lento, al azar (ajuste 7)", () => {
         if (s.encendidas.some((x) => x)) casos.encendida++;
       }
       if (!s.detenida) casos.estable++;
-      for (const v of s.avisos) if (v.tipo !== "dos_bobinas" && v.tipo !== "falta_fase") casos[v.tipo]++;
+      for (const v of s.avisos) if (v.tipo !== "dos_bobinas" && v.tipo !== "falta_fase" && v.tipo !== "disparo" && v.tipo !== "fundido") casos[v.tipo]++;
     }
     for (const [caso, veces] of Object.entries(casos)) expect(veces, `el lote no cubre «${caso}»`).toBeGreaterThan(0);
   });

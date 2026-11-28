@@ -25,8 +25,12 @@
 //   cargas (bobina, lámpara, bocina; T39: los pares de `cargas`, como la
 //   entrada L-N de la conmutada), cada uno con la red de sus dos bornes.
 //   Las protecciones y el seccionador (T36, D17-A) son contactos NA sin
-//   accionamiento (`null`), un polo por par: el motor los da cerrados (6b les
-//   suma abierta y disparada). Un símbolo desconocido no conduce ni es carga.
+//   accionamiento (`null`), un polo por par: el motor los da cerrados salvo
+//   que la simulación los abra (T44). Un símbolo desconocido no conduce ni es carga.
+// - Protecciones (T44): `protecciones`, en el orden de la hoja y con o sin
+//   cables, con su clase (`CLASE_PROTECCION`), sus polos en `contactos` y, el
+//   térmico, sus contactos 95-96 y 97-98 por la etiqueta. Solo lo fijo: abierta,
+//   disparada y fundido son de la simulación (no van al `.brn` ni al historial).
 // - Motores trifásicos (T43, D-6b-2 A): `motores`, en el orden de la hoja, con
 //   la red de cada borne (`BORNES_MOTOR`). No son `cargas` ni contactos: no
 //   unen redes y sus bornes siguen siendo «otros» para «cargas en serie». El
@@ -152,6 +156,47 @@ export interface MotorNetlist {
   redes: readonly number[];
 }
 
+/**
+ * Qué hace el clic en una protección en Simular (T44, docs/plan-T44.md §1):
+ * la maniobra (TM y seccionador) abre y cierra; el diferencial y el
+ * guardamotor, además, se disparan por su zona; el fusible funde un polo; el
+ * térmico se dispara y se rearma.
+ */
+export type ClaseProteccion = "maniobra" | "diferencial" | "guardamotor" | "fusible" | "termico";
+
+/** La clase de cada protección (y del seccionador), por tipo. Todas las de `elemento: "proteccion"` (test). */
+export const CLASE_PROTECCION: Readonly<Record<string, ClaseProteccion>> = {
+  "proteccion.termomagnetica_unipolar": "maniobra",
+  "proteccion.termomagnetica_bipolar": "maniobra",
+  "proteccion.termomagnetica_tripolar": "maniobra",
+  "proteccion.termomagnetica_tetrapolar": "maniobra",
+  "maniobra.seccionador": "maniobra",
+  "proteccion.diferencial_bipolar": "diferencial",
+  "proteccion.diferencial_tripolar": "diferencial",
+  "proteccion.diferencial_tetrapolar": "diferencial",
+  "proteccion.guardamotor": "guardamotor",
+  "proteccion.fusible": "fusible",
+  "proteccion.fusible_tripolar": "fusible",
+  "proteccion.termico": "termico",
+};
+
+/**
+ * Una protección de la hoja (T44), con o sin cables: lo fijo, sin estado (el
+ * estado es de la simulación). En el orden de la hoja.
+ */
+export interface ProteccionNetlist {
+  comp: string;
+  /** Etiqueta normalizada ("" sin etiqueta). */
+  etiqueta: string;
+  clase: ClaseProteccion;
+  /** Por polo de `polosDe`: su índice en `Netlist.contactos`, o −1 si ese polo no tiene sus dos bornes en redes. */
+  polos: readonly number[];
+  /** Los pares de bornes de sus polos (`polosDe`, sin copiar). */
+  bornes: readonly (readonly [string, string])[];
+  /** En el térmico con etiqueta: los ids de sus contactos 95-96 y 97-98 (por la etiqueta), con o sin cables. */
+  contactosTermico: readonly string[];
+}
+
 /** Ningún extremo en un polo: el mismo par en cada carga que no es de un contacto. */
 const SIN_POLO: readonly [boolean, boolean] = [false, false];
 
@@ -174,6 +219,8 @@ export interface Netlist {
   valvulas: ValvulaNetlist[];
   /** Motores trifásicos (T43), en el orden de la hoja. */
   motores: MotorNetlist[];
+  /** Protecciones y seccionadores (T44), en el orden de la hoja, con o sin cables. */
+  protecciones: ProteccionNetlist[];
 }
 
 /** Orden por unidades de código: el mismo en cualquier idioma del sistema. */
@@ -341,9 +388,20 @@ export function armarNetlist(hoja: Hoja): Netlist {
   const cargas: CargaNetlist[] = [];
   const valvulas: ValvulaNetlist[] = [];
   const motores: MotorNetlist[] = [];
+  const protecciones: ProteccionNetlist[] = [];
+  /** Los contactos 95-96 y 97-98 por etiqueta normalizada (T44): los del térmico de esa etiqueta. */
+  const deTermico = new Map<string, string[]>();
   for (const c of hoja.componentes) {
     const def = buscarSimbolo(c.tipo);
     if (!def) continue;
+    if (def.accionamiento === "termico") {
+      const e = normalizarEtiqueta(c.etiqueta);
+      if (e !== "") {
+        let l = deTermico.get(e);
+        if (!l) deTermico.set(e, (l = []));
+        l.push(c.id);
+      }
+    }
     const deMotor = BORNES_MOTOR[c.tipo];
     if (deMotor) {
       motores.push({ comp: c.id, etiqueta: normalizarEtiqueta(c.etiqueta), redes: deMotor.map((b) => redDe(c.id, b) ?? -1) });
@@ -355,13 +413,20 @@ export function armarNetlist(hoja: Hoja): Netlist {
       const polos = polosDe(def);
       const na = def.elemento !== "contacto_nc";
       const accionamiento = def.accionamiento ?? null;
+      const clase = def.elemento === "proteccion" ? CLASE_PROTECCION[c.tipo] : undefined;
+      const indices: number[] | undefined = clase ? [] : undefined;
       for (let polo = 0; polo < polos.length; polo++) {
         const bornes = polos[polo]!;
         const a = redDe(c.id, bornes[0]);
         const b = redDe(c.id, bornes[1]);
-        if (a === undefined || b === undefined) continue;
+        if (a === undefined || b === undefined) {
+          indices?.push(-1);
+          continue;
+        }
+        indices?.push(contactos.length);
         contactos.push({ comp: c.id, polo, etiqueta, na, accionamiento, bornes, a, b });
       }
+      if (clase) protecciones.push({ comp: c.id, etiqueta, clase, polos: indices!, bornes: polos, contactosTermico: [] });
     }
     // Cargas: las de una bobina o una carga y, en un contacto, las de `cargas` (el sensor, T40).
     const pares = cargasDe(def);
@@ -393,5 +458,14 @@ export function armarNetlist(hoja: Hoja): Netlist {
   });
   const bobinas = [...grupos].sort(([x], [y]) => compararEtiquetas(x, y)).map(([etiqueta, ids]) => ({ etiqueta, cargas: ids }));
 
-  return { redes: salida, potenciales, redDeBorne, enCorto, contactos, cargas, bobinas, valvulas, motores };
+  // Los contactos de cada térmico, por su etiqueta (T44): se arman al final, cuando ya están todos.
+  if (deTermico.size > 0) {
+    for (let i = 0; i < protecciones.length; i++) {
+      const p = protecciones[i]!;
+      const l = p.clase === "termico" && p.etiqueta !== "" ? deTermico.get(p.etiqueta) : undefined;
+      if (l) protecciones[i] = { ...p, contactosTermico: l };
+    }
+  }
+
+  return { redes: salida, potenciales, redDeBorne, enCorto, contactos, cargas, bobinas, valvulas, motores, protecciones };
 }

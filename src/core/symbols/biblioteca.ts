@@ -492,6 +492,15 @@ function corrido(contacto: Primitiva[], dy: number): Primitiva[] {
 const Y_CONTACTO_DIFERENCIAL = -1;
 /** Y del medio de la banda del toroide: entre el contacto y los nombres de los bornes de abajo. */
 const Y_TOROIDE = 1.45;
+/**
+ * Botón de prueba «T» del diferencial (T44, D-6b-9): cuadro de 0,6 centrado en
+ * la línea del bloque al toroide, de y = 0,05 a 0,65 (escritos así, sin cuentas
+ * de coma flotante).
+ */
+const LADO_T = 0.6;
+const Y_T = 0.35;
+const Y_T_ARRIBA = 0.05;
+const Y_T_ABAJO = 0.65;
 
 /**
  * Diferencial: NA con enlace arriba, el toroide que abraza los conductores
@@ -507,14 +516,19 @@ function diferencial(tipo: string, nombre: string, xs: readonly number[], neutro
   const yc = Y_CONTACTO_DIFERENCIAL;
   /** Bloque de disparo: 0,8 × 0,8 centrado en (cx, yc). */
   const cx = izq - 1.5;
-  /** Todo menos el contacto: el bloque, el toroide y la «N», iguales en los dos dibujos. */
+  /** El botón «T» (T44): en Simular, un clic en él dispara el diferencial. */
+  const botonT = { x: cx - LADO_T / 2, y: Y_T_ARRIBA, ancho: LADO_T, alto: LADO_T };
+  /** Todo menos el contacto: el bloque, el botón «T», el toroide y la «N», iguales en los dos dibujos. */
   const resto = (xCuchilla: number): Primitiva[] => [
     ...discontinua(der + xCuchilla, yc, cx + 0.4, yc),
     { forma: "rectangulo", x: cx - 0.4, y: yc - 0.4, ancho: 0.8, alto: 0.8 },
     { forma: "texto", x: cx, y: yc, texto: "IΔ", alto: 0.4, alineacion: "centro" },
-    // Toroide: una banda que cruza los conductores, unida al bloque.
+    // Toroide: una banda que cruza los conductores, unida al bloque; en el medio de la línea, el botón «T».
     { forma: "rectangulo", x: izq - 0.5, y: Y_TOROIDE - 0.175, ancho: der - izq + 1, alto: 0.35 },
-    linea(cx, yc + 0.4, cx, Y_TOROIDE),
+    linea(cx, yc + 0.4, cx, Y_T_ARRIBA),
+    { forma: "rectangulo", ...botonT },
+    { forma: "texto", x: cx, y: Y_T, texto: "T", alto: 0.4, alineacion: "centro" },
+    linea(cx, Y_T_ABAJO, cx, Y_TOROIDE),
     linea(cx, Y_TOROIDE, izq - 0.5, Y_TOROIDE),
     ...(neutro ? [marcaNeutro(der, yc + 0.5)] : []),
   ];
@@ -531,6 +545,7 @@ function diferencial(tipo: string, nombre: string, xs: readonly number[], neutro
       ...resto(X_CUCHILLA_NA),
     ],
     primitivasAccionado: [...multipolar([...corrido(contactoNACerrado(), yc), linea(0, 2 + yc, 0, 3)], xs), ...resto(0)],
+    zonaDisparo: botonT,
     ladoNombresBornes: "derecha",
     bornes: bornesPolos(xs, 6),
     polos: polosNumerados(n),
@@ -577,6 +592,8 @@ export const GUARDAMOTOR: DefinicionSimbolo = {
     ...enlace(POLOS_X, 0, X_DISPARO_GUARDAMOTOR),
     ...DISPAROS_GUARDAMOTOR,
   ],
+  // El bloque de disparo (T44, opción 1): del recuadro térmico al de «I>».
+  zonaDisparo: { x: X_DISPARO_GUARDAMOTOR - 0.4, y: -1.3, ancho: 0.8, alto: 2.6 },
   ladoNombresBornes: "derecha",
   bornes: bornesPolos(POLOS_X, 4, ADENTRO_NOMBRES_CRUZ),
   polos: polosNumerados(3),

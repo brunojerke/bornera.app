@@ -3,7 +3,8 @@
 //     errores ni avisos. Simular: Q1 y F2 cerrados (Q1 se dibuja cerrado,
 //     D20-B), el 95-96 cerrado y en reposo (ajuste 1). Clic en S1: K1, y U V W
 //     toman L1 L2 L3; S0 para; S2: K2, U V W = L3 L2 L1. Un clic en Q1 o en F2
-//     no hace nada (D18-A). Capturas de cada estado.
+//     no hacía nada (D18-A); desde T44, Q1 se abre (K2 sigue) y F2 se dispara
+//     (K2 cae), y otro clic los cierra y rearma. Capturas de cada estado.
 //  2. Selector y seta enclavados (D7-A, ajuste 3): un clic acciona y queda, otro
 //     libera; la seta abre su NC. La bocina se enciende como la lámpara.
 //  3. Paleta: los 8 nuevos, cada uno en su grupo (Mando o Señalización),
@@ -132,10 +133,15 @@ async function probar(p, comprobar) {
   await reposo();
   comprobar("S2: K2 retiene y U V W = L3 L2 L1 (el otro sentido)", (await conTension()) === '["K2"]' && (await uvw(ids.m1)) === '["L3","L2","L1"]', `${await conTension()} ${await uvw(ids.m1)}`);
   await p.captura("inversion-potencia-k2");
-  for (const k of ["q1", "f2"]) {
-    await clic(ids[k]);
-    comprobar(`un clic en ${k === "q1" ? "Q1" : "F2"} no hace nada (D18-A)`, (await conTension()) === '["K2"]' && (await p.evaluar("bornera.simulacion().fijados.length")) === 0);
-  }
+  // Desde T44 (docs/plan-T44.md) las protecciones responden al clic: ya no rige «no hace nada» (D18-A de T36).
+  // Q1 es de potencia: abrirla no toca el mando (K2 sigue); F2 disparado abre su 95-96 y K2 cae.
+  await clic(ids.q1);
+  comprobar("un clic en Q1 la abre y K2 sigue (T44; antes, D18-A: no hacía nada)", (await conTension()) === '["K2"]' && (await p.evaluar(`bornera.simulacion().sim.protecciones.get("${ids.q1}") ?? null`)) === "abierta" && (await p.evaluar("bornera.simulacion().fijados.length")) === 0);
+  await clic(ids.q1);
+  await clic(ids.f2);
+  comprobar("un clic en F2 lo dispara y K2 cae (T44)", (await conTension()) === "[]" && (await p.evaluar(`bornera.simulacion().sim.protecciones.get("${ids.f2}") ?? null`)) === "disparada", await conTension());
+  await clic(ids.f2);
+  comprobar("otro clic en Q1 y en F2: todo cerrado y rearmado, K2 no vuelve solo", (await p.evaluar("bornera.simulacion().sim.protecciones.size")) === 0 && (await conTension()) === "[]");
   await tecla(F5);
   await esperar(80);
   comprobar("F5 vuelve a Editar", (await modo()) === "editar");

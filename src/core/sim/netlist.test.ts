@@ -198,7 +198,7 @@ describe("netlist: circuitos de referencia", () => {
 
 describe("netlist: bordes", () => {
   it("hoja vacía", () => {
-    expect(armarNetlist(hoja([]))).toEqual({ redes: [], potenciales: [], redDeBorne: new Map(), enCorto: [], contactos: [], cargas: [], bobinas: [], valvulas: [], motores: [] });
+    expect(armarNetlist(hoja([]))).toEqual({ redes: [], potenciales: [], redDeBorne: new Map(), enCorto: [], contactos: [], cargas: [], bobinas: [], valvulas: [], motores: [], protecciones: [] });
   });
 
   it("símbolo desconocido: sin bornes, ni contacto ni carga", () => {
