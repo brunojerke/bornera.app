@@ -203,6 +203,25 @@ describe("validarDefinicion: dibujo accionado (T33)", () => {
   });
 });
 
+describe("validarDefinicion: flecha de giro (T43)", () => {
+  const arco = { forma: "arco", cx: 0, cy: 0, r: 0.5, desde: -50, hasta: 50 } as const;
+  const carga = { ...PULSADOR, elemento: "carga", accionamiento: undefined, prefijoEtiqueta: "M" } as const;
+
+  it("acepta una carga con las dos flechas dentro de la caja", () => {
+    expect(validarDefinicion({ ...carga, primitivasGiro: { horario: [arco], antihorario: [arco] } })).toEqual([]);
+  });
+
+  it("solo una carga la lleva; sin textos y dentro de la caja", () => {
+    expect(validarDefinicion({ ...PULSADOR, primitivasGiro: { horario: [arco], antihorario: [] } })).toEqual(["Solo una carga lleva flecha de giro."]);
+    const texto = { forma: "texto", x: 0, y: 0, texto: "A", alto: 1 } as const;
+    const afuera = { ...arco, r: 1.5 } as const;
+    expect(validarDefinicion({ ...carga, primitivasGiro: { horario: [texto], antihorario: [afuera] } })).toEqual([
+      "La flecha de giro no lleva textos.",
+      "La flecha de giro sale de la caja del símbolo (arco).",
+    ]);
+  });
+});
+
 // Chequeos de tipos: no corren en Vitest, los verifica `npm run check:core`.
 // Si algún @ts-expect-error deja de ser un error, el chequeo de tipos falla.
 export const comprobacionesDeTipos: DefinicionSimbolo[] = [

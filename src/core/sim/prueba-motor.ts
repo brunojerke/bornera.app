@@ -6,6 +6,9 @@
 // T40: un borne es de una carga o de un polo por su nombre (el BN del sensor,
 // de los dos), y las electroválvulas tienen su posición (la biestable, la
 // última bobina con tensión en un estado estable).
+// T43: los motores trifásicos giran por grupos (BFS) y el sentido sale de
+// comparar con las tres rotaciones del orden de menor a mayor, no de contar
+// inversiones como `motor.ts`; la falta de fase avisa en cada paso a falta.
 // Solo lo importan los tests: el código de la app no lo usa.
 import type { Netlist } from "./netlist";
 
@@ -16,6 +19,7 @@ export interface FotoLenta {
   encendidas: boolean[];
   posiciones: boolean[];
   potencialDeRed: (number | null)[];
+  giros: number[];
   detenida: unknown;
   avisos: unknown[];
   nuevos: unknown[];
@@ -25,6 +29,8 @@ export class SimulacionLenta {
   private pulsados = new Set<string>();
   private tension: boolean[];
   private posiciones: boolean[];
+  private giros: number[] = [];
+  private faltas: boolean[];
   private detenida: unknown = null;
   private avisos: unknown[] = [];
   private nuevos: unknown[] = [];
@@ -37,6 +43,7 @@ export class SimulacionLenta {
   ) {
     this.tension = n.bobinas.map(() => false);
     this.posiciones = n.valvulas.map(() => false);
+    this.faltas = n.motores.map(() => false);
     this.ultimo = { conducen: [], encendidas: [], potencialDeRed: [] };
     this.correr();
   }
@@ -66,6 +73,7 @@ export class SimulacionLenta {
       encendidas: this.ultimo.encendidas,
       posiciones: [...this.posiciones],
       potencialDeRed: this.ultimo.potencialDeRed,
+      giros: [...this.giros],
       detenida: this.detenida,
       avisos: [...this.avisos],
       nuevos: [...this.nuevos],
@@ -215,6 +223,40 @@ export class SimulacionLenta {
       else if (a) this.posiciones[i] = true;
       else if (b) this.posiciones[i] = false;
     });
+    // Motores trifásicos (T43): del último cálculo; la falta de fase, solo en un estado estable y al pasar a falta.
+    const estados = n.motores.map((m) => {
+      const unidos = (x: number, y: number) => m.redes[x]! >= 0 && m.redes[y]! >= 0 && r.grupoDe[m.redes[x]!] === r.grupoDe[m.redes[y]!];
+      if (m.redes.length === 6) {
+        const estrella = unidos(3, 4) && unidos(3, 5);
+        const triangulo = unidos(0, 5) && unidos(1, 3) && unidos(2, 4);
+        if (!estrella && !triangulo) return "quieto";
+      }
+      const fases = [0, 1, 2].map((b) => {
+        const p = m.redes[b]! >= 0 ? r.unico(m.redes[b]!) : null;
+        return p !== null && n.potenciales[p]!.papel === "fase" ? p : null;
+      });
+      if (fases.every((p) => p === null)) return "quieto";
+      const distintas = [...new Set(fases)].filter((p): p is number => p !== null).sort((a, b) => a - b);
+      if (fases.includes(null) || distintas.length < 3) return "falta";
+      const [a, b, c] = distintas as [number, number, number];
+      const rotaciones = [
+        [a, b, c],
+        [b, c, a],
+        [c, a, b],
+      ];
+      return rotaciones.some((x) => x.every((p, k) => p === fases[k])) ? "horario" : "antihorario";
+    });
+    this.giros = estados.map((e) => (e === "horario" ? 1 : e === "antihorario" ? -1 : 0));
+    if (!this.detenida) {
+      estados.forEach((e, i) => {
+        if (e !== "falta" || this.faltas[i]) return;
+        const m = n.motores[i]!;
+        const a = { tipo: "falta_fase", comp: m.comp, etiqueta: m.etiqueta };
+        this.avisos.push(a);
+        this.nuevos.push(a);
+      });
+      this.faltas = estados.map((e) => e === "falta");
+    }
     this.ultimo = { conducen: r.conducen, encendidas: r.encendidas, potencialDeRed: n.redes.map((_, i) => r.unico(i)) };
   }
 }

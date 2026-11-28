@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { buscarSimbolo, type DefinicionSimbolo } from "../core/symbols";
 import type { Caja } from "./camara";
 import { DETALLE_COMPLETO } from "./detalle";
-import { definicionAccionada, type ComponenteEscena, type InfoDibujo } from "./escena";
+import { definicionAccionada, definicionGirando, type ComponenteEscena, type InfoDibujo } from "./escena";
 import { CLASE_CORTO, CLASE_EDITAR, CLASE_FASE, CLASE_NEUTRO, cajaUnion, cajasCable, EscenaEditable } from "./escenaEditable";
 import type { Renderer } from "./renderer";
 import { cajaDibujo } from "./simbolo";
@@ -179,5 +179,47 @@ describe("estado de la simulación en la escena (T33)", () => {
     const antes = estilosAntesDe(sin.llamadas, "lineas").map((s) => s["trazo"]);
     const despues = estilosAntesDe(con.llamadas, "lineas").map((s) => s["trazo"]);
     expect(despues).toEqual([...antes, COLORES.conflicto]);
+  });
+});
+
+describe("estado de la simulación en la escena: motor trifásico que gira (T43)", () => {
+  function conMotores(): EscenaEditable {
+    return new EscenaEditable([
+      ["m1", en("motor.trifasico", 0, 0, "M1")],
+      ["m2", { ...en("motor.estrella_triangulo", 20, 0, "M2"), espejado: true }],
+    ]);
+  }
+
+  it("el giro cambia su caja de dibujo (que no cambia); el mismo giro, ninguna; quieto, vuelve", () => {
+    const e = conMotores();
+    const caja = cajaDibujo(def("motor.trifasico"), en("motor.trifasico", 0, 0, "M1"), "M1");
+    expect(e.estadoComponente("m1", { ...REPOSO, giro: 1 })).toEqual([caja]);
+    expect(e.obtener("m1")!.giro).toBe(1);
+    expect(e.estadoComponente("m1", { ...REPOSO, giro: 1 })).toEqual([]);
+    expect(e.estadoComponente("m1", { ...REPOSO, giro: -1 })).toEqual([caja]);
+    expect(e.conEstadoSimulacion).toBe(true);
+    expect(e.estadoComponente("m1", REPOSO)).toEqual([caja]);
+    expect(e.obtener("m1")!.giro).toBeUndefined();
+    expect(e.conEstadoSimulacion).toBe(false);
+  });
+
+  it("girando se dibuja con su flecha (espejado, la otra) y al salir vuelve al dibujo de Editar", () => {
+    const e = conMotores();
+    const antes = grabador();
+    e.dibujar(antes.r, info());
+    e.estadoComponente("m1", { ...REPOSO, giro: 1 });
+    e.estadoComponente("m2", { ...REPOSO, giro: 1 });
+    const g = grabador();
+    e.dibujar(g.r, info());
+    const dibujados = g.llamadas.filter((l) => l[0] === "simbolo").map((l) => l[1] as DefinicionSimbolo);
+    expect(dibujados).toContain(definicionGirando(def("motor.trifasico"), 1, false));
+    expect(dibujados).toContain(definicionGirando(def("motor.estrella_triangulo"), 1, true));
+    expect(definicionGirando(def("motor.trifasico"), 1, false).primitivas).toEqual([...def("motor.trifasico").primitivas, ...def("motor.trifasico").primitivasGiro!.horario]);
+    expect(definicionGirando(def("motor.estrella_triangulo"), 1, true).primitivas.slice(-3)).toEqual(def("motor.estrella_triangulo").primitivasGiro!.antihorario);
+    e.limpiarEstado();
+    expect(e.obtener("m1")!.giro).toBeUndefined();
+    const despues = grabador();
+    e.dibujar(despues.r, info());
+    expect(despues.llamadas).toEqual(antes.llamadas);
   });
 });

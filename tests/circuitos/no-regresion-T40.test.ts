@@ -3,7 +3,9 @@
 // resultado del motor que en `5aeec6a`. Las instantáneas (una huella por
 // circuito) se escribieron con `5aeec6a` y no se regeneran: solo cambian los tipos nuevos,
 // que acá no entran. Se mira solo lo que ya existía: los campos que suma T40
-// (`bornes`, `valvulas`, `posiciones`) quedan afuera.
+// (`bornes`, `valvulas`, `posiciones`) quedan afuera. Lo que suma T43 (`motores`,
+// `giros`, `faltas` y el aviso «Falta de fase»), también: los motores no cambian
+// nada más (bobinas, contactos, cargas, potenciales ni los otros avisos).
 //
 // Entran el corpus `formato-v1/`, los `.brn` de referencia, un circuito con
 // contactos y cargas en serie y 150 circuitos al azar (semilla 405) con los 38
@@ -56,6 +58,11 @@ function netlistVieja(n: Netlist) {
   };
 }
 
+/** Los avisos que ya existían en `5aeec6a`: sin la falta de fase de T43. */
+function avisosViejos(avisos: Simulacion["avisos"]) {
+  return avisos.filter((a) => a.tipo !== "falta_fase");
+}
+
 /** El resultado del motor con solo los campos de `5aeec6a`. */
 function fotoVieja(s: Simulacion) {
   return {
@@ -65,7 +72,7 @@ function fotoVieja(s: Simulacion) {
     encendidas: s.encendidas,
     potencialDeRed: s.potencialDeRed,
     detenida: s.detenida,
-    nuevos: s.nuevos,
+    nuevos: avisosViejos(s.nuevos),
   };
 }
 
@@ -89,7 +96,7 @@ function correr(h: Hoja) {
     s = soltar(s, ...quedan);
     fotos.push(fotoVieja(s));
   }
-  return { netlist: netlistVieja(n), fotos, avisos: s.avisos };
+  return { netlist: netlistVieja(n), fotos, avisos: avisosViejos(s.avisos) };
 }
 
 const ETIQUETAS = ["K1", "K1", "K2", "S1", "S2", "H1", "Q1", "F1", "M1", "G1", "T1", ""];
@@ -176,7 +183,7 @@ function lote(semilla: number, conPolos: boolean, conMando: boolean) {
       s = r() < 0.6 ? pulsar(s, ...cuales) : soltar(s, ...cuales);
       fotos.push(fotoVieja(s));
     }
-    salida.push({ netlist: netlistVieja(netlist), fotos, avisos: s.avisos });
+    salida.push({ netlist: netlistVieja(netlist), fotos, avisos: avisosViejos(s.avisos) });
   }
   return salida;
 }

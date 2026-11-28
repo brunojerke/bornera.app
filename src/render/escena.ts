@@ -86,6 +86,11 @@ export interface ComponenteEscena extends Colocacion {
   encendido?: true;
   /** En Simular, con la simulación detenida (D3-A, M-A): la bobina oscila; contorno a rayas en `conflicto`. */
   marcado?: true;
+  /**
+   * En Simular (T43): el motor trifásico gira, 1 horario y −1 antihorario (el
+   * sentido de la simulación); se suma su flecha (`primitivasGiro`).
+   */
+  giro?: 1 | -1;
 }
 
 export interface OpcionesEscena {
@@ -165,6 +170,25 @@ export function definicionAccionada(def: DefinicionSimbolo): DefinicionSimbolo {
   return d;
 }
 
+/** Las definiciones con la flecha de giro (T43), horaria y antihoraria en el símbolo: una por definición, para que el Renderer la cachee. */
+const conGiroHorario = new WeakMap<DefinicionSimbolo, DefinicionSimbolo>();
+const conGiroAntihorario = new WeakMap<DefinicionSimbolo, DefinicionSimbolo>();
+
+/**
+ * La definición a dibujar con el motor girando (T43): sus primitivas más la
+ * flecha. Espejado, el dibujo se da vuelta en pantalla, así que se usa la otra
+ * flecha: el sentido se ve como es. La misma si no tiene flecha.
+ */
+export function definicionGirando(def: DefinicionSimbolo, giro: 1 | -1, espejado: boolean): DefinicionSimbolo {
+  const f = def.primitivasGiro;
+  if (!f) return def;
+  const horario = (giro === 1) !== espejado;
+  const cache = horario ? conGiroHorario : conGiroAntihorario;
+  let d = cache.get(def);
+  if (!d) cache.set(def, (d = { ...def, primitivas: [...def.primitivas, ...(horario ? f.horario : f.antihorario)] }));
+  return d;
+}
+
 /** El cuerpo que se rellena de una carga encendida: su primer círculo o rectángulo; null si no tiene. */
 const cuerpos = new WeakMap<DefinicionSimbolo, Primitiva | null>();
 function cuerpoRelleno(def: DefinicionSimbolo): Primitiva | null {
@@ -194,7 +218,8 @@ function rellenarCuerpo(r: Renderer, c: ComponenteEscena, color: string): void {
  *
  * En Simular (T33) cada componente puede venir con su estado: accionado (se
  * dibuja su geometría accionada), encendido (el cuerpo relleno, debajo del
- * trazo) o marcado (contorno a rayas en `conflicto`). Los marcados solo se
+ * trazo), girando (T43: con su flecha) o marcado (contorno a rayas en
+ * `conflicto`). Los marcados solo se
  * buscan con `marcados`: en Editar no cuestan una lectura.
  */
 export function dibujarComponentes(
@@ -211,7 +236,7 @@ export function dibujarComponentes(
   for (let i = 0; i < n; i++) {
     const c = componentes[indices[i]!]!;
     if (c.encendido === true) rellenarCuerpo(r, c, colores.encendida ?? colores.borne);
-    const def = c.accionado === true ? definicionAccionada(c.def) : c.def;
+    const def = c.accionado === true ? definicionAccionada(c.def) : c.giro !== undefined ? definicionGirando(c.def, c.giro, c.espejado) : c.def;
     dibujarSimbolo(r, def, c, { etiqueta: c.etiqueta, textos: detalle.textos, referencias: c.referencias });
   }
 

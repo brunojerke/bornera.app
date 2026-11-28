@@ -1,4 +1,4 @@
-// Circuitos chicos al azar para los tests del motor (T30, ajuste 7; T34, T36),
+// Circuitos chicos al azar para los tests del motor (T30, ajuste 7; T34, T36, T40, T43),
 // compartidos por src/core/sim/motor-azar.test.ts y
 // tests/circuitos/no-regresion-T40.test.ts. Solo los importan los tests: el
 // código de la app no los usa.
@@ -23,7 +23,7 @@ export interface Armado {
   tope?: number;
 }
 
-export function generar(r: () => number, n: number, conPolos = false, conMando = false, conT40 = false): Armado {
+export function generar(r: () => number, n: number, conPolos = false, conMando = false, conT40 = false, conT43 = false): Armado {
   const entero = (a: number, b: number) => a + Math.floor(r() * (b - a + 1));
   const elegir = <T>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)]!;
   const componentes: Componente[] = [];
@@ -139,6 +139,44 @@ export function generar(r: () => number, n: number, conPolos = false, conMando =
     nodos[0]!.push({ comp: sa, borne: "13" }, { comp: sb, borne: "13" });
     nodos.push([{ comp: sa, borne: "14" }, { comp: y, borne: "A1" }], [{ comp: sb, borne: "14" }, { comp: y, borne: "B1" }]);
     nodos[1]!.push({ comp: y, borne: "A2" }, { comp: y, borne: "B2" });
+  }
+  // Solo en el lote de T43 (con polos): motores trifásicos. U, V y W (U1, V1 y W1) van a menudo a L1,
+  // L2 y L3 en un orden al azar; si no, cada uno a L1, L2, L3 o un nodo al azar (la salida de un
+  // principal, el neutro…), o suelto. El de 6, en estrella, en triángulo o con U2, V2 y W2 al azar.
+  // Fuera del recorrido de arriba: los otros lotes no cambian.
+  if (conT43) {
+    const fases = [nodos[0]!, ...deFases];
+    const linea = (): ({ comp: string; borne: string }[] | undefined)[] => {
+      if (r() < 0.6) {
+        const orden = [...fases];
+        for (let i = orden.length - 1; i > 0; i--) {
+          const j = entero(0, i);
+          [orden[i], orden[j]] = [orden[j]!, orden[i]!];
+        }
+        return orden;
+      }
+      return [0, 1, 2].map(() => (r() < 0.1 ? undefined : r() < 0.5 ? elegir(fases) : elegir(nodos)));
+    };
+    for (let i = entero(1, 2); i > 0; i--) {
+      const m = poner("motor.trifasico", `M${i}`);
+      linea().forEach((nodo, k) => nodo?.push({ comp: m, borne: "UVW"[k]! }));
+    }
+    if (r() < 0.8) {
+      const m = poner("motor.estrella_triangulo", r() < 0.1 ? "" : "M9");
+      const arriba = linea().map((nodo, k) => {
+        const propio = nodo ?? [];
+        if (!nodo) nodos.push(propio);
+        propio.push({ comp: m, borne: `${"UVW"[k]}1` });
+        return propio;
+      });
+      const modo = r();
+      if (modo < 0.35) nodos.push([{ comp: m, borne: "U2" }, { comp: m, borne: "V2" }, { comp: m, borne: "W2" }]);
+      else if (modo < 0.7) {
+        arriba[0]!.push({ comp: m, borne: "W2" });
+        arriba[1]!.push({ comp: m, borne: "U2" });
+        arriba[2]!.push({ comp: m, borne: "V2" });
+      } else for (const b of ["U2", "V2", "W2"]) if (r() < 0.7) elegir(nodos).push({ comp: m, borne: b });
+    }
   }
   const cables: Cable[] = [];
   for (const nodo of nodos) {

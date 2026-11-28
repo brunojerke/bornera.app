@@ -676,6 +676,35 @@ function conexionesMotor(y: number, cy: number): Linea[] {
   ];
 }
 
+/** Radio de la flecha de giro (T43): dentro del círculo, a la derecha de «M» y «3~». */
+const R_GIRO = 1;
+/** La flecha va de −50° a 50° (0° a la derecha, horario con y hacia abajo). */
+const BARRIDO_GIRO = 50;
+/** Largo y abertura de cada lado de la punta. */
+const PUNTA_GIRO = 0.35;
+const ABERTURA_GIRO = 30;
+
+/**
+ * Flecha de giro de los motores trifásicos (T43), dentro del círculo de
+ * centro (0, cy): un arco a la derecha de −50° a 50° con la punta abajo
+ * (horario, `sentido` 1) o arriba (antihorario, −1). Solo en Simular.
+ */
+function flechaGiro(cy: number, sentido: 1 | -1): Primitiva[] {
+  const rad = (g: number) => (g * Math.PI) / 180;
+  const a = rad(sentido * BARRIDO_GIRO);
+  const px = R_GIRO * Math.cos(a);
+  const py = cy + R_GIRO * Math.sin(a);
+  // Hacia atrás de la punta: contra la tangente en el sentido del giro.
+  const atras = Math.atan2(-sentido * Math.cos(a), sentido * Math.sin(a));
+  const lado = (d: number) => linea(px, py, px + PUNTA_GIRO * Math.cos(atras + rad(d)), py + PUNTA_GIRO * Math.sin(atras + rad(d)));
+  return [{ forma: "arco", cx: 0, cy, r: R_GIRO, desde: -BARRIDO_GIRO, hasta: BARRIDO_GIRO }, lado(ABERTURA_GIRO), lado(-ABERTURA_GIRO)];
+}
+
+/** Las dos flechas de giro de un motor de círculo centrado en (0, cy). */
+function flechasGiro(cy: number): { horario: Primitiva[]; antihorario: Primitiva[] } {
+  return { horario: flechaGiro(cy, 1), antihorario: flechaGiro(cy, -1) };
+}
+
 /** Círculo con «M» y «3~» (06-04-01), centrado en (0, cy). */
 function cuerpoMotor(cy: number): Primitiva[] {
   return [
@@ -697,6 +726,7 @@ export const MOTOR_TRIFASICO: DefinicionSimbolo = {
   prefijoEtiqueta: "M",
   tamano: { ancho: 6, alto: 4 },
   primitivas: [...conexionesMotor(-2, 0.5), ...cuerpoMotor(0.5)],
+  primitivasGiro: flechasGiro(0.5),
   bornes: POLOS_X.map((x, i) => ({
     nombre: "UVW"[i]!,
     x,
@@ -715,6 +745,7 @@ export const MOTOR_ESTRELLA_TRIANGULO: DefinicionSimbolo = {
   prefijoEtiqueta: "M",
   tamano: { ancho: 6, alto: 6 },
   primitivas: [...conexionesMotor(-3, 0), ...conexionesMotor(3, 0), ...cuerpoMotor(0)],
+  primitivasGiro: flechasGiro(0),
   bornes: [
     ...POLOS_X.map((x, i) => ({ nombre: `${"UVW"[i]}1`, x, y: -3, direccion: "arriba" as const })),
     ...POLOS_X.map((x, i) => ({ nombre: `${"UVW"[i]}2`, x, y: 3, direccion: "abajo" as const })),

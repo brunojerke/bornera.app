@@ -12,10 +12,14 @@
 // - T41: sin excepciones. Los 6 de la 0.1.6 (TM 1P–4P, guardamotor, M trifásico)
 //   se miden además girados y reflejados, y su caja de dibujo y sus referencias
 //   quedan como en `c516f44`.
+// - T43: los nombres también contra las dos flechas de giro de los motores
+//   trifásicos; la flecha, a 0,1 o más de «M», «3~» y el círculo, dentro de la
+//   caja de dibujo y horaria u antihoraria en pantalla en las 8 orientaciones.
 import { describe, expect, it } from "vitest";
 import { SIMBOLOS } from "../core/symbols";
 import { transformarBornes, transformarDireccion, transformarPunto } from "../core/symbols/transformar";
 import type { Borne, DefinicionSimbolo, Direccion, Primitiva, Rotacion, Transformacion } from "../core/symbols/tipos";
+import { definicionGirando } from "./escena";
 import { ALTO_BORNE, NOMBRE_ADENTRO, alinearTexto, cajaDibujo, cajaSimbolo, posicionEtiqueta, posicionNombreBorne, posicionReferencias } from "./simbolo";
 
 /** Distancia mínima de un nombre de borne al dibujo, en unidades de grilla. */
@@ -157,9 +161,14 @@ function distancias(def: DefinicionSimbolo, primitivas: readonly Primitiva[], es
   });
 }
 
-/** Distancias de `def` en reposo y accionado. */
+/** Distancias de `def` en reposo y accionado y, en un motor trifásico (T43), contra sus dos flechas de giro. */
 function ambos(def: DefinicionSimbolo, t: Transformacion = DERECHO): [string, number][] {
-  return [...distancias(def, def.primitivas, "reposo", t), ...(def.primitivasAccionado ? distancias(def, def.primitivasAccionado, "accionado", t) : [])];
+  const giro = def.primitivasGiro;
+  return [
+    ...distancias(def, def.primitivas, "reposo", t),
+    ...(def.primitivasAccionado ? distancias(def, def.primitivasAccionado, "accionado", t) : []),
+    ...(giro ? [...distancias(def, giro.horario, "giro horario", t), ...distancias(def, giro.antihorario, "giro antihorario", t)] : []),
+  ];
 }
 
 /** Los 6 de la 0.1.6 que arregló T41. */
@@ -247,5 +256,103 @@ describe("nombres de bornes contra el dibujo (C1, sin excepciones desde T41)", (
     });
     console.log(filas.join("\n"));
     expect(filas).toHaveLength(6);
+  });
+});
+
+// ── Flecha de giro (T43) ────────────────────────────────────────────────
+
+const MOTORES = ["motor.trifasico", "motor.estrella_triangulo"] as const;
+
+/** Menor distancia de la flecha a los textos del símbolo y a su círculo, en el símbolo derecho. */
+function holguraFlecha(def: DefinicionSimbolo, flecha: readonly Primitiva[]): { textos: number; circulo: number } {
+  const textos = def.primitivas.filter((p) => p.forma === "texto");
+  const circulo = def.primitivas.find((p) => p.forma === "circulo")!;
+  let t = Infinity;
+  let c = Infinity;
+  for (const p of flecha) {
+    for (const s of segmentos(p)) {
+      for (const q of textos) {
+        const [x1, y1, x2] = segmentos(q)[0]!;
+        const y2 = segmentos(q)[1]![3];
+        t = Math.min(t, distanciaCajaSegmento({ x: Math.min(x1, x2), y: y1, w: Math.abs(x2 - x1), h: y2 - y1 }, s));
+      }
+      for (let i = 0; i <= 200; i++) {
+        const px = s[0] + (i / 200) * (s[2] - s[0]);
+        const py = s[1] + (i / 200) * (s[3] - s[1]);
+        c = Math.min(c, Math.abs(Math.hypot(px - circulo.cx, py - circulo.cy) - circulo.r));
+      }
+    }
+  }
+  return { textos: t, circulo: c };
+}
+
+/** Sentido en pantalla de una flecha transformada: 1 horario (con y hacia abajo), −1 antihorario. */
+function sentidoEnPantalla(flecha: readonly Primitiva[]): number {
+  const arco = flecha.find((p) => p.forma === "arco")!;
+  const lados = flecha.filter((p) => p.forma === "linea");
+  expect(lados).toHaveLength(2);
+  const [a, b] = lados as [Extract<Primitiva, { forma: "linea" }>, Extract<Primitiva, { forma: "linea" }>];
+  expect([a.x1, a.y1]).toEqual([b.x1, b.y1]); // los dos lados salen de la punta
+  // Hacia dónde avanza: de la base de la punta a la punta; horario si gira a la derecha del radio.
+  const mx = a.x1 - (a.x2 + b.x2) / 2;
+  const my = a.y1 - (a.y2 + b.y2) / 2;
+  const cruz = (a.x1 - arco.cx) * my - (a.y1 - arco.cy) * mx;
+  return Math.sign(cruz);
+}
+
+describe("flecha de giro de los motores trifásicos (T43)", () => {
+  it.each(MOTORES)("%s: la flecha queda a 0,1 de grilla o más de «M», «3~» y el círculo", (tipo) => {
+    const def = buscar(tipo);
+    for (const flecha of [def.primitivasGiro!.horario, def.primitivasGiro!.antihorario]) {
+      const h = holguraFlecha(def, flecha);
+      expect(h.textos).toBeGreaterThanOrEqual(MINIMO);
+      expect(h.circulo).toBeGreaterThanOrEqual(MINIMO);
+    }
+  });
+
+  it.each(MOTORES)("%s: los nombres de bornes, a 0,2 o más de las dos flechas en las 8 orientaciones", (tipo) => {
+    const def = buscar(tipo);
+    const giro = def.primitivasGiro!;
+    const minimo = Math.min(...ORIENTACIONES.flatMap((t) => [...distancias(def, giro.horario, "h", t), ...distancias(def, giro.antihorario, "a", t)].map(([, m]) => m)));
+    expect(minimo).toBeGreaterThanOrEqual(0.2);
+  });
+
+  it.each(MOTORES)("%s: girando, la caja de dibujo es la misma en las 8 orientaciones", (tipo) => {
+    const def = buscar(tipo);
+    for (const t of ORIENTACIONES) {
+      const c = { x: 7, y: 11, ...t };
+      for (const g of [1, -1] as const) expect(cajaDibujo(definicionGirando(def, g, t.espejado), c, "M12", [])).toEqual(cajaDibujo(def, c, "M12", []));
+    }
+  });
+
+  it.each(MOTORES)("%s: horario se ve horario y antihorario, antihorario, en las 8 orientaciones (espejado, la otra flecha)", (tipo) => {
+    const def = buscar(tipo);
+    for (const t of ORIENTACIONES) {
+      const que = `${t.rotacion}° ${t.espejado ? "espejado" : "derecho"}`;
+      for (const g of [1, -1] as const) {
+        const girando = definicionGirando(def, g, t.espejado);
+        const flecha = girando.primitivas.slice(def.primitivas.length);
+        expect(flecha, que).toHaveLength(3);
+        expect(sentidoEnPantalla(transformadas(flecha, t)), `${que}, giro ${g}`).toBe(g);
+      }
+    }
+  });
+
+  it("la definición girando es una por sentido y por definición (el Renderer la cachea); sin flecha, la misma", () => {
+    const def = buscar("motor.trifasico");
+    expect(definicionGirando(def, 1, false)).toBe(definicionGirando(def, -1, true));
+    expect(definicionGirando(def, 1, false)).not.toBe(definicionGirando(def, -1, false));
+    const lampara = buscar("senalizacion.lampara");
+    expect(definicionGirando(lampara, 1, false)).toBe(lampara);
+  });
+
+  it("informa la holgura de la flecha", () => {
+    const filas = MOTORES.map((tipo) => {
+      const def = buscar(tipo);
+      const h = holguraFlecha(def, def.primitivasGiro!.horario);
+      return `${tipo}: flecha a ${h.textos.toFixed(3)} de los textos y ${h.circulo.toFixed(3)} del círculo`;
+    });
+    console.log(filas.join("\n"));
+    expect(filas).toHaveLength(2);
   });
 });

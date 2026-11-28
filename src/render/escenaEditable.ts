@@ -765,16 +765,17 @@ export class EscenaEditable implements Contenido {
    * Cambia el estado de un componente. Devuelve su caja de dibujo si cambió;
    * ninguna si no está, es el mismo o está oculto.
    */
-  estadoComponente(id: string, e: { accionado: boolean; encendido: boolean; marcado: boolean }): readonly Caja[] {
+  estadoComponente(id: string, e: { accionado: boolean; encendido: boolean; marcado: boolean; giro?: 1 | -1 }): readonly Caja[] {
     const n = this.lugarDe.get(id);
     if (n === undefined) return [];
     const c = this.lugares[n]!;
-    if ((c.accionado === true) === e.accionado && (c.encendido === true) === e.encendido && (c.marcado === true) === e.marcado) return [];
-    const { accionado: _a, encendido: _e, marcado: _m, ...resto } = c;
+    if ((c.accionado === true) === e.accionado && (c.encendido === true) === e.encendido && (c.marcado === true) === e.marcado && c.giro === e.giro) return [];
+    const { accionado: _a, encendido: _e, marcado: _m, giro: _g, ...resto } = c;
     const nuevo: ComponenteEscena = resto;
     if (e.accionado) nuevo.accionado = true;
     if (e.encendido) nuevo.encendido = true;
     if (e.marcado) nuevo.marcado = true;
+    if (e.giro !== undefined) nuevo.giro = e.giro;
     this.lugares[n] = nuevo;
     this.anotarEstado(n, nuevo);
     return this.ocultos.has(n) ? [] : [this.cajas[n]!];
@@ -784,7 +785,7 @@ export class EscenaEditable implements Contenido {
   limpiarEstado(): void {
     this.cables.limpiarClases();
     for (const n of this.conEstado) {
-      const { accionado: _a, encendido: _e, marcado: _m, ...resto } = this.lugares[n]!;
+      const { accionado: _a, encendido: _e, marcado: _m, giro: _g, ...resto } = this.lugares[n]!;
       this.lugares[n] = resto;
     }
     this.conEstado.clear();
@@ -798,7 +799,7 @@ export class EscenaEditable implements Contenido {
 
   /** Anota si el lugar `n` tiene estado (y marca) según su componente. */
   private anotarEstado(n: number, c: ComponenteEscena | null): void {
-    if (c && (c.accionado === true || c.encendido === true || c.marcado === true)) this.conEstado.add(n);
+    if (c && (c.accionado === true || c.encendido === true || c.marcado === true || c.giro !== undefined)) this.conEstado.add(n);
     else this.conEstado.delete(n);
     if (c?.marcado === true) this.conMarca.add(n);
     else this.conMarca.delete(n);

@@ -2,6 +2,7 @@
 // D8-A (solo la región que cambió), D9-B, I-A, M-A y el ajuste 3.
 import { describe, expect, it } from "vitest";
 import { corto, oscilante } from "../core/circuitos/sim";
+import { inversionPotencia } from "../core/circuitos/inversionPotencia";
 import { marchaParada } from "../core/circuitos/marchaParada";
 import { serializar } from "../core/io";
 import * as motor from "../core/sim/motor";
@@ -9,6 +10,9 @@ import type { Hoja } from "../core/model/documento";
 import type { Simulacion } from "../core/sim/motor";
 import { unirCajas, type Caja } from "../render/camara";
 import { DETALLE_COMPLETO } from "../render/detalle";
+import { definicionGirando } from "../render/escena";
+import { cajaDibujo } from "../render/simbolo";
+import type { DefinicionSimbolo } from "../core/symbols";
 import { CLASE_CORTO, CLASE_EDITAR, CLASE_FASE, CLASE_NEUTRO, type ClaseCable } from "../render/escenaEditable";
 import type { Renderer } from "../render/renderer";
 import { bancoMando } from "./bancoMando";
@@ -325,5 +329,45 @@ describe("dibujoDe: sensor y electroválvulas (T40, D-T40-1 A)", () => {
     expect(dibujoDe(s).componentes.has("z")).toBe(false);
     s = motor.pulsar(s, "s");
     expect(dibujoDe(s).componentes.has("y")).toBe(false);
+  });
+});
+
+describe("Editor: giro del motor trifásico (T43)", () => {
+  it("inversión con potencia: S1 dibuja M1 con la flecha horaria, S0 la saca y S2 la antihoraria; al salir, el dibujo de Editar, sin historial ni cambios", () => {
+    const { doc, comp } = inversionPotencia();
+    const antes = serializar(doc);
+    const ed = new Editor(doc);
+    const v = conVista(ed);
+    const enEditar = dibujarTodo(ed);
+    const deshacer = [ed.puedeDeshacer, ed.puedeRehacer];
+    const m1 = () => ed.escena.obtener(comp.m1)!;
+    const dibujoM1 = () =>
+      dibujarTodo(ed)
+        .filter((l) => l[0] === "simbolo")
+        .map((l) => l[1] as DefinicionSimbolo)
+        .filter((d) => d.tipo === "motor.trifasico");
+    expect(ed.entrarSimulacion()).toBeNull();
+    expect(m1().giro).toBeUndefined();
+    v.estados = [];
+    ed.presionarPulsador(comp.s1);
+    ed.soltarSimulacion();
+    expect(m1().giro).toBe(1);
+    expect(dibujoM1()).toEqual([definicionGirando(m1().def, 1, m1().espejado)]);
+    // La caja de M1 está entre las que se rehacen.
+    const caja = cajaDibujo(m1().def, m1(), m1().etiqueta, m1().referencias);
+    expect(v.estados.flat()).toContainEqual(caja);
+    ed.presionarPulsador(comp.s0);
+    ed.soltarSimulacion();
+    expect(m1().giro).toBeUndefined();
+    ed.presionarPulsador(comp.s2);
+    ed.soltarSimulacion();
+    expect(m1().giro).toBe(-1);
+    expect(dibujoM1()).toEqual([definicionGirando(m1().def, -1, m1().espejado)]);
+    ed.salirSimulacion();
+    expect(m1().giro).toBeUndefined();
+    expect([ed.escena.simulando, ed.escena.conEstadoSimulacion]).toEqual([false, false]);
+    expect(dibujarTodo(ed)).toEqual(enEditar);
+    expect(serializar(ed.documento)).toBe(antes);
+    expect([ed.puedeDeshacer, ed.puedeRehacer]).toEqual(deshacer);
   });
 });

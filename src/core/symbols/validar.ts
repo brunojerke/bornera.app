@@ -87,6 +87,17 @@ export function validarDefinicion(def: DefinicionSimbolo): string[] {
     }
   }
 
+  // Flecha de giro (T43): solo en una carga (los motores trifásicos), sin
+  // textos y dentro de la caja, así la caja de dibujo es la misma girando.
+  const giro = def.primitivasGiro;
+  if (giro !== undefined) {
+    if (def.elemento !== "carga") errores.push("Solo una carga lleva flecha de giro.");
+    for (const p of [...giro.horario, ...giro.antihorario]) {
+      if (p.forma === "texto") errores.push("La flecha de giro no lleva textos.");
+      else if (!primitivaEnCaja(p, ancho, alto)) errores.push(`La flecha de giro sale de la caja del símbolo (${p.forma}).`);
+    }
+  }
+
   if (def.bornes.length === 0) errores.push("El símbolo no tiene bornes.");
 
   const nombres = new Set<string>();

@@ -153,6 +153,14 @@ export type DefinicionSimbolo = Comportamiento & {
    * caja de dibujo es la misma en los dos estados (`validarDefinicion`).
    */
   primitivasAccionado?: Primitiva[];
+  /**
+   * Flecha de giro del motor trifásico (T43), horaria y antihoraria (con y
+   * hacia abajo). El lienzo la suma a `primitivas` en Simular mientras el
+   * motor gira; con el componente espejado usa la otra, así el sentido se ve
+   * en pantalla. Solo en una carga, sin textos y dentro de `tamano`: la caja
+   * de dibujo no cambia (`validarDefinicion`).
+   */
+  primitivasGiro?: { horario: Primitiva[]; antihorario: Primitiva[] };
   bornes: Borne[];
   /**
    * Polos de un contacto o de una protección (T34, T35 D13-A): pares de
@@ -273,7 +281,8 @@ const CARGAS_ARMADAS = new WeakMap<DefinicionSimbolo, readonly (readonly [string
 /**
  * Las cargas del símbolo (T39): `cargas` si las tiene; si no, sus dos bornes
  * en una bobina o una carga de 2 bornes (lámpara, bocina); si no, ninguna (los
- * motores de 3 y 6 bornes, hasta 6b). No arma arreglos nuevos en cada llamada.
+ * motores trifásicos, que la netlist lleva aparte: T43). No arma arreglos
+ * nuevos en cada llamada.
  */
 export function cargasDe(def: DefinicionSimbolo): readonly (readonly [string, string])[] {
   if (def.cargas) return def.cargas;

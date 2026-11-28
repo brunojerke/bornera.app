@@ -17,6 +17,8 @@ const SEMILLA_POLOS = 34;
 const SEMILLA_MANDO = 36;
 /** Lote con sensores y electroválvulas (T40), sobre el de T36: los otros tres no cambian. */
 const SEMILLA_T40 = 40;
+/** Lote con motores trifásicos de 3 y 6 bornes (T43), sobre el de polos: los otros cuatro no cambian. */
+const SEMILLA_T43 = 43;
 const CIRCUITOS = 200;
 const ACCIONES = 10;
 
@@ -28,6 +30,7 @@ function foto(s: Simulacion) {
     encendidas: [...s.encendidas],
     posiciones: [...s.posiciones],
     potencialDeRed: [...s.potencialDeRed],
+    giros: [...s.giros],
     detenida: s.detenida,
     avisos: [...s.avisos],
     nuevos: [...s.nuevos],
@@ -113,7 +116,63 @@ describe("motor contra el cálculo lento, al azar, con mando y protecciones (T36
         if (!s.detenida && protecciones.some((i) => s.potencialDeRed[netlist.contactos[i]!.a] !== null)) casos.proteccionConTension++;
       }
       if (!s.detenida) casos.estable++;
-      for (const v of s.avisos) if (v.tipo !== "dos_bobinas") casos[v.tipo]++;
+      for (const v of s.avisos) if (v.tipo !== "dos_bobinas" && v.tipo !== "falta_fase") casos[v.tipo]++;
+    }
+    for (const [caso, veces] of Object.entries(casos)) expect(veces, `el lote no cubre «${caso}»`).toBeGreaterThan(0);
+  });
+});
+
+describe("motor contra el cálculo lento, al azar, con motores trifásicos (T43)", () => {
+  it(`${CIRCUITOS} circuitos con motores de 3 y 6 bornes sobre la trifásica y los principales, semilla ${SEMILLA_T43}: el mismo resultado en cada paso, y cubre cada caso`, () => {
+    const r = azar(SEMILLA_T43);
+    const casos = { estable: 0, corto: 0, horario: 0, antihorario: 0, cambiaDeGiro: 0, faltaFase: 0, faltaDosVeces: 0, estrellaGira: 0, trianguloGira: 0, seisSinPuentes: 0 };
+    for (let n = 0; n < CIRCUITOS; n++) {
+      const { hoja, pulsadores, tope } = generar(r, n, true, false, false, true);
+      const netlist = armarNetlist(hoja);
+      let s = iniciar(netlist, tope === undefined ? {} : { tope });
+      const lenta = new SimulacionLenta(netlist, tope);
+      expect(foto(s), `circuito ${n}, al entrar`).toEqual(lenta.foto());
+      const mirar = () => {
+        if (s.detenida) return;
+        s.giros.forEach((g, i) => {
+          if (g === 1) casos.horario++;
+          if (g === -1) casos.antihorario++;
+          const m = netlist.motores[i]!;
+          if (m.redes.length !== 6) return;
+          const [u1, v1, w1, u2, v2, w2] = m.redes;
+          const estrella = u2! >= 0 && u2 === v2 && v2 === w2;
+          const triangulo = u1! >= 0 && v1! >= 0 && w1! >= 0 && u1 === w2 && v1 === u2 && w1 === v2;
+          if (g !== 0 && estrella) casos.estrellaGira++;
+          if (g !== 0 && triangulo) casos.trianguloGira++;
+          // Sin puentes y con tres fases distintas en U1, V1 y W1: quieto y sin aviso (D-6b-13 A).
+          const fases = [u1!, v1!, w1!].map((red) => (red >= 0 ? s.potencialDeRed[red] : null));
+          const tres = fases.every((p) => p !== null && p !== undefined && netlist.potenciales[p]!.papel === "fase") && new Set(fases).size === 3;
+          if (!estrella && !triangulo && tres && u2 !== v2 && u2 !== w2 && v2 !== w2) {
+            expect(g, `circuito ${n}: el de 6 sin puentes no gira`).toBe(0);
+            casos.seisSinPuentes++;
+          }
+        });
+      };
+      mirar();
+      for (let a = 0; a < ACCIONES; a++) {
+        const antes = s.giros;
+        const cuales = pulsadores.filter(() => r() < 0.5);
+        if (r() < 0.6) {
+          s = pulsar(s, ...cuales);
+          lenta.pulsar(...cuales);
+        } else {
+          s = soltar(s, ...cuales);
+          lenta.soltar(...cuales);
+        }
+        expect(foto(s), `circuito ${n}, acción ${a}`).toEqual(lenta.foto());
+        if (s.giros.some((g, i) => g !== antes[i])) casos.cambiaDeGiro++;
+        mirar();
+      }
+      if (!s.detenida) casos.estable++;
+      if (s.detenida?.tipo === "corto") casos.corto++;
+      const faltas = s.avisos.filter((v) => v.tipo === "falta_fase").map((v) => (v.tipo === "falta_fase" ? v.comp : ""));
+      casos.faltaFase += faltas.length;
+      if (faltas.length > new Set(faltas).size) casos.faltaDosVeces++;
     }
     for (const [caso, veces] of Object.entries(casos)) expect(veces, `el lote no cubre «${caso}»`).toBeGreaterThan(0);
   });
@@ -144,7 +203,7 @@ describe("motor contra el cálculo lento, al azar, con polos (T34)", () => {
         if (!s.detenida && principales.some((i) => s.conducen[i])) casos.polosCerrados++;
       }
       if (!s.detenida) casos.estable++;
-      for (const v of s.avisos) if (v.tipo !== "dos_bobinas") casos[v.tipo]++;
+      for (const v of s.avisos) if (v.tipo !== "dos_bobinas" && v.tipo !== "falta_fase") casos[v.tipo]++;
       const d = s.detenida;
       if (d?.tipo === "corto" && d.potenciales.filter((p) => /^L[123]$/.test(netlist.potenciales[p]!.nombre)).length >= 2) casos.cortoEntreFases++;
     }
@@ -175,7 +234,7 @@ describe("motor contra el cálculo lento, al azar (ajuste 7)", () => {
         if (s.encendidas.some((x) => x)) casos.encendida++;
       }
       if (!s.detenida) casos.estable++;
-      for (const v of s.avisos) if (v.tipo !== "dos_bobinas") casos[v.tipo]++;
+      for (const v of s.avisos) if (v.tipo !== "dos_bobinas" && v.tipo !== "falta_fase") casos[v.tipo]++;
     }
     for (const [caso, veces] of Object.entries(casos)) expect(veces, `el lote no cubre «${caso}»`).toBeGreaterThan(0);
   });

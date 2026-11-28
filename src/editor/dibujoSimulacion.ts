@@ -6,8 +6,9 @@
 //   detención, en `--conflicto` (M-A).
 // - Componentes: el contacto accionado (NA que conduce, NC que no), la
 //   electroválvula en 14 (T40) con la válvula corrida y sin relleno, la carga
-//   encendida (lámpara o bobina con tensión) y, con la simulación detenida
-//   por oscilación, las bobinas que oscilan (M-A).
+//   encendida (lámpara o bobina con tensión), el motor trifásico que gira
+//   (T43, con su sentido) y, con la simulación detenida por oscilación, las
+//   bobinas que oscilan (M-A).
 // - Cada cambio toca solo lo que cambió (D8-A): `aplicarDibujo` compara el
 //   dibujo de antes con el nuevo y devuelve las cajas a rehacer.
 //
@@ -22,6 +23,8 @@ export interface EstadoDibujo {
   accionado: boolean;
   encendido: boolean;
   marcado: boolean;
+  /** El motor trifásico gira (T43): 1 horario, −1 antihorario; quieto, no está. */
+  giro?: 1 | -1;
 }
 
 const REPOSO: EstadoDibujo = { accionado: false, encendido: false, marcado: false };
@@ -67,6 +70,10 @@ export function dibujoDe(sim: Simulacion): DibujoSimulacion {
   n.valvulas.forEach((v, i) => {
     if (sim.posiciones[i]) estado(v.comp).accionado = true;
   });
+  n.motores.forEach((m, i) => {
+    const g = sim.giros[i];
+    if (g === 1 || g === -1) estado(m.comp).giro = g;
+  });
   if (d?.tipo === "oscila") {
     const oscilan = new Set(d.etiquetas);
     for (const b of n.bobinas) if (oscilan.has(b.etiqueta)) for (const k of b.cargas) estado(n.cargas[k]!.comp).marcado = true;
@@ -95,7 +102,7 @@ export function aplicarDibujo(escena: EscenaEditable, antes: DibujoSimulacion | 
   };
   for (const [id, e] of despues.componentes) {
     const a = antes?.componentes.get(id) ?? REPOSO;
-    if (a.accionado !== e.accionado || a.encendido !== e.encendido || a.marcado !== e.marcado) poner(id, e);
+    if (a.accionado !== e.accionado || a.encendido !== e.encendido || a.marcado !== e.marcado || a.giro !== e.giro) poner(id, e);
   }
   if (antes) for (const id of antes.componentes.keys()) if (!despues.componentes.has(id)) poner(id, REPOSO);
   return cajas;

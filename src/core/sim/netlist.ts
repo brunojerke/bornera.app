@@ -26,8 +26,11 @@
 //   entrada L-N de la conmutada), cada uno con la red de sus dos bornes.
 //   Las protecciones y el seccionador (T36, D17-A) son contactos NA sin
 //   accionamiento (`null`), un polo por par: el motor los da cerrados (6b les
-//   suma abierta y disparada). Un símbolo desconocido no conduce ni es carga;
-//   tampoco los motores, cargas de 3 o 6 bornes (hasta 6b, D14-A).
+//   suma abierta y disparada). Un símbolo desconocido no conduce ni es carga.
+// - Motores trifásicos (T43, D-6b-2 A): `motores`, en el orden de la hoja, con
+//   la red de cada borne (`BORNES_MOTOR`). No son `cargas` ni contactos: no
+//   unen redes y sus bornes siguen siendo «otros» para «cargas en serie». El
+//   motor da el giro.
 // - Sensor (T40, D-B3 A): un contacto que también tiene `cargas`, la BN-BU; BN
 //   es del polo y de la carga (`enPolo`). Cada polo y cada carga lleva sus
 //   `bornes`: el par de su definición, sin copiar.
@@ -63,6 +66,15 @@ const PAPEL_POR_BORNE: Readonly<Record<string, Readonly<Record<string, Papel>>>>
 };
 // Las claves de borne de esta tabla ya están normalizadas (mayúsculas, sin
 // espacios): el nombre del borne es el de la red tal cual, sin normalizar.
+
+/**
+ * Bornes de los motores trifásicos (T43), por tipo: U, V y W, del lado de la
+ * línea; en el de 6 (estrella-triángulo), después U2, V2 y W2.
+ */
+export const BORNES_MOTOR: Readonly<Record<string, readonly string[]>> = {
+  "motor.trifasico": ["U", "V", "W"],
+  "motor.estrella_triangulo": ["U1", "V1", "W1", "U2", "V2", "W2"],
+};
 
 /** Los símbolos con salida propia (T39), por tipo: armado una vez. */
 const CON_SALIDA: ReadonlyMap<string, DefinicionSimbolo> = new Map(SIMBOLOS.filter((d) => d.salida !== undefined).map((d) => [d.tipo, d]));
@@ -131,6 +143,15 @@ export interface ValvulaNetlist {
   b: number;
 }
 
+/** Un motor trifásico (T43): de 3 bornes (U V W) o de 6 (U1 V1 W1 / U2 V2 W2). */
+export interface MotorNetlist {
+  comp: string;
+  /** Etiqueta normalizada ("" sin etiqueta). */
+  etiqueta: string;
+  /** Red de cada borne, en el orden de `BORNES_MOTOR` (un borne sin cable es una red propia); −1 si no está en ninguna. */
+  redes: readonly number[];
+}
+
 /** Ningún extremo en un polo: el mismo par en cada carga que no es de un contacto. */
 const SIN_POLO: readonly [boolean, boolean] = [false, false];
 
@@ -151,6 +172,8 @@ export interface Netlist {
   bobinas: { etiqueta: string; cargas: number[] }[];
   /** Electroválvulas (T40), en el orden de la hoja. */
   valvulas: ValvulaNetlist[];
+  /** Motores trifásicos (T43), en el orden de la hoja. */
+  motores: MotorNetlist[];
 }
 
 /** Orden por unidades de código: el mismo en cualquier idioma del sistema. */
@@ -317,9 +340,15 @@ export function armarNetlist(hoja: Hoja): Netlist {
   const contactos: ContactoNetlist[] = [];
   const cargas: CargaNetlist[] = [];
   const valvulas: ValvulaNetlist[] = [];
+  const motores: MotorNetlist[] = [];
   for (const c of hoja.componentes) {
     const def = buscarSimbolo(c.tipo);
     if (!def) continue;
+    const deMotor = BORNES_MOTOR[c.tipo];
+    if (deMotor) {
+      motores.push({ comp: c.id, etiqueta: normalizarEtiqueta(c.etiqueta), redes: deMotor.map((b) => redDe(c.id, b) ?? -1) });
+      continue;
+    }
     const contacto = def.elemento === "contacto_na" || def.elemento === "contacto_nc" || def.elemento === "proteccion";
     if (contacto) {
       const etiqueta = normalizarEtiqueta(c.etiqueta);
@@ -364,5 +393,5 @@ export function armarNetlist(hoja: Hoja): Netlist {
   });
   const bobinas = [...grupos].sort(([x], [y]) => compararEtiquetas(x, y)).map(([etiqueta, ids]) => ({ etiqueta, cargas: ids }));
 
-  return { redes: salida, potenciales, redDeBorne, enCorto, contactos, cargas, bobinas, valvulas };
+  return { redes: salida, potenciales, redDeBorne, enCorto, contactos, cargas, bobinas, valvulas, motores };
 }

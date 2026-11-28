@@ -43,7 +43,8 @@ De `docs/plan-fase6b.md` (ajuste 5 de Bruno, 2026-11-28):
 
 ## 6b: simular la potencia
 Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (2026-11-28): `docs/plan-fase6b.md`. Variador y arrancador pasan a Automatización; sistemas, secundario condicionado, AC/DC (sensor PNP en continua), sensor alimentado y motor de continua, a 6c (D-6b-17 A).
-- El motor como carga muestra si gira y en qué sentido (secuencia U-V-W).
+- El motor como carga muestra si gira y en qué sentido (secuencia U-V-W). **Hecho en T43** (2026-11-28).
+- **Limitación conocida de T43, hasta la 6c (D-6b-12 A):** el sentido sale del orden natural de los nombres de fase de todas las fuentes juntas. Con fases de sistemas distintos (L1 de la red y la salida «T1.2V1» de un trafo, por ejemplo), el motor gira si las tres son distintas y el sentido puede no ser el real. No se arregla en 6b: lo corrigen los sistemas por fuente de la 6c (nota (c) de la release 0.1.7).
 - Un clic en el térmico de potencia lo dispara (abre 95-96, cierra 97-98 y corta el mando), con rearme.
 - Abrir y cerrar a mano las termomagnéticas y los diferenciales (todos los polos).
 - **A decidir:** guardamotor, seccionador, fusibles y botón de prueba del diferencial.

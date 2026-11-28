@@ -28,12 +28,28 @@
 //   de un estado estable: detenida (oscila, tope o corto) queda la última
 //   estable (ajuste 2 de Bruno). Cada entrada arranca en 12 (D-T40-3 A). No
 //   mueve contactos: no entra en el estado de bobinas ni en la iteración.
+// - Motores trifásicos (T43; D-6b-2 A, D-6b-12 A, D-6b-13 A): `giros`, uno
+//   por motor de la netlist, del último cálculo, como `encendidas`. Gira con
+//   tres fases distintas en U, V y W (U1, V1 y W1 en el de 6); el sentido sale
+//   de la paridad de sus índices de potencial (orden natural, L1 < L2 < L3):
+//   par, horario (IEC 60034-8: U-V-W en L1-L2-L3 gira horario mirando el eje
+//   del lado de accionamiento; una rotación cíclica es la misma secuencia y
+//   cambiar dos fases la invierte); impar, antihorario. Con 1 o 2 fases (el
+//   neutro no cuenta), quieto y «Falta de fase en M1» en cada paso a falta en
+//   un estado estable (ajuste 1 de Bruno), no una vez por entrada; sin fases,
+//   quieto y sin aviso. El de 6 gira solo en estrella (U2, V2 y W2 unidos) o
+//   en triángulo (U1-W2, V1-U2, W1-V2), por grupos después de los contactos;
+//   si no, quieto y sin aviso. Fuentes de sistemas distintos se ordenan por
+//   nombre y pueden girar mal (D-6b-12, hasta la 6c). No mueve contactos.
 //
 // No lee el reloj: el límite es la cantidad de cambios. Sin DOM.
 
 import type { Hoja } from "../model/documento";
 import { listaY, validar, type Aviso } from "../model/validaciones";
-import { armarNetlist, type Netlist } from "./netlist";
+import { armarNetlist, type MotorNetlist, type Netlist } from "./netlist";
+
+/** Sentido de giro de un motor trifásico (T43): 1 horario, −1 antihorario, 0 quieto. */
+export type Giro = 1 | -1 | 0;
 
 /** Un aviso de la simulación. Las etiquetas van normalizadas. */
 export type AvisoSim =
@@ -46,6 +62,8 @@ export type AvisoSim =
   | { readonly tipo: "tope"; readonly pasos: number }
   /** Electroválvula biestable con las dos bobinas con tensión (T40, D-B5 A); `etiqueta` normalizada, "" sin etiqueta. */
   | { readonly tipo: "dos_bobinas"; readonly comp: string; readonly etiqueta: string }
+  /** Motor trifásico con 1 o 2 fases (T43); `etiqueta` normalizada, "" sin etiqueta. Avisa en cada paso a falta. */
+  | { readonly tipo: "falta_fase"; readonly comp: string; readonly etiqueta: string }
   /** `redes`: índices en `netlist.redes`; `potenciales`: en `netlist.potenciales`; `nombres`: los suyos, como se muestran. */
   | { readonly tipo: "corto"; readonly redes: readonly number[]; readonly potenciales: readonly number[]; readonly nombres: readonly string[] };
 
@@ -68,8 +86,12 @@ export interface Simulacion {
   readonly posiciones: readonly boolean[];
   /** Por red de `netlist.redes`: índice en `netlist.potenciales`, o null sin potencial o en corto. */
   readonly potencialDeRed: readonly (number | null)[];
+  /** Por motor de `netlist.motores` (T43). */
+  readonly giros: readonly Giro[];
+  /** Por motor: le faltaba fase en el último estado estable (interno: el aviso sale al pasar a falta). */
+  readonly faltas: readonly boolean[];
   readonly detenida: Detencion | null;
-  /** Todos los de esta entrada a Simular, sin repetir, en el orden en que salieron. */
+  /** Todos los de esta entrada a Simular, en el orden en que salieron; sin repetir, salvo la falta de fase (T43). */
   readonly avisos: readonly AvisoSim[];
   /** Los que sumó la última operación (entrar, pulsar o soltar). */
   readonly nuevos: readonly AvisoSim[];
@@ -283,6 +305,38 @@ function avisosSerie(n: Netlist, pre: Pre, calc: Calculo): AvisoSim[] {
   return avisos;
 }
 
+/** Estado de un motor en `estadoMotor`, además de 1 (horario), −1 (antihorario) y 0 (quieto, sin aviso). */
+const FALTA = 2;
+
+/**
+ * Un motor trifásico en un cálculo (T43): 1 horario, −1 antihorario, 0
+ * quieto sin aviso (sin fases, o el de 6 sin estrella ni triángulo) o
+ * `FALTA` (1 o 2 fases distintas). No arma arreglos.
+ */
+function estadoMotor(m: MotorNetlist, pre: Pre, calc: Calculo): number {
+  const r = m.redes;
+  if (r.length === 6) {
+    // Grupo de cada borne; uno sin cable no está unido a nada (−1 − i, distinto por borne).
+    const g = (i: number): number => (r[i]! >= 0 ? calc.raiz[r[i]!]! : -1 - i);
+    const estrella = g(3) === g(4) && g(4) === g(5);
+    const triangulo = g(0) === g(5) && g(1) === g(3) && g(2) === g(4);
+    if (!estrella && !triangulo) return 0;
+  }
+  // La fase de U, V y W (U1, V1 y W1): índice del potencial, −1 sin fase (sin potencial o neutro).
+  const fase = (i: number): number => {
+    if (r[i]! < 0) return -1;
+    const p = calc.potG[calc.raiz[r[i]!]!]!;
+    return p >= 0 && pre.esFase[p]! ? p : -1;
+  };
+  const u = fase(0);
+  const v = fase(1);
+  const w = fase(2);
+  if (u < 0 && v < 0 && w < 0) return 0;
+  if (u < 0 || v < 0 || w < 0 || u === v || u === w || v === w) return FALTA;
+  const inversiones = (u > v ? 1 : 0) + (u > w ? 1 : 0) + (v > w ? 1 : 0);
+  return inversiones % 2 === 0 ? 1 : -1;
+}
+
 /** Clave de un aviso para darlo una sola vez por entrada. */
 function claveAviso(a: AvisoSim): string {
   switch (a.tipo) {
@@ -292,6 +346,8 @@ function claveAviso(a: AvisoSim): string {
       return `serie\u0000${a.cargas.join("\u0000")}`;
     case "dos_bobinas":
       return `dos_bobinas\u0000${a.comp}`;
+    case "falta_fase":
+      return `falta_fase\u0000${a.comp}`;
     default:
       return a.tipo;
   }
@@ -367,6 +423,19 @@ function resolver(base: Simulacion, pulsados: ReadonlySet<string>, tension0: rea
     return conA === conB ? antes : conA;
   });
 
+  // Motores (T43): el giro, del último cálculo; la falta de fase avisa al pasar a falta en un estado estable.
+  const estados = n.motores.map((m) => estadoMotor(m, pre, calc));
+  const giros = estados.map((e): Giro => (e === 1 ? 1 : e === -1 ? -1 : 0));
+  let faltas = base.faltas;
+  if (!detenida) {
+    faltas = estados.map((e) => e === FALTA);
+    faltas.forEach((f, i) => {
+      if (!f || base.faltas[i]) return;
+      const m = n.motores[i]!;
+      nuevos.push({ tipo: "falta_fase", comp: m.comp, etiqueta: m.etiqueta });
+    });
+  }
+
   return {
     netlist: n,
     tope: base.tope,
@@ -379,6 +448,8 @@ function resolver(base: Simulacion, pulsados: ReadonlySet<string>, tension0: rea
       const p = calc.potG[calc.raiz[i]!]!;
       return p >= 0 ? p : null;
     }),
+    giros,
+    faltas,
     detenida,
     avisos: [...base.avisos, ...nuevos],
     nuevos,
@@ -402,6 +473,8 @@ export function iniciar(n: Netlist, opciones: OpcionesSimulacion = {}): Simulaci
     encendidas: [],
     posiciones: n.valvulas.map(() => false),
     potencialDeRed: [],
+    giros: [],
+    faltas: n.motores.map(() => false),
     detenida: null,
     avisos: [],
     nuevos: [],
@@ -479,5 +552,7 @@ export function textoAvisoSim(a: AvisoSim): string {
       return a.nombres.length > 0 ? `Cortocircuito entre ${listaY(a.nombres)}` : "Cortocircuito";
     case "dos_bobinas":
       return `${a.etiqueta || "Electroválvula sin etiqueta"} con las dos bobinas`;
+    case "falta_fase":
+      return `Falta de fase en ${a.etiqueta || "un motor sin etiqueta"}`;
   }
 }
