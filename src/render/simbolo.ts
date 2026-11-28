@@ -50,6 +50,8 @@ export const ALTO_BORNE = 0.7;
 const SEPARACION_NOMBRE_Y = 0.6;
 /** Separación del nombre de un borne a una conexión vertical (borde del texto). */
 const SEPARACION_NOMBRE_X = 0.25;
+/** Cuánto entra el nombre de un borne desde el borne, sobre su conexión, si el borne no dice otra cosa. */
+export const NOMBRE_ADENTRO = 0.5;
 /** Separación entre la caja del símbolo y su etiqueta. */
 const MARGEN_ETIQUETA = 0.5;
 /** Separación entre la caja del símbolo y su lista de referencias. */
@@ -163,7 +165,7 @@ function ladoNombre(def: DefinicionSimbolo, b: Borne, t: Transformacion): Direcc
  */
 function cajasNombresBornes(def: DefinicionSimbolo, t: Transformacion): Caja[] {
   return transformarBornes(def.bornes, t).map((b) => {
-    const n = posicionNombreBorne(b.x, b.y, b.direccion, ladoNombre(def, b, t));
+    const n = posicionNombreBorne(b.x, b.y, b.direccion, ladoNombre(def, b, t), b.nombreAdentro);
     const ancho = b.nombre.length * ALTO_BORNE * ANCHO_LETRA_MAXIMO;
     const x = n.alineacion === "izquierda" ? n.x : n.alineacion === "derecha" ? n.x - ancho : n.x - ancho / 2;
     return { x, y: n.y - ALTO_BORNE / 2, ancho, alto: ALTO_BORNE };
@@ -263,19 +265,21 @@ const HACIA_AFUERA: Record<Direccion, readonly [number, number]> = {
 
 /**
  * Posición del nombre de un borne ya transformado, relativa al centro del símbolo:
- * medio paso hacia adentro sobre la conexión, corrido hacia `lado` (ya en
- * coordenadas de la hoja). Si `lado` es paralelo a la conexión no sirve
- * (el texto caería sobre la línea): se usa izquierda o arriba.
+ * `adentro` (medio paso, salvo `Borne.nombreAdentro`) hacia adentro sobre la
+ * conexión, corrido hacia `lado` (ya en coordenadas de la hoja). Si `lado` es
+ * paralelo a la conexión no sirve (el texto caería sobre la línea): se usa
+ * izquierda o arriba.
  */
 export function posicionNombreBorne(
   x: number,
   y: number,
   direccion: Direccion,
   lado: Direccion = "izquierda",
+  adentro = NOMBRE_ADENTRO,
 ): { x: number; y: number; alineacion: Alineacion } {
   const [vx, vy] = HACIA_AFUERA[direccion];
-  const ax = x - vx * 0.5;
-  const ay = y - vy * 0.5;
+  const ax = x - vx * adentro;
+  const ay = y - vy * adentro;
   let [lx, ly] = HACIA_AFUERA[lado];
   if (lx * vx + ly * vy !== 0) [lx, ly] = vx === 0 ? [-1, 0] : [0, -1];
   if (lx !== 0) {
@@ -285,7 +289,7 @@ export function posicionNombreBorne(
 }
 
 /** Alineación de un texto propio del símbolo después de transformarlo. */
-function alinearTexto(p: Texto, t: Transformacion): Alineacion {
+export function alinearTexto(p: Texto, t: Transformacion): Alineacion {
   const a = p.alineacion ?? "izquierda";
   if (a === "centro") return a;
   if (t.rotacion === 90 || t.rotacion === 270) return "centro";
@@ -324,7 +328,7 @@ export function dibujarSimbolo(
 
   if ((opciones.nombresBornes ?? true) && def.mostrarNombresBornes !== false) {
     for (const b of transformarBornes(def.bornes, c)) {
-      const n = posicionNombreBorne(b.x, b.y, b.direccion, ladoNombre(def, b, c));
+      const n = posicionNombreBorne(b.x, b.y, b.direccion, ladoNombre(def, b, c), b.nombreAdentro);
       r.texto(c.x + n.x, c.y + n.y, b.nombre, ALTO_BORNE, n.alineacion);
     }
   }

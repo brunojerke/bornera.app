@@ -404,10 +404,20 @@ function enlace(xs: readonly number[], xCuchilla: number, hastaX = xs[0]! + xCuc
   return discontinua(xs[xs.length - 1]! + xCuchilla, 0, hastaX, 0);
 }
 
-/** Bornes 1, 3, 5… arriba y 2, 4, 6… abajo, uno por polo de `xs`, en una caja de `alto`. */
-function bornesPolos(xs: readonly number[], alto = 4): DefinicionSimbolo["bornes"] {
+/**
+ * Bornes 1, 3, 5… arriba y 2, 4, 6… abajo, uno por polo de `xs`, en una caja de
+ * `alto`. Con `adentroArriba`, los nombres de arriba entran eso desde el borne
+ * (solo dibujo, `Borne.nombreAdentro`).
+ */
+function bornesPolos(xs: readonly number[], alto = 4, adentroArriba?: number): DefinicionSimbolo["bornes"] {
   return xs.flatMap((x, i) => [
-    { nombre: `${2 * i + 1}`, x, y: -alto / 2, direccion: "arriba" as const },
+    {
+      nombre: `${2 * i + 1}`,
+      x,
+      y: -alto / 2,
+      direccion: "arriba" as const,
+      ...(adentroArriba !== undefined ? { nombreAdentro: adentroArriba } : {}),
+    },
     { nombre: `${2 * i + 2}`, x, y: alto / 2, direccion: "abajo" as const },
   ]);
 }
@@ -422,8 +432,14 @@ function marcaNeutro(x: number, y = 0.5): Primitiva {
   return { forma: "texto", x: x + 0.45, y, texto: "N", alto: 0.7, alineacion: "izquierda" };
 }
 
-/** Función de interruptor automático (07-13-05): una cruz sobre el contacto fijo de arriba. */
-const CRUZ_AUTOMATICO: Linea[] = [linea(-0.25, -1.25, 0.25, -0.75), linea(-0.25, -0.75, 0.25, -1.25)];
+/**
+ * Función de interruptor automático (07-13-05): una cruz sobre el contacto fijo
+ * de arriba. Mide 0,4 (T41: con 0,5 tocaba los nombres 1-3-5-7, que además
+ * entran `ADENTRO_NOMBRES_CRUZ` en vez de 0,5; quedan a 0,24 de la cruz).
+ */
+const CRUZ_AUTOMATICO: Linea[] = [linea(-0.2, -1.2, 0.2, -0.8), linea(-0.2, -0.8, 0.2, -1.2)];
+/** Cuánto entran desde el borne los nombres de arriba de los que llevan la cruz. */
+const ADENTRO_NOMBRES_CRUZ = 0.3;
 
 /** Función de seccionador (07-13-06): una barra sobre el contacto fijo de arriba. */
 const BARRA_SECCIONADOR: Linea[] = [linea(-0.35, -1, 0.35, -1)];
@@ -457,7 +473,7 @@ function termomagnetica(tipo: string, nombre: string, xs: readonly number[]): De
       ...(n === 4 ? [marcaNeutro(xs[3]!)] : []),
     ],
     ladoNombresBornes: "derecha",
-    bornes: bornesPolos(xs),
+    bornes: bornesPolos(xs, 4, ADENTRO_NOMBRES_CRUZ),
     ...(n > 1 ? { polos: polosNumerados(n) } : {}),
   };
 }
@@ -562,7 +578,7 @@ export const GUARDAMOTOR: DefinicionSimbolo = {
     ...DISPAROS_GUARDAMOTOR,
   ],
   ladoNombresBornes: "derecha",
-  bornes: bornesPolos(POLOS_X),
+  bornes: bornesPolos(POLOS_X, 4, ADENTRO_NOMBRES_CRUZ),
   polos: polosNumerados(3),
 };
 
@@ -669,7 +685,10 @@ function cuerpoMotor(cy: number): Primitiva[] {
   ];
 }
 
-/** Motor trifásico: U, V y W arriba. */
+/**
+ * Motor trifásico: U, V y W arriba. La W lleva el nombre a la derecha (T41): a
+ * la izquierda tocaba la diagonal; así U y W miran hacia afuera.
+ */
 export const MOTOR_TRIFASICO: DefinicionSimbolo = {
   tipo: "motor.trifasico",
   nombre: "Motor trifásico",
@@ -678,7 +697,13 @@ export const MOTOR_TRIFASICO: DefinicionSimbolo = {
   prefijoEtiqueta: "M",
   tamano: { ancho: 6, alto: 4 },
   primitivas: [...conexionesMotor(-2, 0.5), ...cuerpoMotor(0.5)],
-  bornes: POLOS_X.map((x, i) => ({ nombre: "UVW"[i]!, x, y: -2, direccion: "arriba" as const })),
+  bornes: POLOS_X.map((x, i) => ({
+    nombre: "UVW"[i]!,
+    x,
+    y: -2,
+    direccion: "arriba" as const,
+    ...(i === 2 ? { ladoNombre: "derecha" as const } : {}),
+  })),
 };
 
 /** Motor para estrella-triángulo: U1, V1 y W1 arriba; U2, V2 y W2 abajo. */

@@ -32,6 +32,9 @@ Una por sesión; cierran con `bornera-cierre`, humo `tNN-*.mjs`, lento y azar al
 | T46 | Relé de control de fases (D-6b-14, secuencia de T43) y de sobrecorriente; los dos como D-6b-14: relé + contactos por la etiqueta (ajuste 4). Definición, bornes, rótulos, paleta | alto |
 | T47 | Banco: «Probar la fase 6b», S7 y S8 (D-6b-15), `--fase6b` | alto |
 
+**Avance.** **Sigue T42.**
+- **T41 cerrada (2026-11-28).** Solo dibujo: `Borne.nombreAdentro` (opcional, por defecto 0,5; no va al `.brn` ni a la netlist), los 1-3-5-7 de las TM y el guardamotor entran 0,3 y la cruz de automático mide ±0,2; la W del motor trifásico, con `ladoNombre: "derecha"`. Bornes, ids y `.brn` sin cambios. Distancia final: TM 1P–4P y guardamotor 0,243; motor trifásico 0,250 (iguales en las 8 orientaciones, reposo y accionado). `rotulos.test.ts` sin `EXCEPCIONES`, con los 49 símbolos; caja de dibujo y referencias como en `c516f44` (test). Humo `t41-rotulos.mjs`. Prueba a mano de Bruno: pasa (Editar, Simular, girado y reflejado, `.brn` de 0.1.6). **ABBA no pasa, causa conocida: ruido del banco (AA c516f44 contra c516f44 da sube en B1 2.º)** (`docs/bench.md`, T41). Pendiente nuevo en `ideas.md`: ruido de B1 2.º y aperturas de ~230 s, antes de T47.
+
 ## 3. Banco y cierre
 - **Regla vigente** (`plan-fase6.md` §4): B1–B16 D6b-C; F y P1 por tope; S por tope y no regresión (S1, S4 solo tope); P2 A ≤ B + máx(1 ms, 10 %).
 - **S7** (D-6b-15 A): clic en un Q con M girando, escena de S6, sin dibujo; mediana / máx. de 20: netbook ≤ 5 / 16, PC ≤ 1,7 / 5,3 (K1). **S8:** cerrar un Q sobre un puente entre fases; máx.: netbook ≤ 50, PC ≤ 16,7.

@@ -523,6 +523,10 @@ const numerados = (xs: number[], alto: number) =>
     { nombre: `${2 * i + 2}`, x, y: alto / 2, direccion: "abajo" },
   ]);
 const polos = (n: number) => Array.from({ length: n }, (_, i) => [`${2 * i + 1}`, `${2 * i + 2}`]);
+/** Lo eléctrico de los bornes (nombre, posición y salida), sin lo que es solo dibujo (`ladoNombre`, `nombreAdentro`). */
+const electricos = (s: DefinicionSimbolo) => s.bornes.map(({ nombre, x, y, direccion }) => ({ nombre, x, y, direccion }));
+/** Los que llevan la cruz de automático: los nombres de arriba entran 0,3 (T41). */
+const CON_CRUZ: readonly DefinicionSimbolo[] = [TERMOMAGNETICA_UNIPOLAR, TERMOMAGNETICA_BIPOLAR, TERMOMAGNETICA_TRIPOLAR, TERMOMAGNETICA_TETRAPOLAR, GUARDAMOTOR];
 
 /** Los de polos numerados: definición, x de sus polos, caja (ancho, alto) y prefijo. Los diferenciales miden 6 de alto: el toroide va abajo. */
 const NUMERADOS: [DefinicionSimbolo, number[], number, number, string][] = [
@@ -549,7 +553,11 @@ describe("protecciones y seccionador (T35, D13-A)", () => {
   it.each(NUMERADOS.map(([s, xs, ancho, alto, prefijo]) => [s.tipo, s, xs, ancho, alto, prefijo] as const))(
     "%s: bornes 1-2, 3-4… en sus polos, protección en Potencia con prefijo",
     (_, s, xs, ancho, alto, prefijo) => {
-      expect(s.bornes).toEqual(numerados(xs, alto));
+      expect(electricos(s)).toEqual(numerados(xs, alto));
+      // Solo dibujo (T41): con la cruz, los nombres de arriba entran 0,3; ningún otro campo.
+      const conCruz = CON_CRUZ.includes(s);
+      expect(s.bornes.map((b) => b.nombreAdentro)).toEqual(s.bornes.map((b) => (conCruz && b.direccion === "arriba" ? 0.3 : undefined)));
+      expect(s.bornes.every((b) => b.ladoNombre === undefined)).toBe(true);
       expect(polosDe(s)).toEqual(polos(xs.length));
       expect(s).toMatchObject({ elemento: "proteccion", subgrupo: s === SECCIONADOR ? "maniobra" : "proteccion", prefijoEtiqueta: prefijo, tamano: { ancho, alto } });
       expect(s.accionamiento).toBeUndefined();
@@ -607,7 +615,8 @@ describe("motores (T35, D14-A)", () => {
     expect(MOTOR_TRIFASICO.bornes).toEqual([
       { nombre: "U", x: -2, y: -2, direccion: "arriba" },
       { nombre: "V", x: 0, y: -2, direccion: "arriba" },
-      { nombre: "W", x: 2, y: -2, direccion: "arriba" },
+      // El nombre de la W, a la derecha (T41): a la izquierda tocaba la diagonal. Solo dibujo.
+      { nombre: "W", x: 2, y: -2, direccion: "arriba", ladoNombre: "derecha" },
     ]);
     expect(MOTOR_TRIFASICO).toMatchObject({ tipo: "motor.trifasico", elemento: "carga", subgrupo: "cargas", prefijoEtiqueta: "M", tamano: { ancho: 6, alto: 4 } });
   });

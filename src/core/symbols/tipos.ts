@@ -71,6 +71,12 @@ export interface Borne {
    * B1 y B2 de la electroválvula biestable, a la derecha de su solenoide).
    */
   ladoNombre?: Direccion;
+  /**
+   * Cuánto entra el nombre desde el borne, sobre su conexión, en unidades de
+   * grilla (por defecto 0,5). Solo dibujo: no va al `.brn` ni a la netlist
+   * (T41: 1-3-5-7 de las termomagnéticas y el guardamotor, lejos de la cruz).
+   */
+  nombreAdentro?: number;
 }
 
 // ── Comportamiento ─────────────────────────────────────────────────────────

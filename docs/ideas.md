@@ -23,9 +23,9 @@ De `docs/plan-fase6b.md` (ajuste 5 de Bruno, 2026-11-28):
 - **Qué:** en T40, en WebView2, las copias por partes tardaron unos 5 s cada una: los ratos de ocio eran cortos (de 0 a 7 ms, pantalla de 144 Hz). Averiguar la causa y si la copia por partes necesita un plazo propio (la de una vez ya tiene el de 1 s, `8ad3886`).
 - **Cuándo:** antes de la `0.1.7` (Bruno, 2026-11-28).
 
-## Rótulos pegados en 6 símbolos de la 0.1.6 (antes de la 0.1.7)
-- **Qué:** «Rótulos pegados en 6 símbolos de la 0.1.6 (los números 1, 3, 5 y 7 tocan la cruz de seccionamiento en las TM y el guardamotor; la W toca la diagonal en el motor trifásico). Tarea chica: arreglar sin mover bornes y sacar las excepciones del test». El test es `src/render/rotulos.test.ts` (`EXCEPCIONES`).
-- **Cuándo:** antes de la `0.1.7` (Bruno, 2026-11-28).
+## Ruido del banco en B1 2.º y aperturas largas
+- **Qué:** «Banco: B1 2.º varía más de 10 % con el mismo exe (AA del 28-nov), y hay aperturas de ~230 s en 2 de 3 corridas. Revisarlo antes de T47». El AA (`c516f44` contra `c516f44`) y las dos corridas de T41 están en `docs/bench.md` (T41).
+- **Cuándo:** antes de T47 (Bruno, 2026-11-28).
 
 ## Regulador de continua
 - **Qué:** el regulador de la lista original de la biblioteca 2 (fuentes y transformación); quedó afuera.

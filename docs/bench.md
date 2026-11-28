@@ -20,6 +20,26 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - Al final, el banco mide la copia de recuperación con 2000 + 3030 cables (F1 de T23), con la misma medición que «Medir la copia (F1)». En Chrome es informativa: F1 se juzga en WebView2 (`tests/bench/f1-webview2.mjs`).
 - **Escena oficial nueva desde `codosBanco` (2026-11-22).** La escena con cables (2000 + 3030) se tiende entera como W: 0 conexiones aparentes (antes 10 250) y ningún cable entra por el cuerpo (antes 1670). La usan B1–B14, B16, F1–F3 y S5, `npm run bench` (escenarios con cables), F1 de T23 y los `*-node.mjs`. **Un ABBA de un commit desde este contra uno anterior no compara la misma escena: se juzga con el criterio J-A** (`docs/plan-codosBanco.md`): B15 y S1–S4 con la regla de siempre (son el control); las filas con la escena, solo por su tope en A, y A − B informa.
 
+## Rótulos de los 6 de la 0.1.6 (fase 6b, T41) — 2026-11-28
+
+**Criterio escrito antes de medir** (regla vigente, `plan-fase6.md` §4, sin cambios): ABBA en WebView2, `probar-webview2.mjs --exe=T41,c516f44 --fase6 --base-fase6`, 3 bloques, fría + caliente. B1–B16 con D6b-C (calientes ≤ 1 ms o ±10 %, lentos ±1, B9 mismo escalón); F y P1 por tope; S por tope y no regresión (S1, S4 solo tope); P2 A ≤ B + máx(1 ms, 10 %). Si no pasa, se frena y se informa.
+
+**Cómo se midió:** A = árbol de T41 sobre `82357a9`; B = `c516f44`, de un worktree temporal (`node_modules` enlazado: sin cambios de dependencias entre los dos). Los dos con `0.1.6-t41.0` solo en `package.json` durante el build (`tauri build --no-bundle`; con `0.1.6` no hay menú de desarrollo), revertida. Edge 158. Enchufada, «Mejor rendimiento» (`ded574b5…`), sin Administrador de tareas, Configuración, Edge, Opera ni otra Bornera; LegionSpace (Performance; verificado por Bruno desde la 2.ª corrida, en la 1.ª no se leyó) y el overlay de NVIDIA abiertos. Una corrida previa se cortó a mano (Opera abierto) y otra con exes `0.1.6` sin menú: no cuentan.
+
+**1.ª corrida: no pasa.** B1 2.º 55,5 → 63,3 (sube; rangos 48,9–66,5 | 49,8–67,5). El resto, igual o mejor; S, F, P1 y P2 pasan.
+
+**2.ª corrida (Bruno: una repetición, mismas reglas): no pasa.** B1 2.º 53,4 → 54,8 (igual); suben B2 1.º 10,9 → 12,4, B2 2.º 11,5 → 13,2 y B4 2.º 9,4 → 11,8 (rangos 10,1–13,3 | 11,3–13,4; 10,3–13,6 | 11,8–13,9; 8,7–15,9 | 8,1–17,0), que en la 1.ª dieron igual. S, F, P1 y P2 pasan; no regresión de S6 justo en el límite (20,4 ≤ 20,4).
+
+**Qué miran B1, B2 y B4:** duplicar todo, deshacerlo y pegar 500, en la escena de 2000 + cables (`TIPOS_ESCENA_013`: ninguno de los 6 de T41). El paso mide el comando, sin dibujar el cuadro. Sí pasa por `posicionNombreBorne`: `escenaEditable` → `cajaDibujo` → `posicionReferencias` → `cajasNombresBornes`, una vez por borne de los componentes con referencias.
+
+**Supuesto, sin medir:** T41 suma en cada una de esas llamadas una lectura de `b.nombreAdentro` (`undefined` en los 7 tipos de la escena) y un argumento más; la cuenta es la misma (`x − vx·0,5`) y los bornes no cambian de forma. Unos pocos miles de llamadas por paso, a nanosegundos cada una: **microsegundos**, lejos de las subidas de 1,5–2,4 ms. Se deja como está (Bruno).
+
+**AA** (regla fijada por Bruno antes de medir): `c516f44` contra `c516f44`, el mismo exe como A y B, mismas reglas y orden. Si da «sube» en alguna B, el ruido del banco supera la regla y T41 cierra «no pasa, causa conocida: ruido del banco (AA)», sin cambiar reglas; si da todo «igual», la diferencia es de T41 y se frena. Mismas condiciones (CA, `ded574b5…`, nada de la lista abierto; LegionSpace verificado por Bruno). 12 aperturas, una de 236 s (la 7.ª, B), el resto 38–40 s.
+
+**Resultado del AA: B1 2.º «sube» con el mismo exe** (52,5 → 61,8; rangos 49,0–66,8 | 51,9–66,4) y B5 2.º «baja» (3,7 → 2,3). B1 1.º 52,0 → 57,0 (igual, +9,6 %). B2 1.º 10,9 → 10,3, B2 2.º 11,3 → 10,7, B4 2.º 8,1 → 8,7: igual. S1–S6, F, P1 y P2 pasan (S6 no regresión 19,0 ≤ 20,2; P2 143,0 vs 143,1).
+
+**Veredicto de T41: «ABBA no pasa, causa conocida: ruido del banco (AA c516f44 contra c516f44 da sube en B1 2.º)».** Con la regla vigente, una B de la escena de 2000 + cables sube o baja entre dos aperturas del mismo exe; las subidas de T41 (B1 2.º en la 1.ª corrida; B2 y B4 2.º en la 2.ª) caen dentro de esa variación. Reglas sin cambiar.
+
 ## Cierre de la biblioteca 2 (C1): ABBA final contra 0.1.6 — 2026-11-28
 
 **Criterio escrito antes de medir** (`docs/plan-C1-biblioteca2.md`, «Medición»; las reglas de `docs/plan-T40.md`, sin cambios): ABBA en WebView2 (`probar-webview2.mjs --fase6 --base-fase6`, 3 bloques, fría + caliente). B1–B16 con D6b-C (B2: decide 1.º); F por tope; S1–S6 por tope y no regresión (S1 y S4 solo tope); **P1 solo por tope** (mediana ≤ 9,1, máx. ≤ 10,1; B dibuja 32); P2 y `netlist-node`: A ≤ B + máx(1 ms, 10 %), el tope de 5 ms solo informa. Frías informan. Timeout o fila que falla: «no pasa» y se consulta, sin repetir.

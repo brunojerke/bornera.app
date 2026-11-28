@@ -9,6 +9,7 @@ import {
   NEUTRO,
   PULSADOR_NA,
   PULSADOR_NC,
+  TERMOMAGNETICA_UNIPOLAR,
   transformarBornes,
   transformarPunto,
   type DefinicionSimbolo,
@@ -143,6 +144,20 @@ describe("dibujarSimbolo", () => {
   it("si el lado es paralelo a la conexión, usa izquierda o arriba", () => {
     expect(posicionNombreBorne(0, -2, "arriba", "abajo")).toEqual({ x: -0.25, y: -1.5, alineacion: "derecha" });
     expect(posicionNombreBorne(2, 0, "derecha", "izquierda")).toEqual({ x: 1.5, y: -0.6, alineacion: "centro" });
+  });
+
+  it("nombreAdentro corre el nombre sobre la conexión y gira con el borne (T41: 1-3-5-7 de las TM)", () => {
+    expect(posicionNombreBorne(0, -2, "arriba", "derecha", 0.3)).toEqual({ x: 0.25, y: -2 + 0.3, alineacion: "izquierda" });
+    expect(posicionNombreBorne(2, 0, "derecha", "abajo", 0.3)).toEqual({ x: 2 - 0.3, y: 0.6, alineacion: "centro" });
+    const nombre1 = (rotacion: 0 | 90, espejado: boolean) => {
+      const { r, llamadas } = grabador();
+      dibujarSimbolo(r, TERMOMAGNETICA_UNIPOLAR, { x: 0, y: 0, rotacion, espejado });
+      return llamadas.find((l) => l[0] === "texto" && l[3] === "1")!.slice(1, 3).concat(llamadas.find((l) => l[0] === "texto" && l[3] === "1")![5]);
+    };
+    expect(nombre1(0, false)).toEqual([0.25, -1.7, "izquierda"]);
+    expect(nombre1(0, true)).toEqual([-0.25, -1.7, "derecha"]);
+    // 90° horario: el borne 1 (0, −2) → (2, 0), sale a la derecha; el nombre entra 0,3 y va abajo.
+    expect(nombre1(90, false)).toEqual([1.7, 0.6, "centro"]);
   });
 
   it("pone la etiqueta a la izquierda si está derecho y arriba si está acostado", () => {
