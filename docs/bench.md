@@ -20,6 +20,20 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - Al final, el banco mide la copia de recuperación con 2000 + 3030 cables (F1 de T23), con la misma medición que «Medir la copia (F1)». En Chrome es informativa: F1 se juzga en WebView2 (`tests/bench/f1-webview2.mjs`).
 - **Escena oficial nueva desde `codosBanco` (2026-11-22).** La escena con cables (2000 + 3030) se tiende entera como W: 0 conexiones aparentes (antes 10 250) y ningún cable entra por el cuerpo (antes 1670). La usan B1–B14, B16, F1–F3 y S5, `npm run bench` (escenarios con cables), F1 de T23 y los `*-node.mjs`. **Un ABBA de un commit desde este contra uno anterior no compara la misma escena: se juzga con el criterio J-A** (`docs/plan-codosBanco.md`): B15 y S1–S4 con la regla de siempre (son el control); las filas con la escena, solo por su tope en A, y A − B informa.
 
+## Ocio que no llega en WebView2: timeout de 100 ms (fase 6b, T42) — 2026-11-28
+
+**Criterio escrito antes de medir** (`docs/plan-T42.md`): ABBA en WebView2, `probar-webview2.mjs --exe=T42,8d21b77 --fase6 --base-fase6`, 3 bloques, fría + caliente, con la regla vigente (como en T41). Para la repetición (Bruno, antes de repetir): un solo ABBA más con los mismos exes; si falla solo B4 2.º, «no pasa, causa conocida: ruido del banco en B4 2.º (igual que en T41)»; si falla otra fila, se frena. Control aparte: 30 procesos de «Medir la copia (F1)» con E; los procesos sin timeouts, con una mediana de duración ≤ 120 ms; los que tengan pasos por timeout, ≤ 700 ms.
+
+**Cómo se midió:** A = árbol de T42 sobre `8d21b77` (`TIMEOUT_OCIO_MS` = 100); B = `8d21b77`, de un worktree temporal con `npm ci`. Versiones `0.1.6-t42a.0` y `0.1.6-t42b.0` solo en `package.json` durante el build (`tauri build --no-bundle`), revertidas. Edge 158. Enchufada, «Mejor rendimiento» (`ded574b5…`), sin Administrador de tareas, Configuración (se cerró dos veces antes de medir) ni Edge; LegionSpace en Performance (Bruno) y overlay de NVIDIA abiertos.
+
+**Diagnóstico previo (no es ABBA, 12:38–12:42):** registro temporal en 30 procesos (10 copias por proceso). 2 lentos, con medianas de 4062 y 4070 ms por copia (los normales, 20–118 ms): 89 de 103 pasos por timeout, con un intervalo mediano de 1008 ms; los normales, 0 de 1252 y un máximo de 66,8 ms. Piezas por paso, ~900: no eran ocios cortos (H1 descartada).
+
+**1.ª corrida (12:52–13:00): no pasa.** B4 2.º 8,6 → 10,3, «sube» (rangos 7,9–9,0 | 7,8–13,3). El resto pasa: B igual; F1 2,9–3,1; S1–S6, P1 y P2 (146,7 contra 146,6).
+
+**2.ª corrida (13:09–13:18): pasa** («nada sube»). B4 2.º 9,3 → 8,7 (rangos 7,5–16,7 | 8,2–9,3); B1 2.º 55,7 → 59,9 (igual); B2 1.º 11,1 → 11,1. F1 3,0–3,1 ms (≤ 9); F2 y F3 ≤ 83,5 ms. S6 mediana 18,5 (no regresión 18,5 ≤ 21,0); P1 0,6; P2 148,3 contra 147,8 (≤ 162,5). Apertura 12 (A), 66 s; las demás, 39–41 s.
+
+**Control con E (13:00–13:04):** pasa. 30 procesos, 0 con ocios por timeout (no salió ninguno lento: lo cubre el test); peor mediana 72,4 ms (≤ 120); F1 máx. 4,7 ms; la copia de una vez, máx. 10,8 ms y 0 por plazo.
+
 ## Rótulos de los 6 de la 0.1.6 (fase 6b, T41) — 2026-11-28
 
 **Criterio escrito antes de medir** (regla vigente, `plan-fase6.md` §4, sin cambios): ABBA en WebView2, `probar-webview2.mjs --exe=T41,c516f44 --fase6 --base-fase6`, 3 bloques, fría + caliente. B1–B16 con D6b-C (calientes ≤ 1 ms o ±10 %, lentos ±1, B9 mismo escalón); F y P1 por tope; S por tope y no regresión (S1, S4 solo tope); P2 A ≤ B + máx(1 ms, 10 %). Si no pasa, se frena y se informa.

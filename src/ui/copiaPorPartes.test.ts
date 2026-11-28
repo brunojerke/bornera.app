@@ -1,9 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { serializar } from "../core/io";
+import { serializar, serializarPorPartes } from "../core/io";
 import { documentosDePrueba } from "../core/io/prueba-documentos";
 import type { Documento } from "../core/model/documento";
 import { documentoBancoCables } from "../editor/banco";
-import { copiarPorPartes, PLAZO_DE_UNA_VEZ_MS, PRESUPUESTO_PASO_MS, REINICIOS_DE_UNA_VEZ, type OpcionesCopia, type Ocio } from "./copiaPorPartes";
+import {
+  copiarPorPartes,
+  pedirOcio,
+  PLAZO_DE_UNA_VEZ_MS,
+  PRESUPUESTO_PASO_MS,
+  REINICIOS_DE_UNA_VEZ,
+  TIMEOUT_OCIO_MS,
+  type OpcionesCopia,
+  type Ocio,
+} from "./copiaPorPartes";
 import { almacenMemoria } from "./respaldo";
 
 const BANCO = documentoBancoCables(2000);
@@ -273,6 +282,71 @@ describe("copiarPorPartes (T23, 1b)", () => {
     expect(llamadas).toBe(2);
     expect(r).toEqual({ ok: false, cancelada: true, reinicios: 0 });
     expect(e.almacen.registros.size).toBe(0);
+  });
+
+  it(`pedirOcio pide el ocio con un timeout de ${TIMEOUT_OCIO_MS} ms (T42)`, () => {
+    const g = globalThis as unknown as { requestIdleCallback?: unknown };
+    const antes = g.requestIdleCallback;
+    const pedidos: { timeout?: number }[] = [];
+    g.requestIdleCallback = (_cb: unknown, o: { timeout?: number }) => pedidos.push(o);
+    try {
+      pedirOcio(() => {});
+    } finally {
+      g.requestIdleCallback = antes;
+    }
+    expect(TIMEOUT_OCIO_MS).toBe(100);
+    expect(pedidos).toEqual([{ timeout: TIMEOUT_OCIO_MS }]);
+  });
+
+  /**
+   * Como los procesos lentos de T42: cada ocio llega por timeout. Sin tiempo
+   * real: el reloj solo avanza el timeout en cada espera y un costo fijo por
+   * pieza (1/512 ms, ~2 µs, como la PC con WebView2 en T42; potencia de 2
+   * para que las cuentas sean exactas). Mirarlo no cuesta.
+   */
+  function ocioQueNoLlega(e: ReturnType<typeof entorno>) {
+    const COSTO_PIEZA_MS = 1 / 512;
+    let reloj = 0;
+    return {
+      reloj: () => reloj,
+      opciones: e.opciones({
+        pedirOcio: (cb) =>
+          proximaTarea(() => {
+            e.ocios++;
+            reloj += TIMEOUT_OCIO_MS;
+            cb({ didTimeout: true, timeRemaining: () => 0 });
+          }),
+        ahora: () => reloj,
+        serializarPiezas: function* (doc) {
+          for (const p of serializarPorPartes(doc)) {
+            reloj += COSTO_PIEZA_MS;
+            yield p;
+          }
+        },
+      }),
+    };
+  }
+
+  it("ocio que no llega (T42): con todos los ocios por timeout, ~5000 piezas en ≤ 0,6 s simulados", async () => {
+    const piezas = [...serializarPorPartes(BANCO)].length;
+    expect(piezas).toBeGreaterThan(4900);
+    expect(piezas).toBeLessThan(5200);
+    const e = entorno(BANCO);
+    const c = ocioQueNoLlega(e);
+    const r = await copiarPorPartes(c.opciones);
+    if (!r.ok) throw new Error("no copió");
+    expect(r.deUnaVez).toBe(false);
+    expect(r.trozos).toBeLessThanOrEqual(5);
+    expect(c.reloj()).toBeLessThanOrEqual(600);
+    expect(await textoCopiado(e.almacen)).toBe(serializar(BANCO));
+  });
+
+  it(`ocio que no llega (T42): con todos los ocios por timeout, ningún paso pasa de ${PRESUPUESTO_PASO_MS} ms simulados`, async () => {
+    const e = entorno(BANCO);
+    const r = await copiarPorPartes(ocioQueNoLlega(e).opciones);
+    if (!r.ok) throw new Error("no copió");
+    expect(r.trozos).toBeGreaterThan(1);
+    expect(Math.max(...r.pasos)).toBeLessThanOrEqual(PRESUPUESTO_PASO_MS);
   });
 
   it("otro documento (Abrir o Nuevo) también hace volver a empezar", async () => {

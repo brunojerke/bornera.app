@@ -32,7 +32,8 @@ Una por sesión; cierran con `bornera-cierre`, humo `tNN-*.mjs`, lento y azar al
 | T46 | Relé de control de fases (D-6b-14, secuencia de T43) y de sobrecorriente; los dos como D-6b-14: relé + contactos por la etiqueta (ajuste 4). Definición, bornes, rótulos, paleta | alto |
 | T47 | Banco: «Probar la fase 6b», S7 y S8 (D-6b-15), `--fase6b` | alto |
 
-**Avance.** **Sigue T42.**
+**Avance.** **Sigue T43.**
+- **T42 cerrada (2026-11-28)** (`docs/plan-T42.md`). No eran ocios cortos: en ~1 de cada 15 procesos de WebView2 el ocio casi no llega y cada paso esperaba el timeout de 1 s (2 de 30: 89 de 103 pasos por timeout, ~4 s por copia). Arreglo E (Bruno): `TIMEOUT_OCIO_MS` = 100. Tests con reloj inyectado (≤ 0,6 s simulados, ningún paso > 2 ms); humo `t42-ocio.mjs`. ABBA contra `8d21b77`: la 1.ª no pasa (B4 2.º 8,6 → 10,3), la 2.ª, con la regla fijada antes de repetir, pasa; control de 30 procesos con E: pasa (`docs/bench.md`, T42). Pendiente en `ideas.md`: causa del ocio que no llega y H2 (60 Hz).
 - **T41 cerrada (2026-11-28).** Solo dibujo: `Borne.nombreAdentro` (opcional, por defecto 0,5; no va al `.brn` ni a la netlist), los 1-3-5-7 de las TM y el guardamotor entran 0,3 y la cruz de automático mide ±0,2; la W del motor trifásico, con `ladoNombre: "derecha"`. Bornes, ids y `.brn` sin cambios. Distancia final: TM 1P–4P y guardamotor 0,243; motor trifásico 0,250 (iguales en las 8 orientaciones, reposo y accionado). `rotulos.test.ts` sin `EXCEPCIONES`, con los 49 símbolos; caja de dibujo y referencias como en `c516f44` (test). Humo `t41-rotulos.mjs`. Prueba a mano de Bruno: pasa (Editar, Simular, girado y reflejado, `.brn` de 0.1.6). **ABBA no pasa, causa conocida: ruido del banco (AA c516f44 contra c516f44 da sube en B1 2.º)** (`docs/bench.md`, T41). Pendiente nuevo en `ideas.md`: ruido de B1 2.º y aperturas de ~230 s, antes de T47.
 
 ## 3. Banco y cierre

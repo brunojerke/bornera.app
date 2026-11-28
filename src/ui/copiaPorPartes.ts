@@ -36,6 +36,12 @@ export const REINICIOS_DE_UNA_VEZ = 5;
 export const OCIO_LARGO_MS = 40;
 /** Espera máxima de un ocio largo para la copia de una vez (ms); pasada, copia igual. */
 export const PLAZO_DE_UNA_VEZ_MS = 1000;
+/**
+ * `timeout` de `requestIdleCallback` (ms). Era 1000: en ~1 de cada 15 procesos
+ * de WebView2 el ocio casi no llega y cada paso esperaba el timeout entero
+ * (~4 s por copia, T42). En los procesos normales el ocio llega antes de 67 ms.
+ */
+export const TIMEOUT_OCIO_MS = 100;
 /** Cada cuántas piezas se mira el reloj. */
 const PIEZAS_POR_VISTAZO = 8;
 
@@ -49,12 +55,13 @@ export interface Ocio {
 export type PedirOcio = (cb: (ocio: Ocio) => void) => void;
 
 /**
- * `requestIdleCallback` con un `timeout` de 1 s (así corre aunque la ventana
- * esté oculta) o, donde no está (WebKitGTK), `setTimeout`: un ocio de 50 ms
- * de mentira, que alcanza para la copia de una vez.
+ * `requestIdleCallback` con un `timeout` de `TIMEOUT_OCIO_MS` (así corre
+ * aunque la ventana esté oculta o el ocio no llegue) o, donde no está
+ * (WebKitGTK), `setTimeout`: un ocio de 50 ms de mentira, que alcanza para la
+ * copia de una vez.
  */
 export const pedirOcio: PedirOcio = (cb) => {
-  if (typeof requestIdleCallback === "function") requestIdleCallback(cb, { timeout: 1000 });
+  if (typeof requestIdleCallback === "function") requestIdleCallback(cb, { timeout: TIMEOUT_OCIO_MS });
   else setTimeout(() => cb({ didTimeout: false, timeRemaining: () => 50 }), 0);
 };
 
@@ -79,6 +86,8 @@ export interface OpcionesCopia {
   reiniciosDeUnaVez?: number;
   ocioLargoMs?: number;
   plazoDeUnaVezMs?: number;
+  /** Las piezas del documento (por defecto `serializarPorPartes`); los tests les ponen costo. */
+  serializarPiezas?: (doc: Documento) => Iterator<string, void, undefined>;
 }
 
 export type ResultadoCopia =
@@ -139,7 +148,7 @@ export async function copiarPorPartes(op: OpcionesCopia): Promise<ResultadoCopia
     documento: f.documento,
     cambios: f.cambios,
     generacion: op.generacion(),
-    piezas: serializarPorPartes(f.documento),
+    piezas: (op.serializarPiezas ?? serializarPorPartes)(f.documento),
     n: 0,
     caracteres: 0,
     escrituras: [],

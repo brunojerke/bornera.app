@@ -22,6 +22,8 @@ De `docs/plan-fase6b.md` (ajuste 5 de Bruno, 2026-11-28):
 ## Ocios cortos de la copia por partes en WebView2
 - **Qué:** en T40, en WebView2, las copias por partes tardaron unos 5 s cada una: los ratos de ocio eran cortos (de 0 a 7 ms, pantalla de 144 Hz). Averiguar la causa y si la copia por partes necesita un plazo propio (la de una vez ya tiene el de 1 s, `8ad3886`).
 - **Cuándo:** antes de la `0.1.7` (Bruno, 2026-11-28).
+- **Dato pendiente (H2 de T42, no se mide):** ¿pasa también con la pantalla a 60 Hz? No cambia el arreglo; se mide solo si vuelve a hacer falta (`docs/plan-T42.md`).
+- **Dato pendiente (T42):** ~1 de cada 15 procesos de WebView2 casi no da ocio, causa desconocida (2 de 30: 89 de 103 pasos por timeout; arreglado con el timeout de 100 ms).
 
 ## Ruido del banco en B1 2.º y aperturas largas
 - **Qué:** «Banco: B1 2.º varía más de 10 % con el mismo exe (AA del 28-nov), y hay aperturas de ~230 s en 2 de 3 corridas. Revisarlo antes de T47». El AA (`c516f44` contra `c516f44`) y las dos corridas de T41 están en `docs/bench.md` (T41).
