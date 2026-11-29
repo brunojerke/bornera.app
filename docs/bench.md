@@ -20,6 +20,22 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - Al final, el banco mide la copia de recuperación con 2000 + 3030 cables (F1 de T23), con la misma medición que «Medir la copia (F1)». En Chrome es informativa: F1 se juzga en WebView2 (`tests/bench/f1-webview2.mjs`).
 - **Escena oficial nueva desde `codosBanco` (2026-11-22).** La escena con cables (2000 + 3030) se tiende entera como W: 0 conexiones aparentes (antes 10 250) y ningún cable entra por el cuerpo (antes 1670). La usan B1–B14, B16, F1–F3 y S5, `npm run bench` (escenarios con cables), F1 de T23 y los `*-node.mjs`. **Un ABBA de un commit desde este contra uno anterior no compara la misma escena: se juzga con el criterio J-A** (`docs/plan-codosBanco.md`): B15 y S1–S4 con la regla de siempre (son el control); las filas con la escena, solo por su tope en A, y A − B informa.
 
+## ABBA final de la fase 6b contra `c516f44` (fase 6b, C1) — 2026-11-29
+
+**Criterio escrito antes de medir** (`docs/plan-C1-fase6b.md` §e): ABBA en WebView2, `probar-webview2.mjs --exe=C1,c516f44 --fase6b` (A corre «Probar la fase 6b», B «Probar la fase 6»), 3 bloques, fría + caliente. Regla vigente (`plan-fase6.md` §4): B1–B16 D6b-C; F y P1 por tope; S por tope y no regresión (S1, S4 solo tope); P2 A ≤ B + máx(1 ms, 10 %). S7 (1,7 / 5,3) y S8 (16,7) solo por tope en A, regla de S6. Repetición: solo B1 2.º y/o B4 2.º, o «repetir» en S6, P1, S7 o S8: un ABBA más y vale ese; otra fila o un 2.º fallo, no pasa y decide Bruno.
+
+**Cómo se midió:** A = `fbf3a9e` (checkpoint de C1; la app igual a `726f2de`); B = `c516f44` (base de la 6b, sin T41–T47), de un worktree temporal (`node_modules` enlazado, mismo directorio de Rust; quitado después con `rmdir` del enlace, `git worktree remove` y `prune`). Versiones `0.1.6-c1fa.0` y `0.1.6-c1fb.0` solo en `package.json` durante el build (`tauri build --no-bundle`), revertidas. Edge 158. Enchufada, «Mejor rendimiento» (`ded574b5…`), sin Edge, Administrador de tareas, Configuración (suspendida desde las 16:32, se cerró antes de medir) ni otra Bornera; LegionSpace en Performance (Bruno). 17:05–17:16; aperturas de 39–41 s, salvo la 7.ª (B) de 238 s (como en el AA de T41 sobre `c516f44`; sin el plazo de T42).
+
+**Resultado: pasa a la primera** («nada sube»; sin repetición). B1 1.º 53,1 → 51,2, B1 2.º 56,5 → 52,5, B4 2.º 8,9 → 8,1, B5 2.º 2,4 → 2,3, B10 22,1 → 22,6: igual. F1 2,9–5,5 ms (≤ 9); F2 y F3 ≤ 72,8 ms. S1–S5 pasan (S1 18,0 contra B 17,3, informa, R-A; S5 48,8 contra 49,0). **S6** mediana 18,5 (máx. 19,4; no regresión 18,5 ≤ 20,9 contra B 19,0); desglose R4 0,8 · netlist 4,7 · iniciar 1,8 · cuadro 12,8. P1 0,6 (máx. 1,0; B 0,6); P2 145,9 contra 144,7 (≤ 159,1).
+
+| Fila | Medida | Tope PC | Calientes de A | Mediana | Máx. | Juicio |
+|---|---|---|---|---|---|---|
+| S7 | mediana | 1,7 (máx. 2,7) | 0,2 · 0,2 · 0,2 · 0,2 · 0,2 · 0,4 | 0,2 | 0,4 | pasa |
+| S7 | máx. | 5,3 (máx. 6,3) | 0,3 · 0,4 · 0,4 · 0,4 · 0,5 · 0,5 | 0,4 | 0,5 | pasa |
+| S8 | máx. | 16,7 (máx. 18,4) | 9,3 · 10,0 · 10,4 · 9,9 · 9,9 · 9,9 | 9,9 | 10,4 | pasa |
+
+S8: 191 candidatas y 191 recálculos por clic. Netbook de S7 y S8: en C3.
+
 ## «Probar la fase 6b»: S7 y S8 (fase 6b, T47) — 2026-11-29
 
 **Criterio escrito antes de medir** (`docs/plan-T47.md` §2 y §4): ABBA en WebView2, `probar-webview2.mjs --exe=T47,ac518eb --fase6b` (A corre «Probar la fase 6b», B «Probar la fase 6»), 3 bloques, fría + caliente. B1–B16, F, P1, S1–S6 y P2 con la regla vigente (`plan-fase6.md` §4; con `--fase6b` también la no regresión de S6 y P2, como `--base-fase6`). **S7** (abrir y cerrar el Q de la 1.ª inversión con los 95 M girando; mediana / máx. de 20) y **S8** (rearmar ese Q sobre un puente L1–L2 hasta que vuelve a disparar; máx. de 20), solo el motor, sin dibujo, por tope en A con la regla de S6: decide la mediana de las calientes ≤ tope (S7 1,7 / 5,3; S8 16,7, netbook / K1); el máx. ≤ tope + máx(1 ms, 10 %) aparte, un pico aislado pide repetir. Sin no regresión (B no las tiene). Repetición (D-T47-2 A, sin S4: el AA no lo mostró como ruido): solo B1 2.º y/o B4 2.º, o «repetir» en S6, P1, S7 o S8: un ABBA más y vale ese; otra fila o un 2.º fallo, no pasa.

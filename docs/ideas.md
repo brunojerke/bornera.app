@@ -17,7 +17,9 @@ De la fila C1 de `docs/plan-biblioteca2.md`, tal como están:
 
 De `docs/plan-fase6b.md` (ajuste 5 de Bruno, 2026-11-28):
 - (c) «con fases de fuentes distintas el motor puede girar; lo corrige la 6c»
-- (d) «un .brn con símbolos nuevos no abre en 0.1.6» (supuesto: se verifica en C1 de 6b)
+- (d) «un .brn con el relé de fases, el de sobrecorriente o sus contactos cableados no abre en 0.1.6 ("no está en la biblioteca y tiene cables en sus bornes"); con solo símbolos de la 0.1.6 abre (el estado de Simular no va al .brn)» (verificado en C1 de 6b, abajo)
+
+**Verificación de (d) y (a) (C1 de 6b, 2026-11-29):** `desempaquetar` + `deserializar` de `v0.1.6`, en un worktree temporal (test temporal, sin commit). `inversion-fases.brn`: no abre («el símbolo «rele.contacto_na» de «c3» no está en la biblioteca y tiene cables en sus bornes»; lo mismo para «rele.fases» de «c23»). `inversion-corto.brn` e `inversion-potencia.brn`: abren sin avisos. `biblioteca2.brn`: no abre (el mismo mensaje para transformador.monofasico, sensor.inductivo, sensor.presostato_nc, valvula.monoestable, fuente.continua y motor.continua): **(a) verificada**. Relé de sobrecorriente, sintético (F2 de `inversion-potencia` con `proteccion.sobrecorriente`): no abre, el mismo mensaje. Sin `.brn` real con él.
 
 ## Ocios cortos de la copia por partes en WebView2
 - **Qué:** en T40, en WebView2, las copias por partes tardaron unos 5 s cada una: los ratos de ocio eran cortos (de 0 a 7 ms, pantalla de 144 Hz). Averiguar la causa y si la copia por partes necesita un plazo propio (la de una vez ya tiene el de 1 s, `8ad3886`).
