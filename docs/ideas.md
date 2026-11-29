@@ -27,7 +27,9 @@ De `docs/plan-fase6b.md` (ajuste 5 de Bruno, 2026-11-28):
 
 ## Ruido del banco en B1 2.º y aperturas largas
 - **Qué:** «Banco: B1 2.º varía más de 10 % con el mismo exe (AA del 28-nov), y hay aperturas de ~230 s en 2 de 3 corridas. Revisarlo antes de T47». El AA (`c516f44` contra `c516f44`) y las dos corridas de T41 están en `docs/bench.md` (T41).
-- **Cuándo:** antes de T47 (Bruno, 2026-11-28).
+- **Cuándo:** antes de T47 (Bruno, 2026-11-28); en T47 no se resolvió la causa: sigue aparte, sin fecha.
+- **Dato (T47, 2026-11-29):** AA `7d2e7bd` contra sí mismo, todo «igual» (B1 2.º 57,7 → 55,4, rangos 53,7–69,9 | 53,6–59,0); la repetición del ABBA de T46 falló en otra fila (B5 2.º, máx. del paso). La fila que falla cambia entre corridas: ruido en los máximos (Bruno, `docs/bench.md`, T46).
+- **Dato (T47, 2026-11-29; dato, no causa):** en la repetición del ABBA de T46 (`ac518eb` contra `7d2e7bd`), las cuatro aperturas de 64–67 s (la 1, 4, 9 y 12) salieron solo con el exe de `ac518eb`; las de `7d2e7bd`, 41–42 s. En el AA de `7d2e7bd` contra sí mismo, ninguna larga (40–42 s).
 
 ## Regulador de continua
 - **Qué:** el regulador de la lista original de la biblioteca 2 (fuentes y transformación); quedó afuera.
@@ -50,7 +52,7 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
 - **Pendiente de T44 (ajuste 4 de Bruno):** dibujar el polo fundido del fusible (hoy el fundido se ve solo por el contorno y el aviso: el fusible no tiene dibujo abierto y el estado se dibuja por componente, no por polo).
 - Un corto dispara la protección de aguas arriba que lo corta sola (TM, guardamotor, fusible por fases) y la simulación sigue. **Hecho en T45** (2026-11-28, `docs/plan-T45.md`).
 - **Pendiente de T45 (D-T45-2 B, ajuste 1 de Bruno):** con dos cortos a la vez y uno sin protección que lo corte, disparar las que sí lo cortan y detenerse con el resto. Hoy se detiene sin disparar nada (D-T45-2 A).
-- **Costo del disparo en escenas grandes (T45, antes de T47):** como las redes con el mismo potencial se unen, en la escena de S6 las 95 barras L1–L3 son una red y el grupo en corto tiene 191 candidatas a distancia 0: el disparo cuesta un recálculo por cada una (~9,5 ms de mediana en Node, contra 0,08 ms de un clic sin corto). Un filtro exacto (puentes del grafo, Tarjan: descarta de una pasada las que solo desconectan un tramo sin fuente) lo bajaría a unas pocas. Pesa para S8 (T47). **Decisión de Bruno (2026-11-28, sobre T45):** en T47 se mide S8 primero; el filtro se hace solo si S8 no pasa.
+- **Costo del disparo en escenas grandes (T45, antes de T47):** como las redes con el mismo potencial se unen, en la escena de S6 las 95 barras L1–L3 son una red y el grupo en corto tiene 191 candidatas a distancia 0: el disparo cuesta un recálculo por cada una (~9,5 ms de mediana en Node, contra 0,08 ms de un clic sin corto). Un filtro exacto (puentes del grafo, Tarjan: descarta de una pasada las que solo desconectan un tramo sin fuente) lo bajaría a unas pocas. Pesa para S8 (T47). **Decisión de Bruno (2026-11-28, sobre T45):** en T47 se mide S8 primero; el filtro se hace solo si S8 no pasa. **T47 (2026-11-29): S8 pasa** (WebView2, mediana de las calientes 9,8 ms, máx. 11,5, tope 16,7; 191 candidatas): el filtro **no se hace**; queda acá, sin fecha, por si una escena más grande o la netbook (C3: S8 ≤ 50 ms) lo piden.
 - Relé de control de fases y relé de sobrecorriente. **Hecho en T46** (2026-11-28, `docs/plan-T46.md`): el de fases, al instante, por falta y secuencia; el de sobrecorriente, a mano como el térmico. Los dos con NA 11-14 y NC 11-12 por la etiqueta.
 - **Pendiente de T46:** el relé de fases con N (falta de neutro, asimetría) y el 51 que se dispara solo por corriente (el motor no mide corriente; con temporizadores, el retardo).
 - Variador y arrancador como símbolo.

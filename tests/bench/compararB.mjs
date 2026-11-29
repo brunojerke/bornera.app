@@ -530,3 +530,37 @@ export function juzgarP2(primerasA, primerasB) {
  * @param {string} texto
  */
 export const desgloseS6 = (texto) => desgloseS1(texto, "S6");
+
+// ── «Probar la fase 6b» (T47; docs/plan-T47.md §2, fijado antes de medir) ──
+
+/**
+ * Topes de S7 y S8 en la PC (ms): netbook / K1 (K1 = 3, plan-fase6b §3).
+ * S7 «mediana / máx.» (como S2): 5 / 3 = 1,7 y 16 / 3 = 5,3; S8 «máx. /
+ * mediana» (como S3): 50 / 3 = 16,7. Se juzgan con la regla de S6
+ * (`juzgarS6`): decide la mediana de las calientes ≤ tope; el máximo ≤ tope +
+ * máx(1 ms, 10 %), aparte (un pico aislado: «repetir» una vez).
+ */
+export const TOPES_S7S8_PC = {
+  S7: [
+    { nombre: "mediana", indice: 0, tope: 1.7 },
+    { nombre: "máx.", indice: 1, tope: 5.3 },
+  ],
+  S8: [{ nombre: "máx.", indice: 0, tope: 16.7 }],
+};
+
+/** S7 y S8 en la PC (T47): la regla de S6 con sus topes. */
+export const juzgarS7S8 = (/** @type {readonly string[]} */ frias, /** @type {readonly string[]} */ calientes) => juzgarS6(frias, calientes, TOPES_S7S8_PC);
+
+/** La no regresión de S7 y S8 (con `--base-fase6b`, para C1): la de S6 con sus topes. */
+export const noRegresionS7S8 = (/** @type {readonly string[]} */ base, /** @type {readonly string[]} */ head) => noRegresionS6(base, head, TOPES_S7S8_PC);
+
+/**
+ * Las candidatas y los recálculos del disparo de S8 (la nota «S8, disparo por
+ * corto: N candidatas y M recálculos por clic»); null si no está.
+ * @param {string} texto
+ * @returns {{ candidatas: number, recalculos: number } | null}
+ */
+export function candidatasS8(texto) {
+  const m = /^S8, disparo por corto: (\d+) candidatas y (\d+) recálculos por clic/m.exec(texto);
+  return m ? { candidatas: Number(m[1]), recalculos: Number(m[2]) } : null;
+}

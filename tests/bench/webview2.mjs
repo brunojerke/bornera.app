@@ -104,12 +104,12 @@ async function cerrarRecuperar(pagina) {
   return true;
 }
 
-/** Abre el menú de desarrollo y toca el ítem que contiene `texto`. */
+/** Abre el menú de desarrollo y toca el ítem `texto` (sin los «…»; exacto desde T47: «Probar la fase 6» no toca «Probar la fase 6b»). */
 export async function tocarMenu(pagina, texto) {
   await pagina.evaluar(`document.querySelector('[aria-label="Menú de desarrollo"]').click()`);
   await esperar(100);
   const tocado = await pagina.evaluar(
-    `(() => { const b = [...document.querySelectorAll('[role="menuitem"]')].find((x) => x.textContent.includes(${JSON.stringify(texto)}));
+    `(() => { const b = [...document.querySelectorAll('[role="menuitem"]')].find((x) => x.textContent.trim().replace(/…$/, "") === ${JSON.stringify(texto)});
       if (!b) return false; b.click(); return true; })()`,
   );
   if (!tocado) throw new Error(`No está «${texto}» en el menú de desarrollo.`);

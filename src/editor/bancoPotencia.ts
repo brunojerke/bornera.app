@@ -31,6 +31,8 @@ export interface InversionBanco {
   s0: string;
   /** Id del motor. */
   m1: string;
+  /** Id de su Q (la TM tripolar de la potencia; S7 y S8 de T47). */
+  q1: string;
   /** Etiquetas de sus dos bobinas (K1 y K2 de la celda). */
   k1: string;
   k2: string;
@@ -112,7 +114,7 @@ export function bancoPotencia(): BancoPotencia {
     ]);
     const { x, y } = posicion(i);
     const nuevo = copiar(doc, plantilla, ids, x, y, etiquetas);
-    inversiones.push({ s0: nuevo.get(c.s0)!, s1: nuevo.get(c.s1)!, s2: nuevo.get(c.s2)!, m1: nuevo.get(c.m1)!, k1, k2 });
+    inversiones.push({ s0: nuevo.get(c.s0)!, s1: nuevo.get(c.s1)!, s2: nuevo.get(c.s2)!, m1: nuevo.get(c.m1)!, q1: nuevo.get(c.q1)!, k1, k2 });
   }
 
   // La celda de 5, en el lugar siguiente.

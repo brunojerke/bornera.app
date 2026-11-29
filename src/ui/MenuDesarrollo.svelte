@@ -3,8 +3,8 @@
   // elegir la escena de prueba, ver el contador de rendimiento (F3), apagar
   // optimizaciones para comparar cuánto aporta cada una, diagnosticar el
   // arrastre (alpha.2), «Probar la fase 3b» (cierre 3b, etapa 4), «Probar la
-  // fase 4» (C1), «Probar la fase 5» (T31), «Probar la fase 6» (T37) y
-  // «Medir la copia (F1)» (T23).
+  // fase 4» (C1), «Probar la fase 5» (T31), «Probar la fase 6» (T37),
+  // «Probar la fase 6b» (T47) y «Medir la copia (F1)» (T23).
   import Wrench from "@lucide/svelte/icons/wrench";
   import Check from "@lucide/svelte/icons/check";
   import { CANTIDADES_BANCO } from "../render/banco";
@@ -23,6 +23,7 @@
     onprobarfase4,
     onprobarfase5,
     onprobarfase6,
+    onprobarfase6b,
     onmedircopia,
     oncopias,
   }: {
@@ -42,6 +43,8 @@
     onprobarfase5?: () => void;
     /** «Probar la fase 6»: lo de la fase 5 más S6 y P2, sin tocar la hoja (T37). */
     onprobarfase6?: () => void;
+    /** «Probar la fase 6b»: lo de la fase 6 más S7 y S8, sin tocar la hoja (T47). */
+    onprobarfase6b?: () => void;
     /** «Medir la copia (F1)»: la parte síncrona de la copia de recuperación con 2000 + cables (T23). */
     onmedircopia?: () => void;
     /** «Copias de recuperación»: las copias, de quién son y si abren (T23, S2 y S3 a mano). */
@@ -80,6 +83,11 @@
   function probarFase6() {
     abierto = false;
     onprobarfase6?.();
+  }
+
+  function probarFase6b() {
+    abierto = false;
+    onprobarfase6b?.();
   }
 
   function medirCopia() {
@@ -220,6 +228,10 @@
       <button role="menuitem" disabled={simulando} onclick={probarFase6}>
         <span class="marca"></span>
         Probar la fase 6…
+      </button>
+      <button role="menuitem" disabled={simulando} onclick={probarFase6b}>
+        <span class="marca"></span>
+        Probar la fase 6b…
       </button>
       <button role="menuitem" onclick={medirCopia}>
         <span class="marca"></span>

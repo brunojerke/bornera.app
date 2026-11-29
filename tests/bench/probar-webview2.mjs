@@ -34,6 +34,13 @@
 //                   T38, si A trae P1, se juzga con la regla de S6 (mediana
 //                   de las calientes ≤ 9,1; máx. ≤ 10,1 aparte, una sola
 //                   repetición); su no regresión, solo si B también la trae
+//   --fase6b        A corre «Probar la fase 6b» y B «Probar la fase 6» (T47):
+//                   lo de --base-fase6 y además S7 y S8 de A por tope, con la
+//                   regla de S6 (S7 1,7 / 5,3; S8 16,7; máx. ≤ tope + máx(1 ms,
+//                   10 %) aparte, un pico aislado: repetir) y las candidatas
+//                   del disparo de S8, que informan
+//   --base-fase6b   con --fase6b, B también corre «Probar la fase 6b» (para
+//                   C1): se suma la no regresión de S7 y S8
 //   --bloques=N     bloques ABBA (por defecto 3: 6 aperturas por exe)
 //   --corridas=N    corridas por apertura (por defecto 2: fría y caliente)
 //   --puerto=N      puerto de depuración (por defecto 9333)
@@ -44,7 +51,7 @@
 // toca la hoja ni hace copias de recuperación. No agrega dependencias.
 
 import { existsSync, writeFileSync } from "node:fs";
-import { AVISO_S1_PC_MS, cadenaS4, cierreS, compararB, desgloseS1, desgloseS6, filasB, filasF, filasS, friasFuera, juzgarF, juzgarP1, juzgarP2, juzgarS, juzgarS6, mediana, metricas, noRegresionP1, noRegresionS, noRegresionS6, paredS5 } from "./compararB.mjs";
+import { AVISO_S1_PC_MS, cadenaS4, candidatasS8, cierreS, compararB, desgloseS1, desgloseS6, filasB, filasF, filasS, friasFuera, juzgarF, juzgarP1, juzgarP2, juzgarS, juzgarS6, mediana, metricas, noRegresionP1, noRegresionS, noRegresionS6, noRegresionS7S8, paredS5, juzgarS7S8 } from "./compararB.mjs";
 import { valoresK } from "./factores.mjs";
 import { argumentos, cerrarResultado, conLaApp, esperar, textoResultado, tocarMenu, unDecimal } from "./webview2.mjs";
 
@@ -58,23 +65,31 @@ const puerto = entero("puerto", 9333);
 // --base-fase5 (T32): B también corre «Probar la fase 5» y se juzga la no regresión de S.
 // --fase6 (T37): A corre «Probar la fase 6» y B «Probar la fase 5»; lo de
 // --base-fase5 más S6 y P2. --base-fase6 (T38): las dos la 6.
-const baseFase6 = bandera("base-fase6");
+// --fase6b (T47): A corre «Probar la fase 6b» y B «Probar la fase 6»; lo de
+// --base-fase6 más S7 y S8. --base-fase6b: las dos la 6b.
+const baseFase6b = bandera("base-fase6b");
+const fase6b = bandera("fase6b") || baseFase6b;
+const baseFase6 = bandera("base-fase6") || fase6b;
 const fase6 = bandera("fase6") || baseFase6;
 const baseFase5 = bandera("base-fase5") || fase6;
 const fase5 = bandera("fase5") || baseFase5;
 const fase4 = bandera("fase4") || fase5;
-/** El ítem del menú de cada exe: con --fase4, A corre la fase 4 y B la 3b; con --fase5, A la 5 y B la 4; con --base-fase5, las dos la 5; con --fase6, A la 6 y B la 5; con --base-fase6, las dos la 6. */
-const items = baseFase6
-  ? ["Probar la fase 6", "Probar la fase 6"]
-  : fase6
-    ? ["Probar la fase 6", "Probar la fase 5"]
-    : baseFase5
-      ? ["Probar la fase 5", "Probar la fase 5"]
-      : fase5
-        ? ["Probar la fase 5", "Probar la fase 4"]
-        : fase4
-          ? ["Probar la fase 4", "Probar la fase 3b"]
-          : ["Probar la fase 3b", "Probar la fase 3b"];
+/** El ítem del menú de cada exe: con --fase4, A corre la fase 4 y B la 3b; con --fase5, A la 5 y B la 4; con --base-fase5, las dos la 5; con --fase6, A la 6 y B la 5; con --base-fase6, las dos la 6; con --fase6b, A la 6b y B la 6; con --base-fase6b, las dos la 6b. */
+const items = baseFase6b
+  ? ["Probar la fase 6b", "Probar la fase 6b"]
+  : fase6b
+    ? ["Probar la fase 6b", "Probar la fase 6"]
+    : baseFase6
+      ? ["Probar la fase 6", "Probar la fase 6"]
+      : fase6
+        ? ["Probar la fase 6", "Probar la fase 5"]
+        : baseFase5
+          ? ["Probar la fase 5", "Probar la fase 5"]
+          : fase5
+            ? ["Probar la fase 5", "Probar la fase 4"]
+            : fase4
+              ? ["Probar la fase 4", "Probar la fase 3b"]
+              : ["Probar la fase 3b", "Probar la fase 3b"];
 /** Lo que puede tardar una corrida (con el calentamiento, en la PC, ~35 s). */
 const LIMITE_CORRIDA_MS = 240_000;
 
@@ -142,6 +157,9 @@ async function main() {
   const conP1 = fase6 && de("A", false).length > 0 && de("A", false).every((t) => filasS(t, "P").has("P1"));
   const p1 = conP1 ? juzgarP1(deFrias.A, de("A", false)) : null;
   const regresionP1 = conP1 && baseFase6 ? noRegresionP1(de("B", false), de("A", false)) : null;
+  const s7s8 = fase6b ? juzgarS7S8(deFrias.A, de("A", false)) : null;
+  const regresionS7S8 = baseFase6b ? noRegresionS7S8(de("B", false), de("A", false)) : null;
+  const candidatas = fase6b ? de("A", false).map(candidatasS8) : null;
   if (s && !bandera("json")) {
     for (const x of s.filas) console.log(`S ${x.id} ${x.nombre}: tope ${fmt(x.tope)} (máx. ${fmt(x.margen)}) · mediana ${fmt(x.mediana)} · máx. ${fmt(x.maximo)} · ${x.pasa ? "pasa" : "NO pasa"} · frías ${x.informan.map(fmt).join(", ")}`);
     const s1 = s.filas.find((x) => x.id === "S1");
@@ -185,8 +203,18 @@ async function main() {
     }
     console.log("B2 por mediana (a mano, docs/plan-T37.md): B2 1.º decide; si B2 2.º sale «sube», se anota «informa» y no cuenta.");
   }
+  if (s7s8 && !bandera("json")) {
+    for (const x of s7s8.filas) {
+      const juicio = x.estado === "repetir" ? `REPETIR el ABBA una vez (pico aislado: ${x.sobreMargen.map(fmt).join(", ")})` : x.estado === "pasa" ? "pasa" : "NO pasa";
+      console.log(`${x.id} ${x.nombre} (T47, regla de S6): tope ${fmt(x.tope)} (mediana) · máx. ≤ ${fmt(x.margen)} aparte · mediana ${fmt(x.mediana)} · máx. ${fmt(x.maximo)} · ${juicio} · calientes ${x.deciden.map(fmt).join(", ")} · frías ${x.informan.map(fmt).join(", ")}`);
+    }
+    if (regresionS7S8) for (const x of regresionS7S8.filas) console.log(`No regresión ${x.id} ${x.nombre}: B ${fmt(x.base)} · A ${fmt(x.head)} · límite ${fmt(x.limite)} · ${x.pasa ? "pasa" : "NO pasa"}`);
+    else console.log("No regresión S7 y S8: no aplica (la base corre «Probar la fase 6», sin S7 ni S8).");
+    const c = [...new Set(candidatas.map((x) => (x ? `${x.candidatas} candidatas / ${x.recalculos} recálculos` : "sin nota")))];
+    console.log(`S8, disparo por corto (informa): ${c.join(" · ")}`);
+  }
   if (bandera("json")) {
-    console.log(JSON.stringify({ exes, items, inicio, calientes, frias, fuera, f, s, sB, regresion, cierre, s6, regresionS6, p1, regresionP1, p2, aperturas }, null, 2));
+    console.log(JSON.stringify({ exes, items, inicio, calientes, frias, fuera, f, s, sB, regresion, cierre, s6, regresionS6, p1, regresionP1, p2, s7s8, regresionS7S8, candidatas, aperturas }, null, 2));
     return;
   }
   console.log(`\nA = ${exes[0]}\nB = ${exes[1]}`);

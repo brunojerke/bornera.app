@@ -198,9 +198,12 @@ La diferencia con CADe\_SIMU se gana acá: **dibujar solo lo necesario, solo cua
 
 > Nota (2026-11-25, fase 6, T37): tercera escena oficial, la **escena de potencia** (`bancoPotencia.ts`: 95 copias de la inversión de giro con potencia más una celda de lámpara, 2000 símbolos justos y 3519 cables, tendida por W y sin aparentes; L1, L2, L3 y N son una red cada una, 1526 redes). Alimenta S6 de «Probar la fase 6» (entrar a Simular hasta nítido al 31 %, como S1). El Lienzo deja una marca al primer cuadro nítido desde que abre la app (`arranque.ts`), base de P2. Plan en `docs/plan-T37.md`.
 
+
 > Nota (2026-11-25, fase 6, T38): las miniaturas de la paleta son un canvas chico por símbolo, dibujado una sola vez después del primer cuadro nítido del lienzo, con el `Path2D` ya cacheado del símbolo. Solo un tema o un dpr nuevo las rehacen; la búsqueda y el plegado las ocultan sin redibujar. Rehacer las 32 (P1) cuesta 0,4 ms en la PC (tope 9,1). Plan en `docs/plan-T38.md`.
 
 > Nota (2026-11-25, fase 6, C1): desde C1 los canvas de las miniaturas también se **montan** después del primer cuadro nítido (antes solo se dibujaban después); los botones de la paleta se montan desde el principio. Plan en `docs/plan-C1-fase6.md`.
+
+> Nota (2026-11-29, fase 6b, T47): «Probar la fase 6b» suma a «Probar la fase 6» S7 (abrir y cerrar un Q con los 95 M girando) y S8 (rearmar un Q sobre un puente entre fases hasta que vuelve a disparar), solo el motor sobre la escena de potencia; topes de la netbook S7 5 / 16 ms y S8 50 ms (PC con K1 = 3). S8 es el peor caso del disparo por corto (191 candidatas). Plan en `docs/plan-T47.md`.
 
 ## Formato de archivo propio
 
@@ -374,6 +377,7 @@ Ocho fases en orden; cada una termina con algo que funciona y un criterio concre
      - Nota (2026-11-28, T44): abrir, cerrar y disparar a mano las protecciones y el térmico, hecho (nota de T44 en «Motor de simulación»). El disparo por corto es T45.
      - Nota (2026-11-28, T45): el corto que dispara la protección, hecho (nota de T45 en «Motor de simulación»).
      - Nota (2026-11-28, T46): relé de control de fases y relé de sobrecorriente, hechos (nota de T46 en «Motor de simulación»).
+     - Nota (2026-11-29, T47): banco de 6b, «Probar la fase 6b» con S7 y S8 (nota de T47 en «Renderizado y rendimiento»). Sigue C1.
 7. **Exportación:** PDF vectorial con rótulo y marco, SVG y PNG.
    - Pasa cuando: el PDF de un circuito de prueba se imprime correcto en A4.
 8. **Distribución:** instalador Tauri (Windows y Linux) y versión PWA.

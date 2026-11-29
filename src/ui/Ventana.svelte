@@ -26,6 +26,7 @@
   import { probarFase4 as correrFase4 } from "./probarFase4";
   import { probarFase5 as correrFase5 } from "./probarFase5";
   import { probarFase6 as correrFase6 } from "./probarFase6";
+  import { probarFase6b as correrFase6b } from "./probarFase6b";
   import { medirCopia as correrMedirCopia, motor } from "./medirCopia";
   import { Autoguardado, avisoFallo } from "./autoguardado";
   import { abrirBase, almacenIndexedDB, candadosWebLocks, idInstancia, motivoFallo, type AlmacenCopias } from "./respaldo";
@@ -480,6 +481,8 @@
   const probarFase5 = () => probarFase("Probar la fase 5", correrFase5);
   /** «Probar la fase 6» (T37): lo de la fase 5 más S6 (escena de potencia 2000) y P2 (arranque). */
   const probarFase6 = () => probarFase("Probar la fase 6", correrFase6);
+  /** «Probar la fase 6b» (T47): lo de la fase 6 más S7 y S8 (solo el motor, escena de potencia 2000). */
+  const probarFase6b = () => probarFase("Probar la fase 6b", correrFase6b);
 
   async function probarFase(titulo: string, correr: (progreso: (t: string) => void) => Promise<string>) {
     // No en Simular (T32, paso 5).
@@ -644,6 +647,7 @@
     onprobarfase4={probarFase4}
     onprobarfase5={probarFase5}
     onprobarfase6={probarFase6}
+    onprobarfase6b={probarFase6b}
     onmedircopia={medirCopia}
     oncopias={verCopias}
   />

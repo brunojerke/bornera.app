@@ -406,6 +406,14 @@ interface Disparo {
 }
 
 /**
+ * Diagnóstico del banco (S8 de T47, docs/plan-T47.md): las candidatas que
+ * juntó `cortarCorto` y los recálculos que hizo, acumulados desde que cargó
+ * el módulo. Solo lo leen el banco y los tests (por diferencia); no cambia
+ * nada del cálculo.
+ */
+export const diagnosticoDisparo = { candidatas: 0, recalculos: 0 };
+
+/**
  * Las protecciones que cortan los cortos de `calc` (T45; D-6b-6, 7 y 8 A,
  * D-T45-1 a 3 A; docs/plan-T45.md): por grupo en corto, de las que cortan,
  * con un polo que conduce en él, las más lejanas a la fuente que, abiertas
@@ -466,6 +474,7 @@ function cortarCorto(n: Netlist, pre: Pre, pulsados: ReadonlySet<string>, tensio
       candidatas.push({ k, d, polos: fusible ? enGrupo : p.polos.flatMap((c, polo) => (c >= 0 ? [polo] : [])), lados: fusible ? lados : [] });
     }
     candidatas.sort((x, y) => y.d - x.d || x.k - y.k);
+    diagnosticoDisparo.candidatas += candidatas.length;
     // De la más lejana a la más cercana: la primera distancia en que alguna lo corta sola; todas las de esa distancia que lo hagan.
     const cortan: typeof candidatas = [];
     for (let j = 0; j < candidatas.length && cortan.length === 0; ) {
@@ -475,6 +484,7 @@ function cortarCorto(n: Netlist, pre: Pre, pulsados: ReadonlySet<string>, tensio
         const f = forzado.slice();
         const p = n.protecciones[cand.k]!;
         for (const polo of cand.polos) f[p.polos[polo]!] = 1;
+        diagnosticoDisparo.recalculos++;
         const prueba = calcular(n, pre, pulsados, tension, f);
         if (redesG.every((i) => prueba.potG[prueba.raiz[i]!] !== -2)) cortan.push(cand);
       }
