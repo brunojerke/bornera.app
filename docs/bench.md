@@ -20,6 +20,37 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - Al final, el banco mide la copia de recuperación con 2000 + 3030 cables (F1 de T23), con la misma medición que «Medir la copia (F1)». En Chrome es informativa: F1 se juzga en WebView2 (`tests/bench/f1-webview2.mjs`).
 - **Escena oficial nueva desde `codosBanco` (2026-11-22).** La escena con cables (2000 + 3030) se tiende entera como W: 0 conexiones aparentes (antes 10 250) y ningún cable entra por el cuerpo (antes 1670). La usan B1–B14, B16, F1–F3 y S5, `npm run bench` (escenarios con cables), F1 de T23 y los `*-node.mjs`. **Un ABBA de un commit desde este contra uno anterior no compara la misma escena: se juzga con el criterio J-A** (`docs/plan-codosBanco.md`): B15 y S1–S4 con la regla de siempre (son el control); las filas con la escena, solo por su tope en A, y A − B informa.
 
+## Netbook y PC el mismo día (fase 6b, C3) — 2026-12-03
+
+**Criterio escrito antes de medir:** `docs/netbook-fase6b.md` y `plan-fase6.md` §4. Mediana de las 3 calientes ≤ tope; máx. ≤ tope + máx(1 ms, 10 %) aparte. B por la mediana contra los topes de la netbook. Informan S1, P2, las frías y B10 (criterio de la C3 de 6a).
+
+**Cómo se midió (Bruno):** `.msi` de `v0.1.7-alpha.1` (tag sobre `622d66b`) en las dos máquinas; netbook 12:46–12:57, PC 13:33–13:38. Las 12 corridas, «con disco» y `0.1.7-alpha.1`. Edge 157 en la netbook, 158 en la PC. Condiciones según Bruno: las dos enchufadas y en «Mejor rendimiento»; netbook con apps cerradas; PC con LegionSpace en Performance y Administrador de tareas, Configuración y Edge cerrados (en su lista, esta línea tenía la casilla sin tildar). Filas 2, 3a y 3b: pasan. Fila 0 de la netbook: una sola Bornera. Fila 0 de la PC: el renglón quedó vacío; Bruno confirmó en general que todo pasó.
+
+**Resultado: pasa.** Ninguna fila juzgada falla. Todo en ms.
+
+| # | Netbook cal. 1 / 2 / 3 | Mediana | Tope (máx.) | PC cal. 1 / 2 / 3 | Mediana | Tope (máx.) |
+|---|---|---|---|---|---|---|
+| S6 | 104,5 / 111,5 / 92,9 | **104,5** | 300 (330) | 19,6 / 17,5 / 17,4 | **17,5** | 54,5 (60,0) |
+| P1 | 4,9 / 3,8 / 3,6 | **3,8** | 50 (55) | 0,7 / 0,9 / 0,5 | **0,7** | 9,1 (10,1) |
+| S7 mediana | 0,6 / 0,7 / 0,5 | **0,6** | 5 (6) | 0,3 / 0,3 / 0,3 | **0,3** | 1,7 (2,7) |
+| S7 máx. | 0,9 / 0,9 / 0,9 | **0,9** | 16 (17,6) | 0,4 / 0,4 / 0,3 | **0,4** | 5,3 (6,3) |
+| S8 | 44,0 / 46,8 / 35,6 | **44,0** | 50 (55) | 9,9 / 9,9 / 10,0 | **9,9** | 16,7 (18,4) |
+| S2 máx. | 0,6 / 0,7 / 0,7 | 0,7 | 16 | 0,4 / 0,4 / 0,3 | 0,4 | 5,3 |
+| S3 | 8,8 / 8,8 / 9,2 | 8,8 | 50 | 3,1 / 2,8 / 3,1 | 3,1 | 16,7 |
+| S4 cuadro / gesto | 5,3/5,8 · 5,7/6,1 · 5,8/6,2 | 5,7 / 6,1 | 33 / 100 | 1,9/2,2 · 2,2/2,5 · 1,9/2,2 | 1,9 / 2,2 | 6,0 / 18,2 |
+| S5 | 125,2 / 115,7 / 128,9 | 125,2 | 300 | 47,7 / 51,1 / 47,0 | 47,7 | 100 |
+| F1 máx. | 3,9 / 3,5 / 3,9 | 3,9 | 50 | 3,1 / 2,9 / 3,0 | 3,0 | 9 |
+| F2 máx. | 296,1 / 142,9 / 146,0 | 146,0 | 1000 | 57,6 / 49,6 / 61,1 | 57,6 | 1000 |
+| F3 máx. | 178,6 / 190,2 / 170,2 | 178,6 | 3000 | 63,1 / 68,7 / 64,0 | 64,0 | 1000 |
+| S1 (informa) | 108,5 / 96,7 / 181,5 | 108,5 | 300 | 17,6 / 17,5 / 19,9 | 17,6 | 54,5 |
+| P2 (informa) | 1226,2 / 1247,9 / 876,6 | 1226,2 | — | 137,6 / 143,3 / 135,8 | 137,6 | — |
+
+- **S8 es la fila más justa en la netbook:** 44,0 es el 88 % del tope. 191 candidatas por clic en las 12 corridas.
+- **B10 informa** (Bruno; regla de las C3 de las fases 5 y 6): netbook 129,5 / 114,6 / 139,0, mediana 129,5 (6a: 118,6). Pasa de 62,5 en las 6 corridas.
+- **Otras B:** la PC pasa todo; la netbook, por mediana. Fallas sueltas que informan: B11 caliente 3 (1,2 % de cuadros lentos) y, en la fría 1, B11 y B12 (5,0 ms).
+- **Contra 6a en la netbook (informan):** S6 104,5 (110,2); P1 3,8 con 53 miniaturas (3,4 con 32); S1 108,5 (105,6). S1 sueltas altas: 181,5 (caliente 3) y 200,3 (fría 1).
+- **P2 subió en la netbook:** 1226,2 contra 851,8 (+44 %). En la PC bajó: 137,6 contra 159,4. Causa sin investigar (`docs/ideas.md`).
+
 ## ABBA final de la fase 6b contra `c516f44` (fase 6b, C1) — 2026-11-29
 
 **Criterio escrito antes de medir** (`docs/plan-C1-fase6b.md` §e): ABBA en WebView2, `probar-webview2.mjs --exe=C1,c516f44 --fase6b` (A corre «Probar la fase 6b», B «Probar la fase 6»), 3 bloques, fría + caliente. Regla vigente (`plan-fase6.md` §4): B1–B16 D6b-C; F y P1 por tope; S por tope y no regresión (S1, S4 solo tope); P2 A ≤ B + máx(1 ms, 10 %). S7 (1,7 / 5,3) y S8 (16,7) solo por tope en A, regla de S6. Repetición: solo B1 2.º y/o B4 2.º, o «repetir» en S6, P1, S7 o S8: un ABBA más y vale ese; otra fila o un 2.º fallo, no pasa y decide Bruno.
