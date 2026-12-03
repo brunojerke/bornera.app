@@ -189,7 +189,7 @@ async function main() {
     }
   } finally {
     pagina?.cerrar();
-    await cerrarNavegador(navegador, salida);
+    await cerrarNavegador(navegador, salida, perfil);
     await servidor.close();
     borrarPerfil(perfil);
   }

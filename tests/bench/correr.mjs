@@ -297,7 +297,7 @@ async function main() {
   } finally {
     clearTimeout(reloj);
     terminoAntes.catch(() => {});
-    await cerrarNavegador(navegador, salida);
+    await cerrarNavegador(navegador, salida, perfil);
     await servidor.close();
     borrarPerfil(perfil);
   }
