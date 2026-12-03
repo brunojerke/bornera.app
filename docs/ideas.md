@@ -37,7 +37,7 @@ De `docs/plan-fase6b.md` (ajuste 5 de Bruno, 2026-11-28):
 ## P2 más lento en la netbook con la 0.1.7-alpha.1
 - **Qué:** la app tarda más en abrir (P2): 1226 ms contra 851,8 de 6a (+44 %). Aperturas: 1226 / 1248 / 877. En la PC bajó a 137,6 (6a: 159,4). Datos en `docs/bench.md` (fase 6b, C3).
 - **Causa:** sin investigar.
-- **Cuándo:** antes de la 0.1.7 estable, si se puede.
+- **Cuándo:** después de la fase Interfaz (Bruno, 2026-12-03); en Interfaz, P2 de la netbook se mide al principio y al final, solo informa, para separar su efecto del de la 6b.
 
 ## Regulador de continua
 - **Qué:** el regulador de la lista original de la biblioteca 2 (fuentes y transformación); quedó afuera.
