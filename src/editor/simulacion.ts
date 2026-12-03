@@ -17,6 +17,10 @@
 //   reponer sin avisos nuevos, `borraAviso` pide borrar el aviso de Simular
 //   que siga en la barra (ajuste 3).
 // - Detenida (D3-A): los pulsadores y las protecciones no responden hasta salir.
+// - Pausa y Paso (I1a, docs/plan-I1a.md): en Pausa los clics son los mismos
+//   (D5 B: el botón mantiene y Mayús+clic fija) y se aplican, pero las bobinas
+//   esperan; `paso` mueve una y `reanudar`, las que faltan. Se puede entrar ya
+//   en Pausa (D9 A, `opciones.pausada`). Los botones y las teclas, en I1b.
 // - Lo que ve el usuario (V-A, AV-A): los avisos nuevos de cada operación
 //   (`nuevos`) y un texto fijo con la detención (`textoEstado`). Desde T33
 //   (F-A) los fijados ya no van en la barra: el lienzo los dibuja accionados
@@ -30,9 +34,12 @@ import {
   accionDe,
   enclavados,
   entrarSimulacion,
+  paso,
+  pausar,
   proteccionDe,
   pulsables,
   pulsar,
+  reanudar,
   soltar,
   textoAvisoSim,
   tocar,
@@ -60,7 +67,7 @@ export class SesionSimulacion {
   private _mantenido: string | null = null;
   /** Los fijados con Mayús+clic (o con un clic, los enclavados), en el orden en que se fijaron. */
   private readonly _fijados = new Set<string>();
-  /** Los avisos que sumó la última operación (entrar, presionar o soltar). */
+  /** Los avisos que sumó la última operación (entrar, presionar, soltar, tocar, paso o reanudar). */
   private _nuevos: AvisoSim[] = [];
   /** La última operación rearmó o repuso una protección (T44, ajuste 3). */
   private _rearmo = false;
@@ -75,6 +82,7 @@ export class SesionSimulacion {
   /**
    * Entra a Simular con `hoja` (D4-A): con errores no entra y los devuelve.
    * Es la entrada de F5 y la que mide S1 (S-A); `marcar` como en `entrarSimulacion`.
+   * Con `opciones.pausada` entra en Pausa (I1a, D9 A).
    */
   static entrar(hoja: Hoja, opciones: OpcionesSimulacion = {}, marcar?: () => void): EntradaSesion {
     const r = entrarSimulacion(hoja, opciones, marcar);
@@ -87,6 +95,16 @@ export class SesionSimulacion {
 
   get detenida(): boolean {
     return this._sim.detenida !== null;
+  }
+
+  /** En Pausa (I1a): los clics se aplican y las bobinas esperan. */
+  get pausada(): boolean {
+    return this._sim.pausada;
+  }
+
+  /** En Pausa hay bobinas esperando (I1a): un Paso movería una. */
+  get pendiente(): boolean {
+    return this._sim.enCurso !== null;
   }
 
   /** El pulsador apretado con el botón; null si ninguno. */
@@ -179,6 +197,23 @@ export class SesionSimulacion {
     return this.soltarBoton();
   }
 
+  /** Pasa a Pausa (I1a). Devuelve si cambió algo: detenida, o ya en Pausa, no hace nada. */
+  pausar(): boolean {
+    return this.operar(pausar(this._sim));
+  }
+
+  /** Sale de Pausa (I1a): se mueven las bobinas que faltan. Devuelve si cambió algo: detenida, o sin Pausa, no hace nada. */
+  reanudar(): boolean {
+    return this.operar(reanudar(this._sim));
+  }
+
+  /** Un Paso (I1a): se mueve una bobina; lo apretado sigue apretado. Devuelve si cambió algo: sin bobinas esperando no hace nada. */
+  paso(): boolean {
+    const habia = this.pendiente;
+    this.operar(paso(this._sim));
+    return habia;
+  }
+
   /**
    * Texto fijo de la barra (AV-A): la detención, o null si no está detenida.
    * Los fijados no van (T33, F-A): se ven accionados en el lienzo.
@@ -197,6 +232,15 @@ export class SesionSimulacion {
     const id = this._mantenido!;
     this._mantenido = null;
     this.aplicar(soltar(this._sim, id));
+  }
+
+  /** Pausa, reanudar o paso (I1a): una operación que no es un clic. Devuelve si cambió la Pausa. */
+  private operar(sim: Simulacion): boolean {
+    const antes = this._sim.pausada;
+    this._nuevos = [];
+    this._rearmo = false;
+    this.aplicar(sim);
+    return this._sim.pausada !== antes;
   }
 
   private aplicar(sim: Simulacion): void {

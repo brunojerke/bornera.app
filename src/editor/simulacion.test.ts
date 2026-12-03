@@ -3,7 +3,7 @@
 // entrar y salir sin tocar el documento. Sin DOM (ajuste 4: un pulsador
 // mantenido no es un gesto para F5).
 import { describe, expect, it } from "vitest";
-import { corto, oscilante } from "../core/circuitos/sim";
+import { cadena, corto, oscilante } from "../core/circuitos/sim";
 import { inversion } from "../core/circuitos/inversion";
 import { marchaParada } from "../core/circuitos/marchaParada";
 import { serializar } from "../core/io";
@@ -14,8 +14,8 @@ import { f5CambiaModo } from "../ui/modo";
 import { Editor } from "./editor";
 import { SesionSimulacion, textoNoSimula } from "./simulacion";
 
-function sesion(h: Hoja): SesionSimulacion {
-  const r = SesionSimulacion.entrar(h);
+function sesion(h: Hoja, pausada = false): SesionSimulacion {
+  const r = SesionSimulacion.entrar(h, { pausada });
   if (!r.ok) throw new Error(`No entra: ${JSON.stringify(r.errores)}`);
   return r.sesion;
 }
@@ -42,6 +42,64 @@ function puntoDe(ed: Editor, id: string): { x: number; y: number } {
 }
 
 const ESCALA = 20;
+
+describe("SesionSimulacion: Pausa y Paso (I1a)", () => {
+  it("Mayús+clic deja apretado el pulsador (D5 B): un Paso con él apretado, y otro clic lo suelta", () => {
+    const { doc, comp } = marchaParada();
+    const s = sesion(doc.hojas[0]!);
+    expect([s.pausada, s.pendiente, s.paso(), s.pausar(), s.pausar()]).toEqual([false, false, false, true, false]);
+    expect(s.presionar(comp.s1, true)).toBe(true);
+    s.soltarBoton();
+    expect([s.fijados, s.pendiente, tension(s.sim, "K1")]).toEqual([[comp.s1], true, false]);
+    expect(s.paso()).toBe(true);
+    expect([s.fijados, s.pendiente, tension(s.sim, "K1"), encendida(s.sim, comp.h1)]).toEqual([[comp.s1], false, true, true]);
+    expect([s.paso(), s.nuevos]).toEqual([false, []]);
+    s.presionar(comp.s1, false);
+    expect([s.fijados, s.sim.pulsados.size, tension(s.sim, "K1")]).toEqual([[], 0, true]);
+    expect([s.reanudar(), s.pausada, s.reanudar()]).toEqual([true, false, false]);
+  });
+
+  it("con el botón mantenido, un Paso lo toma; soltar antes del Paso lo pierde (D5 B)", () => {
+    const { doc, comp } = marchaParada();
+    const s = sesion(doc.hojas[0]!, true);
+    s.presionar(comp.s1, false);
+    expect([s.mantenido, s.pendiente]).toEqual([comp.s1, true]);
+    s.soltarBoton();
+    expect([s.mantenido, s.pendiente, tension(s.sim, "K1")]).toEqual([null, false, false]);
+    s.presionar(comp.s1, false);
+    s.paso();
+    expect([s.mantenido, tension(s.sim, "K1")]).toEqual([comp.s1, true]);
+    s.perderVentana();
+    expect([s.mantenido, s.sim.pulsados.size, s.pendiente, tension(s.sim, "K1")]).toEqual([null, 0, false, true]);
+  });
+
+  it("entra en Pausa (D9 A); por pasos, la oscilación se detiene y lo avisa; Pausa y Play ya no responden", () => {
+    const s = sesion(oscilante().doc.hojas[0]!, true);
+    expect([s.pausada, s.pendiente, s.detenida, s.textoNuevos(), s.textoEstado()]).toEqual([true, true, false, null, null]);
+    expect([s.paso(), s.textoNuevos()]).toEqual([true, null]);
+    expect([s.paso(), s.textoNuevos(), s.detenida, s.pendiente]).toEqual([true, "Oscila: K1", true, false]);
+    expect([s.paso(), s.pausar(), s.reanudar(), s.nuevos]).toEqual([false, false, false, []]);
+    expect(s.textoEstado()).toBe("Simulación detenida: Oscila: K1 · F5 vuelve a Editar");
+  });
+
+  it("volver a Play mueve las que faltan, con sus avisos; el documento no cambia", () => {
+    const { doc, comp } = cadena();
+    const antes = serializar(doc);
+    const s = sesion(doc.hojas[0]!, true);
+    s.presionar(comp["s1"]!, true);
+    s.paso();
+    expect([tension(s.sim, "K1"), tension(s.sim, "K2"), s.pendiente]).toEqual([true, false, true]);
+    expect([s.reanudar(), s.pendiente, tension(s.sim, "K5")]).toEqual([true, false, true]);
+    expect(serializar(doc)).toBe(antes);
+  });
+
+  it("corto en Pausa (D6 A): se detiene en el mismo clic", () => {
+    const { doc, comp } = corto();
+    const s = sesion(doc.hojas[0]!, true);
+    s.presionar(comp["s1"]!, false);
+    expect([s.detenida, s.textoNuevos(), s.paso()]).toEqual([true, "Cortocircuito entre L y N", false]);
+  });
+});
 
 describe("SesionSimulacion: pulsar y soltar (D5-B)", () => {
   it("mantener S1 arranca K1 y H1; al soltar el botón retiene; S0 para", () => {

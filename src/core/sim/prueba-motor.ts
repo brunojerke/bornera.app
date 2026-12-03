@@ -23,6 +23,9 @@
 // un estado estable. El de sobrecorriente, como el térmico: el contacto 11-14
 // u 11-12 busca en cada cálculo un 51 disparado o un relé de fases con su
 // etiqueta.
+// I1a: Pausa y Paso con un generador que se frena antes de mover cada bobina
+// (no con datos guardados, como `motor.ts`): Play lo corre entero, un paso lo
+// sigue hasta la próxima bobina y un clic arranca otro.
 // Solo lo importan los tests: el código de la app no lo usa.
 import { buscarSimbolo } from "../symbols";
 import { compararEtiquetas, type Netlist } from "./netlist";
@@ -64,12 +67,15 @@ export class SimulacionLenta {
   private detenida: unknown = null;
   private avisos: unknown[] = [];
   private nuevos: unknown[] = [];
+  /** El recorrido, frenado antes de mover una bobina (I1a); null si no espera ninguna. */
+  private marcha: Generator<undefined, void> | null = null;
   private dados = new Set<string>();
   private ultimo: { conducen: boolean[]; encendidas: boolean[]; potencialDeRed: (number | null)[] };
 
   constructor(
     private readonly n: Netlist,
     private readonly tope: number = 2 * (n.bobinas.length + n.relesFases.length) + 50,
+    private pausada = false,
   ) {
     this.tension = n.bobinas.map(() => false);
     this.fases = n.relesFases.map(() => false);
@@ -130,6 +136,28 @@ export class SimulacionLenta {
     } else if (e !== undefined) this.estados.delete(p.comp);
     else this.estados.set(p.comp, "abierta");
     this.correr(previos);
+  }
+
+  /** En Pausa hay una bobina esperando (I1a). */
+  get espera(): boolean {
+    return this.marcha !== null;
+  }
+
+  pausar(): void {
+    this.nuevos = [];
+    if (!this.detenida) this.pausada = true;
+  }
+
+  reanudar(): void {
+    this.nuevos = [];
+    if (this.detenida) return;
+    this.pausada = false;
+    this.seguir();
+  }
+
+  paso(): void {
+    this.nuevos = [];
+    this.seguir();
   }
 
   foto(): FotoLenta {
@@ -343,9 +371,22 @@ export class SimulacionLenta {
   }
 
   private correr(previos: AvisoLento[] = []): void {
-    const n = this.n;
     this.nuevos = [...previos];
     this.avisos.push(...previos);
+    this.marcha = this.recorrer();
+    this.seguir();
+  }
+
+  /** Sigue el recorrido: en Pausa, hasta la próxima bobina por mover; si no, hasta el final. */
+  private seguir(): void {
+    while (this.marcha) {
+      if (this.marcha.next().done) this.marcha = null;
+      else if (this.pausada) return;
+    }
+  }
+
+  private *recorrer(): Generator<undefined, void> {
+    const n = this.n;
     const vistos: string[] = [];
     const cambiadas: number[] = [];
     let antes: number[] = [];
@@ -440,6 +481,8 @@ export class SimulacionLenta {
         this.detenida = { tipo: "tope", pasos: this.tope };
         break;
       }
+      this.asentar(r, false);
+      yield;
       vistos.push(clave);
       ultima = quieren[0]!;
       this.invertir(ultima);
@@ -449,6 +492,12 @@ export class SimulacionLenta {
       r = this.recalcular();
     }
     if (this.detenida) this.avisar(this.detenida as { tipo: string });
+    this.asentar(r, !this.detenida);
+  }
+
+  /** Lo que se ve con este cálculo: `estable`, también los avisos y la biestable de un estado estable. */
+  private asentar(r: ReturnType<SimulacionLenta["recalcular"]>, estable: boolean): void {
+    const n = this.n;
     // Electroválvulas (T40): la monoestable sigue a su carga; la biestable cambia solo en un estado estable.
     n.valvulas.forEach((v, i) => {
       const a = v.a >= 0 && r.encendidas[v.a]!;
@@ -456,7 +505,7 @@ export class SimulacionLenta {
         this.posiciones[i] = a;
         return;
       }
-      if (this.detenida) return;
+      if (!estable) return;
       const b = v.b >= 0 && r.encendidas[v.b]!;
       if (a && b) this.avisar({ tipo: "dos_bobinas", comp: v.comp, etiqueta: v.etiqueta });
       else if (a) this.posiciones[i] = true;
@@ -474,7 +523,7 @@ export class SimulacionLenta {
       return sec === "sin" ? "quieto" : sec === "falta" ? "falta" : sec === "directa" ? "horario" : "antihorario";
     });
     this.giros = estados.map((e) => (e === "horario" ? 1 : e === "antihorario" ? -1 : 0));
-    if (!this.detenida) {
+    if (estable) {
       estados.forEach((e, i) => {
         if (e !== "falta" || this.faltas[i]) return;
         const m = n.motores[i]!;

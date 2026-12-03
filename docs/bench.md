@@ -20,6 +20,26 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - Al final, el banco mide la copia de recuperación con 2000 + 3030 cables (F1 de T23), con la misma medición que «Medir la copia (F1)». En Chrome es informativa: F1 se juzga en WebView2 (`tests/bench/f1-webview2.mjs`).
 - **Escena oficial nueva desde `codosBanco` (2026-11-22).** La escena con cables (2000 + 3030) se tiende entera como W: 0 conexiones aparentes (antes 10 250) y ningún cable entra por el cuerpo (antes 1670). La usan B1–B14, B16, F1–F3 y S5, `npm run bench` (escenarios con cables), F1 de T23 y los `*-node.mjs`. **Un ABBA de un commit desde este contra uno anterior no compara la misma escena: se juzga con el criterio J-A** (`docs/plan-codosBanco.md`): B15 y S1–S4 con la regla de siempre (son el control); las filas con la escena, solo por su tope en A, y A − B informa.
 
+## Pausa y Paso en el motor (fase Interfaz, I1a) — 2026-12-03
+
+**Criterio escrito antes de medir** (`docs/plan-I1a.md` §3 y §4): ABBA en WebView2, `probar-webview2.mjs --exe=A,B --base-fase6b`, 3 bloques, fría + caliente, regla vigente. «Sube» en S7 o S8 → netbook antes de I1b.
+
+**Cómo se midió:** A = árbol de I1a sobre `85a2cf5` (`0.1.8-alpha.1`, sin cambios temporales); B = `v0.1.7-alpha.1` de un worktree sin editar (`src`, `src-tauri/src` y `tests` iguales a `85a2cf5`; `node_modules` enlazado, mismo directorio de Rust; ya borrado). `tauri build --no-bundle`. Edge 158. Enchufada, «Mejor rendimiento», sin otra Bornera ni ventanas de Edge; Configuración suspendida. En la 1.ª quedaba un Edge de humo sin ventana (0 ms de procesador), cerrado antes de la repetición.
+
+**Resultado: no pasó en la 1.ª (B11 máx. 9,0 → 10,2), pasó en la repetición; causa supuesta: ruido en los máximos.** La repetición la decidió Bruno, fuera de la regla de I1a, con las reglas fijadas antes (`plan-I1a.md` §8). El camino de B11 (rehacer en Editar) no usa lo que cambió I1a.
+
+| Fila | 1.ª (16:33–16:41): B → A | Repetición (16:57–17:05): B → A | Juicio |
+|---|---|---|---|
+| B11 máx. | 9,0 → **10,2** (sube) | 9,0 → 9,3 | igual |
+| Otras B | igual | igual; B2 1.º baja (11,6 → 10,1) | igual |
+| S7 mediana / máx. | 0,3 / 0,5 → 0,2 / 0,3 | 0,2 / 0,4 → 0,2 / 0,3 | pasa, no sube |
+| S8 máx. | 9,4 → 9,5 | 9,5 → 9,3 | pasa, no sube |
+| S6 máx. | 18,0 → 17,7 | 17,6 → 17,8 | pasa |
+| P1 / P2 | 0,6 / 147,1 → 0,6 / 145,8 | 0,5 / 145,6 → 0,6 / 144,2 | pasa |
+| F1 / F2 / F3 (A) | ≤ 3,1 / 73,4 / 82,8 | ≤ 3,2 / 68,4 / 65,0 | pasa |
+
+S8: 191 candidatas y 191 recálculos por clic en las dos.
+
 ## Netbook y PC el mismo día (fase 6b, C3) — 2026-12-03
 
 **Criterio escrito antes de medir:** `docs/netbook-fase6b.md` y `plan-fase6.md` §4. Mediana de las 3 calientes ≤ tope; máx. ≤ tope + máx(1 ms, 10 %) aparte. B por la mediana contra los topes de la netbook. Informan S1, P2, las frías y B10 (criterio de la C3 de 6a).

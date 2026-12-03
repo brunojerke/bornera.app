@@ -9,7 +9,7 @@ import { ARMADOS_SIM, BOBINAS_CADENA, CIRCUITOS_SIM, type NombreCircuitoSim } fr
 import { deserializar, serializar } from "../../src/core/io";
 import { validarHoja } from "../../src/core/model/cables";
 import { validar } from "../../src/core/model/validaciones";
-import { entrarSimulacion, pulsar, soltar, textoAvisoSim, type Simulacion } from "../../src/core/sim/motor";
+import { entrarSimulacion, paso, pulsar, soltar, textoAvisoSim, tocar, type AvisoSim, type Simulacion } from "../../src/core/sim/motor";
 import { desempaquetar } from "../../src/ui/brn";
 import { SesionSimulacion } from "../../src/editor/simulacion";
 
@@ -79,6 +79,52 @@ describe("tests/circuitos: los .brn de la simulación", () => {
     s = soltar(s, comp["s1"]!);
     expect([conTension(s), s.avisos]).toEqual([[], []]);
   });
+});
+
+// I1a: todos los `.brn` de referencia, por pasos, terminan igual que en Play.
+// Cada pulsador se aprieta, los que quedan apretados se sueltan y cada
+// protección se toca dos veces (en dos pasadas); después de cada clic, pasos hasta el final.
+describe("tests/circuitos: por pasos, igual que en Play (I1a)", () => {
+  for (const nombre of [...CIRCUITOS_SIM, "marcha-parada", "inversion", "inversion-potencia", "inversion-corto", "inversion-fases", "biblioteca2"]) {
+    it(`${nombre}.brn`, async () => {
+      const abierto = await desempaquetar(new Uint8Array(readFileSync(new URL(`./${nombre}.brn`, import.meta.url))));
+      if (!abierto.ok) throw new Error(`${nombre}: no se pudo descomprimir: ${abierto.error}`);
+      const r = deserializar(abierto.texto);
+      if (!r.ok) throw new Error(`${nombre}: no abre: ${JSON.stringify(r.errores)}`);
+      const hoja = r.documento.hojas[0]!;
+      const iniciarla = (pausada: boolean): Simulacion => {
+        const e = entrarSimulacion(hoja, { pausada });
+        if (!e.ok) throw new Error(`${nombre}: no entra: ${JSON.stringify(e.errores)}`);
+        return e.sim;
+      };
+      const sinLoPropio = (s: Simulacion) => ({ ...s, netlist: null, pausada: null, nuevos: null });
+      let play = iniciarla(false);
+      let pasos = iniciarla(true);
+      const { contactos, protecciones } = play.netlist;
+      const manuales = [...new Set(contactos.flatMap((c) => (c.accionamiento === "manual_momentaneo" || c.accionamiento === "manual_enclavado" ? [c.comp] : [])))];
+      const clic = (f: (s: Simulacion) => Simulacion) => {
+        play = f(play);
+        pasos = f(pasos);
+        terminar();
+      };
+      const terminar = () => {
+        const avisos: AvisoSim[] = [...pasos.nuevos];
+        for (let i = 0; pasos.enCurso; i++) {
+          if (i > 1000) throw new Error(`${nombre}: no termina.`);
+          pasos = paso(pasos);
+          avisos.push(...pasos.nuevos);
+        }
+        expect(sinLoPropio(pasos)).toEqual(sinLoPropio(play));
+        expect(avisos).toEqual(play.nuevos);
+      };
+      terminar();
+      for (const m of manuales) {
+        clic((s) => pulsar(s, m));
+        for (const p of [...protecciones, ...protecciones]) clic((s) => tocar(s, p.comp, { disparo: false, polo: 0 }));
+        clic((s) => soltar(s, m));
+      }
+    });
+  }
 });
 
 // «Pasa cuando» de la fase 5 (T32, paso 7): el núcleo pulsa y suelta sobre los

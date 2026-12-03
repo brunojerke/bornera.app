@@ -27,8 +27,8 @@ Una por sesión. Todas menos I0: humo `iN-*.mjs`, `npm test`, check y ABBA contr
 
 | Tarea | Qué toca | Riesgo | Tests y humo | Filas nuevas |
 |---|---|---|---|---|
-| I0 (Bruno) | P2 en la netbook, 3 aperturas, exe de D4 | variación entre aperturas | — | P2 informa |
-| I1a **SIM** (xhigh) | `motor.ts` y `simulacion.ts`: pausa y paso, sin botones. Versión `0.1.8-alpha.1`, sin tag | cambiar un resultado; S8 está al 88 % de su tope en la netbook | circuitos al azar: dar pasos hasta que nada cambie termina igual que Play (estado y avisos); carrera, oscila, corto | — |
+| I0 (Bruno) **hecha** | P2 en la netbook, 3 aperturas, exe de D4: son las de la C3 de la 6b con `v0.1.7-alpha.1`, **1226,2 / 1247,9 / 876,6** (mediana 1226,2; `docs/bench.md`). No se repite | variación entre aperturas | — | P2 informa |
+| I1a **SIM** (xhigh) **cerrada el 2026-12-03** (`plan-I1a.md`) | `motor.ts` y `simulacion.ts`: pausa y paso, sin botones. Versión `0.1.8-alpha.1`, sin tag. ABBA: no pasó en la 1.ª (B11 máx.), pasó en la repetición; S7 y S8 no suben | cambiar un resultado; S8 está al 88 % de su tope en la netbook | circuitos al azar: dar pasos hasta que nada cambie termina igual que Play (estado y avisos); carrera, oscila, corto | — |
 | I1b (alto) | Barra por grupos, Play / Pausa / Paso / Detener, texto de qué cambió, «Probar la fase Interfaz» y `--interfaz` | que no entre a 1024 | humo: 4 botones, teclas, `oscilante.brn` paso a paso | S9 |
 | I2 (alto) | Contorno de lo disparado y animación corta | dejar un bucle de dibujo | 0 cuadros al terminar; cancelar al salir; «oscila» igual que hoy | S10 |
 | I3 (alto) | Propiedades: contactos de la bobina, estado en Simular, secciones | panel largo a 600 px | estado de bobina, contacto, protección, motor; humo: en Simular no se edita | ninguna (S4) |
@@ -50,6 +50,8 @@ Release 0.1.8: aparte, con autorización.
 | S11a | Primera visita a una hoja de 2000 + cables, hasta nítido | 181,8 | 1000 | 1000 / K2 |
 | S11b | Volver a esa hoja, hasta nítido | 54,5 | 300 | S1 |
 | S12 | Entrar a Simular: escena de S6 en 4 hojas de 500 | 54,5 | 300 | S6 |
+
+**D13:** además de la memoria de JavaScript, se mide la memoria privada del proceso de WebView2 (mediana de 3 aperturas, PC); la regla del +50 % vale para las dos.
 
 **Memoria (I4a, ajuste 3):** se compara una hoja de 2000 + cables con esa misma escena partida en 4 hojas de 500, las 4 visitadas. Memoria de JavaScript tras liberar lo que no se usa, mediana de 3 aperturas, PC. Si con 4 hojas es **más de 50 %** mayor: **frenar y avisar** (D13 se vuelve a decidir).
 

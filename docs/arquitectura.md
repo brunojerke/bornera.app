@@ -123,6 +123,7 @@ Simulación **lógica por conectividad**, no analógica: alcanza para automatism
 6. **Actualizar contactos:** las bobinas energizadas cambian sus contactos asociados.
 7. **Repetir hasta estabilizar:** se vuelve al paso 2 hasta que nada cambie. Si el estado de las bobinas se repite o se pasa el tope (en la implementación, 2 × bobinas + 50 cambios), es un circuito oscilante (un relé que se corta a sí mismo): se avisa en vez de colgar el programa.
    > Nota (2026-11-21, T30): el motor está en `src/core/sim/motor.ts` sobre la netlist de T28 (`netlist.ts`), con el criterio de `docs/plan-fase5.md` y `docs/plan-T30.md`. Difiere de este esquema: cambia una bobina por iteración (la de etiqueta menor, D2-B) y avisa carreras; un estado de bobinas repetido es oscilación; el tope es 2 × bobinas + 50 cambios («No se estabilizó en N pasos»); corto u oscilación detienen la simulación (D3-A), sin fusibles por ahora. Una carga se enciende con potenciales distintos y al menos uno fase. La app lo usa desde T32.
+   > Nota (2026-12-03, I1a): el motor tiene Pausa y Paso. En Pausa, un clic se aplica y las bobinas esperan; un Paso mueve una sola bobina. Por pasos se llega al mismo estado y a los mismos avisos que en Play. Los botones y las teclas, en I1b (`docs/plan-I1a.md`).
 
 **Detalles importantes:**
 

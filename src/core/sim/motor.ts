@@ -79,6 +79,20 @@
 //   siempre y disparado acciona sus 11-14 y 11-12. Los contactos 11-14 y
 //   11-12 con la etiqueta de otra cosa (una K, un térmico), como los 95-96 y
 //   97-98 con la de un relé, quedan en reposo (ajuste 1).
+// - Pausa y Paso (I1a; D1, D5 B, D6, D7 y D9 A, D-I1a-1 A, docs/plan-I1a.md):
+//   la iteración son dos funciones. `mirar` recalcula y ve qué bobinas tienen
+//   que cambiar, con todo lo que eso trae (carrera, corto y su disparo,
+//   estable, oscila, tope); `mover` cambia la de etiqueta menor. Una vuelta es
+//   `mover` y `mirar`. Play mira y da vueltas hasta que nada cambie. En Pausa,
+//   entrar, un clic o un toque solo miran: se aplican y las bobinas esperan;
+//   `paso` da una vuelta y `reanudar`, las que faltan. Como el paso termina
+//   mirando, la protección dispara en el mismo clic o paso (D6 A) y la
+//   oscilación detiene en el paso que repite el estado (D7 A). Lo que la
+//   iteración recuerda entre pasos está en `enCurso`; un clic empieza otro
+//   recorrido (D-I1a-1 A), como en Play. Con bobinas esperando no salen los
+//   avisos de estado estable (serie, dos bobinas, falta de fase, relé de
+//   fases) y la biestable queda donde estaba: así, por pasos se llega al mismo
+//   estado y a los mismos avisos que en Play.
 //
 // No lee el reloj: el límite es la cantidad de cambios. Sin DOM.
 
@@ -160,12 +174,30 @@ export interface Simulacion {
   /** Por polo de `netlist.contactos` (interno): 1 abre la protección (modo 3) o acciona el contacto del térmico (modo 4). */
   readonly forzado: Uint8Array;
   readonly detenida: Detencion | null;
+  /** En Pausa (I1a): entrar, pulsar, soltar y tocar se aplican y las bobinas esperan. */
+  readonly pausada: boolean;
+  /** Solo en Pausa con bobinas esperando (I1a, interno): lo que la iteración recuerda hasta el próximo paso. */
+  readonly enCurso: Recorrido | null;
   /** Todos los de esta entrada a Simular, en el orden en que salieron; sin repetir, salvo la falta de fase (T43), el disparo y el fundido (T44) y el disparo por corto (T45). */
   readonly avisos: readonly AvisoSim[];
-  /** Los que sumó la última operación (entrar, pulsar o soltar). */
+  /** Los que sumó la última operación (entrar, pulsar, soltar, tocar, paso o reanudar). */
   readonly nuevos: readonly AvisoSim[];
   /** Claves de los avisos ya dados (interno). */
   readonly vistos: ReadonlySet<string>;
+}
+
+/** Lo que la iteración recuerda entre una vuelta y la siguiente (avisos de carrera y oscila, y el tope). */
+export interface Recorrido {
+  /** Estado de bobinas → cuántos de `cambios` había al pasar por él. */
+  readonly visitados: Map<string, number>;
+  /** Las bobinas que cambiaron, en orden, desde el último disparo por corto. */
+  readonly cambios: number[];
+  /** Cambios de bobina en todo el recálculo: los que cuenta el tope (un disparo no lo reinicia). */
+  hechos: number;
+  /** Las que tenían que cambiar en la última mirada. */
+  anteriores: number[];
+  /** De `anteriores`, la que cambia (o la que cambió, hasta la mirada siguiente); -1 si ninguna. */
+  cambiada: number;
 }
 
 /** Estado de una protección que no está cerrada (T44). */
@@ -654,10 +686,138 @@ function estadoDe(sim: Simulacion): readonly boolean[] {
 /** El estado de las protecciones (T44) con que se recalcula. */
 type Protecciones = Pick<Simulacion, "protecciones" | "fundidos" | "forzado">;
 
+/** Un recálculo en marcha (I1a): `mirar` y `mover` lo cambian y `cerrar` arma la simulación. */
+interface Curso {
+  /** La simulación de la que sale la operación. */
+  readonly base: Simulacion;
+  readonly pre: Pre;
+  readonly pulsados: ReadonlySet<string>;
+  /** El estado de la iteración: bobinas y relés de fases (`estadoDe`). */
+  readonly tension: boolean[];
+  // Las protecciones solo cambian acá por un corto (T45): solo abren.
+  protecciones: Simulacion["protecciones"];
+  fundidos: Simulacion["fundidos"];
+  forzado: Uint8Array;
+  readonly vistos: Set<string>;
+  readonly nuevos: AvisoSim[];
+  readonly recorrido: Recorrido;
+  /** El último cálculo; null antes de la primera mirada. */
+  calc: Calculo | null;
+  detenida: Detencion | null;
+}
+
+/** Arma el recálculo desde `tension0` (no la cambia). */
+function abrir(base: Simulacion, pulsados: ReadonlySet<string>, tension0: readonly boolean[], prot: Protecciones, primeros: readonly AvisoSim[], recorrido: Recorrido): Curso {
+  return {
+    base,
+    pre: preparar(base.netlist),
+    pulsados,
+    tension: tension0.slice(),
+    protecciones: prot.protecciones,
+    fundidos: prot.fundidos,
+    forzado: prot.forzado,
+    vistos: new Set(base.vistos),
+    nuevos: [...primeros],
+    recorrido,
+    calc: null,
+    detenida: null,
+  };
+}
+
+/** Da un aviso una sola vez por entrada (`claveAviso`). */
+function avisar(c: Curso, a: AvisoSim): void {
+  const k = claveAviso(a);
+  if (c.vistos.has(k)) return;
+  c.vistos.add(k);
+  c.nuevos.push(a);
+}
+
 /**
- * Itera desde `tension0` (el estado de la iteración: bobinas y relés de fases,
- * `estadoDe`) con los pulsados y las protecciones dados hasta estable o detenido. `primeros`: los avisos de la operación que van antes que
- * los del recálculo (el disparo o el fundido, T44).
+ * Recalcula y mira (I1a): carrera con lo que cambió antes, corto (dispara y
+ * vuelve a mirar, o detiene), estable, oscila y tope. Devuelve si queda una
+ * bobina por mover: es `recorrido.cambiada`.
+ */
+function mirar(c: Curso): boolean {
+  const { pre, pulsados, tension, recorrido: r } = c;
+  const n = c.base.netlist;
+  const conReles = n.relesFases.length > 0;
+  let calc = (c.calc = calcular(n, pre, pulsados, tension, c.forzado));
+  for (;;) {
+    const quieren: number[] = [];
+    for (let g = 0; g < tension.length; g++) if (calc.deseado[g] !== tension[g]) quieren.push(g);
+    // Con relés de fases (T46), por el orden natural de etiquetas; sin ellos, las bobinas ya están en ese orden.
+    if (conReles) quieren.sort((x, y) => pre.rango[x]! - pre.rango[y]!);
+    for (const q of r.anteriores) {
+      if (q !== r.cambiada && !quieren.includes(q)) avisar(c, { tipo: "carrera", etiquetas: [pre.etiquetas[r.cambiada]!, pre.etiquetas[q]!] });
+    }
+    if (calc.corto) {
+      // T45: dispara la que lo corta, con estas bobinas (M2-A); si algún grupo no tiene, se detiene como antes.
+      const disparos = cortarCorto(n, pre, pulsados, tension, c.forzado, calc);
+      if (disparos === null) {
+        c.detenida = avisoCorto(n, calc);
+        return false;
+      }
+      const copiaP = new Map(c.protecciones);
+      const copiaF = new Map(c.fundidos);
+      for (const d of disparos) {
+        const p = n.protecciones[d.k]!;
+        if (p.clase === "fusible") copiaF.set(p.comp, new Set([...(copiaF.get(p.comp) ?? []), ...d.polos]));
+        else copiaP.set(p.comp, "disparada");
+      }
+      c.protecciones = copiaP;
+      c.fundidos = copiaF;
+      c.forzado = armarForzado(n, pre, copiaP, copiaF);
+      calc = c.calc = calcular(n, pre, pulsados, tension, c.forzado);
+      for (const d of disparos) c.nuevos.push(avisoDisparo(n, calc, d));
+      // Con otras protecciones es otro circuito: un estado de bobinas de antes no es un ciclo, ni hay carrera que comparar.
+      r.visitados.clear();
+      r.cambios.length = 0;
+      r.anteriores = [];
+      r.cambiada = -1;
+      continue;
+    }
+    if (quieren.length === 0) {
+      for (const a of avisosSerie(n, pre, calc)) avisar(c, a);
+      return false;
+    }
+    const clave = tension.map((t) => (t ? "1" : "0")).join("");
+    const desde = r.visitados.get(clave);
+    if (desde !== undefined) {
+      const enCiclo = new Set(r.cambios.slice(desde));
+      c.detenida = { tipo: "oscila", etiquetas: [...enCiclo].sort((a, b) => pre.rango[a]! - pre.rango[b]!).map((g) => pre.etiquetas[g]!) };
+      return false;
+    }
+    if (r.hechos >= c.base.tope) {
+      c.detenida = { tipo: "tope", pasos: c.base.tope };
+      return false;
+    }
+    r.visitados.set(clave, r.cambios.length);
+    r.anteriores = quieren;
+    r.cambiada = quieren[0]!;
+    return true;
+  }
+}
+
+/** Cambia la bobina que toca (I1a), la que dejó la última mirada. */
+function mover(c: Curso): void {
+  const r = c.recorrido;
+  c.tension[r.cambiada] = !c.tension[r.cambiada];
+  r.cambios.push(r.cambiada);
+  r.hechos++;
+}
+
+/** Una vuelta de la iteración: mueve una bobina y mira. Devuelve si queda otra por mover. */
+function vuelta(c: Curso): boolean {
+  mover(c);
+  return mirar(c);
+}
+
+/**
+ * Recalcula desde `tension0` (el estado de la iteración: bobinas y relés de
+ * fases, `estadoDe`) con los pulsados y las protecciones dados: hasta estable
+ * o detenido o, en Pausa (I1a), sin mover bobinas. Es otro recorrido (D-I1a-1
+ * A). `primeros`: los avisos de la operación que van antes que los del
+ * recálculo (el disparo o el fundido, T44).
  */
 function resolver(
   base: Simulacion,
@@ -666,99 +826,33 @@ function resolver(
   prot: Protecciones = base,
   primeros: readonly AvisoSim[] = [],
 ): Simulacion {
+  const c = abrir(base, pulsados, tension0, prot, primeros, { visitados: new Map(), cambios: [], hechos: 0, anteriores: [], cambiada: -1 });
+  let sigue = mirar(c);
+  if (!base.pausada) while (sigue) sigue = vuelta(c);
+  return cerrar(c, sigue, base.pausada);
+}
+
+/** Retoma el recorrido de una simulación en Pausa con bobinas esperando (I1a), en una copia: `sim` no cambia. */
+function retomar(sim: Simulacion, r: Recorrido): Curso {
+  return abrir(sim, sim.pulsados, estadoDe(sim), sim, [], { ...r, visitados: new Map(r.visitados), cambios: r.cambios.slice() });
+}
+
+/** La simulación que queda. `sigue`: hay bobinas esperando (solo en Pausa, I1a); entonces, como detenida, no es un estado estable. */
+function cerrar(c: Curso, sigue: boolean, pausada: boolean): Simulacion {
+  const { base, pre, tension, detenida, nuevos } = c;
   const n = base.netlist;
-  const pre = preparar(n);
-  // Las protecciones solo cambian aquí por un corto (T45): solo abren.
-  let protecciones = prot.protecciones;
-  let fundidos = prot.fundidos;
-  let forzado = prot.forzado;
-  const tension = tension0.slice();
-  const vistos = new Set(base.vistos);
-  const nuevos: AvisoSim[] = [...primeros];
-  const avisar = (a: AvisoSim) => {
-    const k = claveAviso(a);
-    if (vistos.has(k)) return;
-    vistos.add(k);
-    nuevos.push(a);
-  };
-
-  // `visitados`: estado de bobinas → cuántos de `cambios` había al pasar por él.
-  const visitados = new Map<string, number>();
-  const cambios: number[] = [];
-  /** Cambios de bobina en todo el recálculo: los que cuenta el tope (un disparo no lo reinicia). */
-  let hechos = 0;
-  let anteriores: number[] = [];
-  let cambiada = -1;
-  let calc = calcular(n, pre, pulsados, tension, forzado);
-  let detenida: Detencion | null = null;
-
+  const calc = c.calc!;
   const conReles = n.relesFases.length > 0;
-  for (;;) {
-    const quieren: number[] = [];
-    for (let g = 0; g < tension.length; g++) if (calc.deseado[g] !== tension[g]) quieren.push(g);
-    // Con relés de fases (T46), por el orden natural de etiquetas; sin ellos, las bobinas ya están en ese orden.
-    if (conReles) quieren.sort((x, y) => pre.rango[x]! - pre.rango[y]!);
-    for (const q of anteriores) {
-      if (q !== cambiada && !quieren.includes(q)) avisar({ tipo: "carrera", etiquetas: [pre.etiquetas[cambiada]!, pre.etiquetas[q]!] });
-    }
-    if (calc.corto) {
-      // T45: dispara la que lo corta, con estas bobinas (M2-A); si algún grupo no tiene, se detiene como antes.
-      const disparos = cortarCorto(n, pre, pulsados, tension, forzado, calc);
-      if (disparos === null) {
-        detenida = avisoCorto(n, calc);
-        break;
-      }
-      const copiaP = new Map(protecciones);
-      const copiaF = new Map(fundidos);
-      for (const d of disparos) {
-        const p = n.protecciones[d.k]!;
-        if (p.clase === "fusible") copiaF.set(p.comp, new Set([...(copiaF.get(p.comp) ?? []), ...d.polos]));
-        else copiaP.set(p.comp, "disparada");
-      }
-      protecciones = copiaP;
-      fundidos = copiaF;
-      forzado = armarForzado(n, pre, protecciones, fundidos);
-      calc = calcular(n, pre, pulsados, tension, forzado);
-      for (const d of disparos) nuevos.push(avisoDisparo(n, calc, d));
-      // Con otras protecciones es otro circuito: un estado de bobinas de antes no es un ciclo, ni hay carrera que comparar.
-      visitados.clear();
-      cambios.length = 0;
-      anteriores = [];
-      cambiada = -1;
-      continue;
-    }
-    if (quieren.length === 0) {
-      for (const a of avisosSerie(n, pre, calc)) avisar(a);
-      break;
-    }
-    const clave = tension.map((t) => (t ? "1" : "0")).join("");
-    const desde = visitados.get(clave);
-    if (desde !== undefined) {
-      const enCiclo = new Set(cambios.slice(desde));
-      detenida = { tipo: "oscila", etiquetas: [...enCiclo].sort((a, b) => pre.rango[a]! - pre.rango[b]!).map((g) => pre.etiquetas[g]!) };
-      break;
-    }
-    if (hechos >= base.tope) {
-      detenida = { tipo: "tope", pasos: base.tope };
-      break;
-    }
-    visitados.set(clave, cambios.length);
-    cambiada = quieren[0]!;
-    tension[cambiada] = !tension[cambiada];
-    cambios.push(cambiada);
-    hechos++;
-    anteriores = quieren;
-    calc = calcular(n, pre, pulsados, tension, forzado);
-  }
-  if (detenida) avisar(detenida);
+  const estable = detenida === null && !sigue;
+  if (detenida) avisar(c, detenida);
 
   const posiciones = n.valvulas.map((v, i) => {
     const antes = base.posiciones[i] ?? false;
     const conA = v.a >= 0 && calc.encendidas[v.a]!;
     if (!v.biestable) return conA;
-    if (detenida) return antes;
+    if (!estable) return antes;
     const conB = v.b >= 0 && calc.encendidas[v.b]!;
-    if (conA && conB) avisar({ tipo: "dos_bobinas", comp: v.comp, etiqueta: v.etiqueta });
+    if (conA && conB) avisar(c, { tipo: "dos_bobinas", comp: v.comp, etiqueta: v.etiqueta });
     return conA === conB ? antes : conA;
   });
 
@@ -766,7 +860,7 @@ function resolver(
   const estados = n.motores.map((m) => estadoMotor(m, pre, calc));
   const giros = estados.map((e): Giro => (e === 1 ? 1 : e === -1 ? -1 : 0));
   let faltas = base.faltas;
-  if (!detenida) {
+  if (estable) {
     faltas = estados.map((e) => e === FALTA);
     faltas.forEach((f, i) => {
       if (!f || base.faltas[i]) return;
@@ -778,7 +872,7 @@ function resolver(
   // Relés de fases (T46): avisan al pasar a falta o a invertida, solo en un estado estable (ajuste 4: mientras oscila, nada).
   const B = n.bobinas.length;
   let estadoFases = base.estadoFases;
-  if (!detenida && conReles) {
+  if (estable && conReles) {
     estadoFases = n.relesFases.map((r) => secuenciaDe(r.redes, pre, calc));
     estadoFases.forEach((e, i) => {
       if (e === base.estadoFases[i] || (e !== FALTA && e !== -1)) return;
@@ -790,7 +884,7 @@ function resolver(
   return {
     netlist: n,
     tope: base.tope,
-    pulsados,
+    pulsados: c.pulsados,
     tension: conReles ? tension.slice(0, B) : tension,
     fases: conReles ? tension.slice(B) : SIN_FASES,
     estadoFases,
@@ -803,22 +897,26 @@ function resolver(
     }),
     giros,
     faltas,
-    protecciones,
-    fundidos,
-    forzado,
+    protecciones: c.protecciones,
+    fundidos: c.fundidos,
+    forzado: c.forzado,
     detenida,
+    pausada,
+    enCurso: sigue ? c.recorrido : null,
     avisos: [...base.avisos, ...nuevos],
     nuevos,
-    vistos,
+    vistos: c.vistos,
   };
 }
 
 export interface OpcionesSimulacion {
   /** Cambios de bobina permitidos en cada recálculo. Por defecto, `topePorDefecto`. */
   tope?: number;
+  /** Entra ya en Pausa (I1a, D9 A): las bobinas que el reposo movería esperan. */
+  pausada?: boolean;
 }
 
-/** Entra a Simular sobre una netlist: todo suelto, las protecciones cerradas (D-6b-11), bobinas sin tensión, y recalcula (el reposo puede mover bobinas). */
+/** Entra a Simular sobre una netlist: todo suelto, las protecciones cerradas (D-6b-11), bobinas sin tensión, y recalcula (el reposo puede mover bobinas; en Pausa, esperan). */
 export function iniciar(n: Netlist, opciones: OpcionesSimulacion = {}): Simulacion {
   const vacia: Simulacion = {
     netlist: n,
@@ -837,6 +935,8 @@ export function iniciar(n: Netlist, opciones: OpcionesSimulacion = {}): Simulaci
     fundidos: new Map(),
     forzado: preparar(n).ceros,
     detenida: null,
+    pausada: opciones.pausada ?? false,
+    enCurso: null,
     avisos: [],
     nuevos: [],
     vistos: new Set(),
@@ -866,6 +966,30 @@ export function soltar(sim: Simulacion, ...comps: string[]): Simulacion {
   const quedan = new Set(sim.pulsados);
   for (const c of sueltos) quedan.delete(c);
   return resolver(sim, quedan, estadoDe(sim));
+}
+
+// ── Pausa y Paso (I1a) ──────────────────────────────────────────────────────
+
+/** Pasa a Pausa: lo que sigue se aplica y las bobinas esperan. Detenida, o ya en Pausa, no hace nada. */
+export function pausar(sim: Simulacion): Simulacion {
+  if (sim.detenida || sim.pausada) return igual(sim);
+  return { ...sim, pausada: true, nuevos: [] };
+}
+
+/** Sale de Pausa: da las vueltas que faltan, con el mismo recorrido de los pasos. Detenida, o sin Pausa, no hace nada. */
+export function reanudar(sim: Simulacion): Simulacion {
+  if (sim.detenida || !sim.pausada) return igual(sim);
+  if (sim.enCurso === null) return { ...sim, pausada: false, nuevos: [] };
+  const c = retomar(sim, sim.enCurso);
+  while (vuelta(c));
+  return cerrar(c, false, false);
+}
+
+/** Un Paso: mueve una bobina (la de etiqueta menor) y mira. Sin bobinas esperando (o detenida, o sin Pausa) no hace nada. */
+export function paso(sim: Simulacion): Simulacion {
+  if (sim.enCurso === null) return igual(sim);
+  const c = retomar(sim, sim.enCurso);
+  return cerrar(c, vuelta(c), true);
 }
 
 /** Los pulsadores de la netlist (contactos a mano): los únicos que `pulsar` aprieta. */
