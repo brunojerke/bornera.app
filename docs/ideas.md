@@ -4,6 +4,7 @@ Ideas anotadas por Bruno. No son tareas ni tienen plan: cuando una entra en una 
 
 ## Orden de la hoja de ruta
 - **Orden** (Bruno, 2026-11-27): 6a (cerrada) → biblioteca 2 (cerrada, 2026-11-28) → 6b → temporizadores → Automatización industrial → instrumentos y analógicos. Desde el 2026-11-28 (Bruno), 6c va entre 6b y temporizadores (`docs/plan-fase6b.md`).
+- **Orden nuevo** (Bruno, 2026-11-28 y 2026-12-03): 6b (cerrada, C4 2026-12-03) → fase Interfaz → 6c → temporizadores → Fluídica → Automatización industrial → instrumentos y analógicos. Las fases 7 (Exportación) y 8 (Distribución) siguen sin ubicar.
 - Las fases 7 (Exportación) y 8 (Distribución) quedan sin ubicar.
 - Versiones (D12 de `docs/plan-fase6.md`, cambiada el 2026-11-27): `0.1.6` estable sale al cerrar 6a y 6b sale como `0.1.7`.
 
@@ -12,7 +13,7 @@ Ideas anotadas por Bruno. No son tareas ni tienen plan: cuando una entra en una 
 
 ## Notas para la release 0.1.7
 De la fila C1 de `docs/plan-biblioteca2.md`, tal como están:
-- (a) «0.1.6 rechaza un .brn con G o T cableados; con los tipos de T40 se supone igual (mismo mecanismo, no verificado)»
+- (a) «0.1.6 rechaza un .brn con G o T cableados; con los tipos de T40 se supone igual» (verificado en C1 de 6b, abajo)
 - (b) «Arreglo: la copia de una vez podía colgarse sin fin (plazo de 1 s, 8ad3886); el bug está en la 0.1.6»
 
 De `docs/plan-fase6b.md` (ajuste 5 de Bruno, 2026-11-28):
@@ -70,12 +71,18 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
 ## Fase interfaz
 - **Animación al disparar** (Bruno, 2026-11-28, T45): que el disparo de una protección (por un clic o por un corto) se note con una animación corta, sin dejar un bucle de dibujo (CLAUDE.md: redibujar solo ante cambios).
 - **Contorno de lo disparado distinto del de «oscila»** (Bruno, 2026-11-28, T45): hoy la protección disparada o fundida y las bobinas que oscilan llevan el mismo contorno en `--conflicto` (en el tema oscuro, magenta). Darle a lo disparado un color o un trazo propio.
-- **Cuándo:** en una fase de interfaz, sin fecha.
+- **Orden aprobado** (Bruno, 2026-12-03): 1) barra de íconos y botones de simular (play, pausa, paso); 2) panel de Propiedades; 3) varias hojas a la vez (pestañas; formato de archivo y redes entre hojas). Los puntos naranjas de los bornes quedan como están.
+- **Cuándo:** después de 6b, antes de 6c.
 
 ## Temporizadores (fase propia)
 - **Qué:** temporizadores en la simulación. El motor de simulación necesita un reloj (D3-A de `docs/plan-fase6.md`).
 - **Suma (Bruno, 2026-11-28):** disparo por falta de fase con retardo. En 6b el guardamotor y el térmico no se disparan solos por falta de fase (necesitan corriente y tiempo).
 - **Cuándo:** después de 6c (desde el 2026-11-28; antes, después de 6b).
+
+## Fluídica (fase propia)
+- **Qué** (Bruno, 2026-12-03): neumática y electroneumática. Tubos como dominio aparte de los cables (aire sí o no por vía). Símbolos ISO 1219: cilindro de simple y doble efecto, válvulas 3/2 y 5/2, fuente de aire, escape, regulador. El vástago tarda en moverse, así que necesita el reloj de Temporizadores. Acople con lo que ya existe: la bobina de la EV mueve la válvula y el vástago acciona el final de carrera.
+- **Más adelante:** hidráulica con caudal y presión reales.
+- **Cuándo:** después de Temporizadores, junto a Automatización industrial o antes.
 
 ## Automatización industrial
 - **Qué:** PLC, módulos DI/DO, ciclo de scan y ladder; las rampas del variador y del arrancador.

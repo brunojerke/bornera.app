@@ -379,6 +379,9 @@ Ocho fases en orden; cada una termina con algo que funciona y un criterio concre
      - Nota (2026-11-28, T46): relé de control de fases y relé de sobrecorriente, hechos (nota de T46 en «Motor de simulación»).
      - Nota (2026-11-29, T47): banco de 6b, «Probar la fase 6b» con S7 y S8 (nota de T47 en «Renderizado y rendimiento»). Sigue C1.
      - Nota (2026-11-29, C1): el «Pasa cuando» de 6b, cumplido en la PC: prueba a mano de Bruno, `npm run circuito` con la base nueva `inversion-fases` (`inversionFases()`, archivo congelado `tests/circuitos/inversion-fases.brn`) y `formato-v1/` igual; ABBA final contra `c516f44`: pasa (`docs/bench.md`). Un `.brn` con símbolos de 6b cableados no abre en 0.1.6 (verificado; nota (d) en `docs/ideas.md`). Sigue C2 (`0.1.7-alpha.1`), C3 (netbook).
+   - Nota (2026-12-03, C4): **6b cerrada** (plan en `docs/plan-fase6b.md`; netbook y PC pasan con el `.msi` de `0.1.7-alpha.1`, `docs/netbook-fase6b.md`). La biblioteca tiene 53 símbolos.
+     - **Simula 6b:** el motor trifásico gira con tres fases distintas y muestra el sentido (estrella y triángulo en el de 6 bornes; falta de fase avisa); las protecciones se abren, cierran, disparan y rearman a mano, y el térmico corta por el mando; un corto dispara la protección que lo corta (TM, guardamotor o fusible) y la simulación sigue; relé de control de fases y relé de sobrecorriente con sus contactos 11-14 y 11-12.
+     - **C1:** circuito a mano y base `inversion-fases`; ABBA final contra `c516f44`, pasa. **C2:** `0.1.7-alpha.1`, borrador sin publicar. **C3:** netbook y PC el mismo día, pasa; B10 informa, P2 de la netbook (+44 %) queda pendiente en `docs/ideas.md`. Sigue C5 (`0.1.7`).
 7. **Exportación:** PDF vectorial con rótulo y marco, SVG y PNG.
    - Pasa cuando: el PDF de un circuito de prueba se imprime correcto en A4.
 8. **Distribución:** instalador Tauri (Windows y Linux) y versión PWA.
@@ -389,6 +392,8 @@ Ocho fases en orden; cada una termina con algo que funciona y un criterio concre
 > Nota (2026-11-16): Bruno eligió el PLC simulado con ladder básico como fase propia, después de la fase 5. El PLC genérico como símbolo iría después de la fase 4. Esas ideas, el rótulo del plano y el hardware real por USB están en `docs/ideas.md`. La hoja de ruta se actualiza cuando se planeen.
 
 > Nota (2026-11-27): orden elegido por Bruno desde acá: 6a → biblioteca 2 → 6b → temporizadores → Automatización industrial (PLC y ladder) → instrumentos y analógicos. Las fases 7 (Exportación) y 8 (Distribución) quedan **sin ubicar**. El detalle de cada una está en `docs/ideas.md`. Nota (2026-11-28): biblioteca 2 cerrada (C1); sigue 6b.
+
+> Nota (2026-12-03, C4 de 6b): orden nuevo de Bruno: 6b (cerrada) → Interfaz → 6c → temporizadores → Fluídica → Automatización industrial → instrumentos y analógicos. Las fases 7 y 8 siguen **sin ubicar**. Detalle en `docs/ideas.md`.
 
 ## Prompts de arranque: fase 1
 
