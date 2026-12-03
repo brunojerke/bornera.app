@@ -29,6 +29,8 @@ export interface ColoresContenido {
   neutro?: string;
   /** En Simular: el relleno de una lámpara encendida o una bobina con tensión. Opcional: sin él, el de los bornes. */
   encendida?: string;
+  /** En Simular en Pausa (I1b): el contorno de las bobinas que esperan el Paso. Opcional: sin él, el de los bornes. */
+  espera?: string;
 }
 
 /** Lo que el contenido necesita saber del cuadro que se está dibujando. */
@@ -86,6 +88,8 @@ export interface ComponenteEscena extends Colocacion {
   encendido?: true;
   /** En Simular, con la simulación detenida (D3-A, M-A): la bobina oscila; contorno a rayas en `conflicto`. */
   marcado?: true;
+  /** En Simular, en Pausa (I1b): la bobina espera el Paso; contorno a rayas en `espera`. */
+  espera?: true;
   /**
    * En Simular (T43): el motor trifásico gira, 1 horario y −1 antihorario (el
    * sentido de la simulación); se suma su flecha (`primitivasGiro`).
@@ -218,9 +222,9 @@ function rellenarCuerpo(r: Renderer, c: ComponenteEscena, color: string): void {
  *
  * En Simular (T33) cada componente puede venir con su estado: accionado (se
  * dibuja su geometría accionada), encendido (el cuerpo relleno, debajo del
- * trazo), girando (T43: con su flecha) o marcado (contorno a rayas en
- * `conflicto`). Los marcados solo se
- * buscan con `marcados`: en Editar no cuestan una lectura.
+ * trazo), girando (T43: con su flecha), marcado (contorno a rayas en
+ * `conflicto`) o esperando el Paso (I1b: contorno a rayas en `espera`). Los
+ * dos solo se buscan con `marcados`: en Editar no cuestan una lectura.
  */
 export function dibujarComponentes(
   r: Renderer,
@@ -250,11 +254,14 @@ export function dibujarComponentes(
     }
   }
   dibujarContornos(r, colores.aviso ?? colores.borne, g, componentes, indices, n, conAviso);
-  if (marcados) dibujarContornos(r, colores.conflicto ?? colores.borne, g, componentes, indices, n, conMarca);
+  if (!marcados) return;
+  dibujarContornos(r, colores.conflicto ?? colores.borne, g, componentes, indices, n, conMarca);
+  dibujarContornos(r, colores.espera ?? colores.borne, g, componentes, indices, n, enEspera);
 }
 
 const conAviso = (c: ComponenteEscena) => c.conAviso === true;
 const conMarca = (c: ComponenteEscena) => c.marcado === true;
+const enEspera = (c: ComponenteEscena) => c.espera === true;
 
 /** Separación entre el cuerpo del símbolo y su contorno de aviso, en unidades. */
 export const MARGEN_CONTORNO = 0.25;
@@ -266,7 +273,7 @@ const rayasContorno: number[] = [];
 
 /**
  * Contorno a rayas sobre el cuerpo de cada componente con `conAviso` (T19,
- * opción P), o con la marca de la detención (T33, M-A): todas las rayas en un
+ * opción P), con la marca de la detención (T33, M-A) o esperando el Paso (I1b): todas las rayas en un
  * solo trazo, en `color`. Las cuentas van en línea (sin cajas ni objetos por
  * componente). Lo llama `dibujarComponentes` solo con las marcas de bornes
  * visibles. Devuelve cuántas rayas dibujó.

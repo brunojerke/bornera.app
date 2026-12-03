@@ -19,7 +19,7 @@ export default async function (p, comprobar) {
     const cv = document.querySelector("canvas[aria-label^=Lienzo]"); ed.vista.camara.zoom = 1; ed.vista.camara.centrar(0, 0, cv.clientWidth, cv.clientHeight); ed.vista.invalidar(); })()`);
   await p.tecla(...F5);
   await esperar(50);
-  comprobar("F5 pasa a Simular", await p.evaluar(`document.querySelector(".modo button.simular").getAttribute("aria-pressed") === "true"`));
+  comprobar("F5 pasa a Simular", await p.evaluar(`document.querySelector(".estado .modo.simulando") !== null`));
   const doc = await documento();
 
   await p.clic(await p.punto(0, 0));

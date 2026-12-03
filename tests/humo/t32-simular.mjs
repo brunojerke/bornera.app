@@ -40,7 +40,7 @@ export default async function (p, comprobar) {
 
 async function probar(p, comprobar, carpeta) {
   const tecla = ([key, code, vk], mods = 0) => p.tecla(key, code, vk, mods);
-  const modo = () => p.evaluar(`document.querySelector(".modo button.simular").getAttribute("aria-pressed") === "true" ? "simular" : "editar"`);
+  const modo = () => p.evaluar(`document.querySelector(".estado .modo.simulando") !== null ? "simular" : "editar"`);
   const titulo = () => p.evaluar("document.title");
   const aviso = () => p.evaluar(`document.querySelector(".avisos").textContent.trim()`);
   const estado = () => p.evaluar(`document.querySelector(".pista-herramienta")?.textContent.trim() ?? ""`);

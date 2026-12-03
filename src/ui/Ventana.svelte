@@ -12,7 +12,7 @@
   import { OPCIONES_OPTIMIZADAS, type OpcionesCapas } from "../render/capas";
   import { SIN_SELECCION, type DiagnosticoArrastre, type ResumenSeleccion } from "../editor/editor";
   import { abrirAlSeleccionar, DURACION_AVISO_MS } from "./propiedades";
-  import { esAtajoModo, f5CambiaModo, otroModo } from "./modo";
+  import { atajoSimulacion, botonesSimulacion, esAtajoModo, f5CambiaModo, otroModo, type EstadoSesion } from "./modo";
   import { hayModal } from "../editor/punteros";
   import { Editor } from "../editor/editor";
   import { onMount, tick, untrack } from "svelte";
@@ -27,6 +27,7 @@
   import { probarFase5 as correrFase5 } from "./probarFase5";
   import { probarFase6 as correrFase6 } from "./probarFase6";
   import { probarFase6b as correrFase6b } from "./probarFase6b";
+  import { probarInterfaz as correrInterfaz } from "./probarInterfaz";
   import { medirCopia as correrMedirCopia, motor } from "./medirCopia";
   import { Autoguardado, avisoFallo } from "./autoguardado";
   import { abrirBase, almacenIndexedDB, candadosWebLocks, idInstancia, motivoFallo, type AlmacenCopias } from "./respaldo";
@@ -83,8 +84,10 @@
   let tituloDocumento = $state("");
   /** Errores y avisos de las validaciones (T19) del editor a la vista; null en las escenas que no se editan. */
   let cuentaAvisos = $state.raw<{ errores: number; avisos: number } | null>(null);
-  /** En Simular (T32), la detención para la barra; null si no hay (los fijados se ven en el lienzo, T33). */
+  /** En Simular (T32), la detención para la barra o, en Pausa (I1b), las que esperan; null si no hay (los fijados se ven en el lienzo, T33). */
   let estadoSimulacion = $state<string | null>(null);
+  /** La sesión de Simular, para los botones (I1b); null en Editar o sin editor. */
+  let sesion = $state.raw<EstadoSesion | null>(null);
   /** Nombre del archivo actual; null en un documento que nunca se guardó. */
   let archivoActual = $state<string | null>(null);
   /** Diálogo de archivo abierto ("No se puede guardar"…); null si no hay. */
@@ -483,6 +486,8 @@
   const probarFase6 = () => probarFase("Probar la fase 6", correrFase6);
   /** «Probar la fase 6b» (T47): lo de la fase 6 más S7 y S8 (solo el motor, escena de potencia 2000). */
   const probarFase6b = () => probarFase("Probar la fase 6b", correrFase6b);
+  /** «Probar la fase Interfaz» (I1b): lo de la fase 6b más S9 (un Paso con dibujo en la cadena de 100). */
+  const probarInterfaz = () => probarFase("Probar la fase Interfaz", correrInterfaz);
 
   async function probarFase(titulo: string, correr: (progreso: (t: string) => void) => Promise<string>) {
     // No en Simular (T32, paso 5).
@@ -543,18 +548,40 @@
    * Cambia de modo (F5 o los botones). Entrar a Simular (T32, D4-A) arma la
    * sesión del editor a la vista: con errores avisa cuáles y queda en Editar.
    * Salir la descarta, también con algo apretado; el documento queda igual.
+   * Con `pausada` entra en Pausa (I1b, D9 A).
    */
-  function cambiarModo(m: Modo) {
+  function cambiarModo(m: Modo, pausada = false) {
     if (m === modo) return;
     panel?.confirmar();
     if (m === "simular") {
-      const noEntra = lienzo.entrarSimulacion();
+      const noEntra = lienzo.entrarSimulacion(pausada);
       if (noEntra) {
         avisar(noEntra);
         return;
       }
     } else lienzo.salirSimulacion();
     modo = m;
+  }
+
+  const botones = $derived(botonesSimulacion(modo, sesion, editorActivo !== null));
+
+  /** Play: entra a Simular o sale de Pausa; ya en Play no hace nada. */
+  function play() {
+    if (modo === "editar") cambiarModo("simular");
+    else if (botones.pausa.marcado) lienzo.reanudarSimulacion();
+  }
+
+  /** Pausa (botón y F6): entra en Pausa, pasa a Pausa o vuelve a Play (D-I1b-2 A). */
+  function pausa() {
+    if (!botones.pausa.activo) return;
+    if (modo === "editar") cambiarModo("simular", true);
+    else if (botones.pausa.marcado) lienzo.reanudarSimulacion();
+    else lienzo.pausarSimulacion();
+  }
+
+  /** Paso (botón y F8): solo en Pausa con bobinas esperando. */
+  function paso() {
+    if (botones.paso.activo) lienzo.pasoSimulacion();
   }
 
   function alTecla(e: KeyboardEvent) {
@@ -564,6 +591,13 @@
     if (esAtajoModo(e)) {
       e.preventDefault();
       if (f5CambiaModo({ repetida: e.repeat, modal: hayModal(), gesto: lienzo?.enGesto() ?? false })) cambiarModo(otroModo(modo));
+      return;
+    }
+    // F6 y F8 (I1b, D11 A): como F5, también con el foco en un campo; la tecla es siempre nuestra.
+    const sim = atajoSimulacion(e);
+    if (sim) {
+      e.preventDefault();
+      if (f5CambiaModo({ repetida: e.repeat, modal: hayModal(), gesto: lienzo?.enGesto() ?? false })) (sim === "pausa" ? pausa : paso)();
       return;
     }
     // Ctrl+S, Ctrl+Mayús+S, Ctrl+O y Ctrl+N: también con el foco en el campo
@@ -618,7 +652,11 @@
 <div class="ventana">
   <BarraSuperior
     {modo}
-    oncambiarmodo={cambiarModo}
+    {botones}
+    onplay={play}
+    onpausa={pausa}
+    onpaso={paso}
+    ondetener={() => cambiarModo("editar")}
     {zoom}
     puedeGuardar={editorActivo !== null && modo === "editar"}
     puedeExportar={editorActivo !== null}
@@ -648,6 +686,7 @@
     onprobarfase5={probarFase5}
     onprobarfase6={probarFase6}
     onprobarfase6b={probarFase6b}
+    onprobarinterfaz={probarInterfaz}
     onmedircopia={medirCopia}
     oncopias={verCopias}
   />
@@ -674,6 +713,7 @@
       bind:tituloDocumento
       bind:cuentaAvisos
       bind:estadoSimulacion
+      bind:sesion
       bind:activo={editorActivo}
       {modo}
       {escena}

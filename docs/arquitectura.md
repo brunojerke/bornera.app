@@ -124,6 +124,7 @@ Simulación **lógica por conectividad**, no analógica: alcanza para automatism
 7. **Repetir hasta estabilizar:** se vuelve al paso 2 hasta que nada cambie. Si el estado de las bobinas se repite o se pasa el tope (en la implementación, 2 × bobinas + 50 cambios), es un circuito oscilante (un relé que se corta a sí mismo): se avisa en vez de colgar el programa.
    > Nota (2026-11-21, T30): el motor está en `src/core/sim/motor.ts` sobre la netlist de T28 (`netlist.ts`), con el criterio de `docs/plan-fase5.md` y `docs/plan-T30.md`. Difiere de este esquema: cambia una bobina por iteración (la de etiqueta menor, D2-B) y avisa carreras; un estado de bobinas repetido es oscilación; el tope es 2 × bobinas + 50 cambios («No se estabilizó en N pasos»); corto u oscilación detienen la simulación (D3-A), sin fusibles por ahora. Una carga se enciende con potenciales distintos y al menos uno fase. La app lo usa desde T32.
    > Nota (2026-12-03, I1a): el motor tiene Pausa y Paso. En Pausa, un clic se aplica y las bobinas esperan; un Paso mueve una sola bobina. Por pasos se llega al mismo estado y a los mismos avisos que en Play. Los botones y las teclas, en I1b (`docs/plan-I1a.md`).
+   > Nota (2026-12-03, I1b): la barra tiene Play, Pausa, Paso y Detener; gris lo que no se puede usar. Se puede entrar en Pausa desde Editar. En Pausa, la bobina que espera el Paso lleva un contorno verde a rayas y la barra dice qué cambió y quién espera. El contorno solo se anota en Simular (`EscenaEditable.estadoComponente`): editar no lo paga (`docs/plan-I1b.md`).
 
 **Detalles importantes:**
 
@@ -177,7 +178,7 @@ La interfaz tiene que ser cómoda en una pantalla de 1024×600: lienzo grande, p
 
 > Nota (2026-11-12; ubicación decidida por Bruno el 2026-11-13): copiar/pegar, etiquetado automático, referencias cruzadas y validaciones en vivo quedaron fuera del criterio de la fase 3. Forman la **fase 3b**, como T16–T19, después de la fase 3 y antes de la 4: ver `docs/plan-fase3b.md` (T16 en `docs/archivo/plan-T16.md`). T16 (copiar y pegar) está hecha desde el 2026-11-13 y T17 (etiquetado automático), T17b (contacto auxiliar NC) y T18 (referencias cruzadas) desde el 2026-11-14. T19 (validaciones en vivo) está hecha desde el 2026-11-16 (nota del 2026-11-16). La fase 3b quedó **cerrada el 2026-11-17**: inversión de giro a mano, banco y netbook con `0.1.4-alpha.1` pasan (`docs/plan-cierre-3b.md`, `docs/netbook-fase3b.md`). No hay release: `0.1.4` sale al cerrar la fase 4 (cambio de Bruno, 2026-11-17).
 
-**Atajos principales:** F5 alterna editar/simular, Ctrl+N nuevo, Ctrl+O abre, Ctrl+S guarda, Ctrl+Mayús+S guarda como, Ctrl+P exporta PDF (con la exportación, fase 7), Esc cancela la herramienta actual. Tema claro y oscuro.
+**Atajos principales:** F5 entra a Simular o detiene, F6 pausa o vuelve a Play (desde Editar entra en Pausa), F8 da un Paso, Ctrl+N nuevo, Ctrl+O abre, Ctrl+S guarda, Ctrl+Mayús+S guarda como, Ctrl+P exporta PDF (con la exportación, fase 7), Esc cancela la herramienta actual. Tema claro y oscuro.
 
 ## Renderizado y rendimiento
 

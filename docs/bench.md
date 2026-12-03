@@ -20,6 +20,28 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - Al final, el banco mide la copia de recuperación con 2000 + 3030 cables (F1 de T23), con la misma medición que «Medir la copia (F1)». En Chrome es informativa: F1 se juzga en WebView2 (`tests/bench/f1-webview2.mjs`).
 - **Escena oficial nueva desde `codosBanco` (2026-11-22).** La escena con cables (2000 + 3030) se tiende entera como W: 0 conexiones aparentes (antes 10 250) y ningún cable entra por el cuerpo (antes 1670). La usan B1–B14, B16, F1–F3 y S5, `npm run bench` (escenarios con cables), F1 de T23 y los `*-node.mjs`. **Un ABBA de un commit desde este contra uno anterior no compara la misma escena: se juzga con el criterio J-A** (`docs/plan-codosBanco.md`): B15 y S1–S4 con la regla de siempre (son el control); las filas con la escena, solo por su tope en A, y A − B informa.
 
+## Botones de Play, Pausa, Paso y Detener (fase Interfaz, I1b) — 2026-12-03
+
+**Criterio escrito antes de medir** (`docs/plan-I1b.md` §4): ABBA en WebView2, `probar-webview2.mjs --exe=A,B --interfaz`, 3 bloques, fría + caliente, regla vigente. S9 solo por tope.
+
+**Cómo se midió:** A = árbol de I1b sobre `aa30070` (`0.1.8-alpha.1`); B = `07fc1bf` de un worktree sin editar, el mismo exe las dos veces. Edge 158, enchufada, «Mejor rendimiento», 0 `msedge`, sin otra Bornera; Configuración suspendida.
+
+**Resultado: no pasó en la 1.ª (B2 1.º 10,25 → 11,3), se sacó la comparación en Editar y pasó en la repetición.** La causa de la suba no está probada: en Node, el deshacer de B2 da lo mismo antes y después (`plan-I1b.md` §8). La repetición la decidió Bruno, con las reglas fijadas antes.
+
+| Fila | 1.ª (18:32–18:40): B → A | Repetición (18:53–19:00): B → A | Juicio |
+|---|---|---|---|
+| B2 1.º | 10,25 → **11,3** (sube) | 10,5 → 10,4 | igual |
+| B2 2.º (informa) | 10,3 → 11,8 | 11,9 → 10,9 | igual |
+| Otras B | igual | igual | igual |
+| S9 cuadro / gesto (A) | 3,3 / 3,6 | 3,2 / 3,4 | pasa (6,0 / 18,2) |
+| S7 mediana / máx. | 0,3 / 0,4 → 0,3 / 0,4 | 0,2 / 0,4 → 0,3 / 0,5 | pasa |
+| S8 máx. | 9,6 → 9,3 | 9,4 → 9,7 | pasa |
+| S6 máx. | 18,1 → 18,1 | 17,8 → 17,6 | pasa |
+| P1 / P2 | 0,6 / 147,8 → 0,6 / 148,4 | 0,6 / 145,8 → 0,6 / 149,6 | pasa |
+| F1 / F2 / F3 (A) | ≤ 3,1 / 67,6 / 66,3 | ≤ 5,2 / 66,4 / 65,6 | pasa |
+
+`npm run bench` no se corrió: no anda con este Edge (`plan-I1b.md` §10).
+
 ## Pausa y Paso en el motor (fase Interfaz, I1a) — 2026-12-03
 
 **Criterio escrito antes de medir** (`docs/plan-I1a.md` §3 y §4): ABBA en WebView2, `probar-webview2.mjs --exe=A,B --base-fase6b`, 3 bloques, fría + caliente, regla vigente. «Sube» en S7 o S8 → netbook antes de I1b.

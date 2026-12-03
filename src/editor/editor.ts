@@ -138,6 +138,7 @@ import { ConsultaEscena } from "./consultaEscena";
 import { HerramientaCable } from "./herramientas/cable";
 import { HerramientaColocar, type ModoColocar, type Previa } from "./herramientas/colocar";
 import { HerramientaSeleccionar, radioExtremo, TOLERANCIA_PX, type ExtremoAgarrable } from "./herramientas/seleccionar";
+import type { OpcionesSimulacion } from "../core/sim/motor";
 import { SesionSimulacion } from "./simulacion";
 import { aplicarDibujo, dibujoDe, type DibujoSimulacion } from "./dibujoSimulacion";
 import { objetivoEn, radioBorne, type Objetivo } from "./objetivo";
@@ -710,11 +711,12 @@ export class Editor {
   /**
    * Entra a Simular (F5, D4-A): termina la herramienta activa y arma la sesión
    * sobre la hoja. Con errores no entra y los devuelve; si entra, null. Es la
-   * entrada que mide S1 (S-A); `marcar`, como en `entrarSimulacion`.
+   * entrada que mide S1 (S-A); `marcar`, como en `entrarSimulacion`. Con
+   * `opciones.pausada` entra en Pausa (I1b, D9 A).
    */
-  entrarSimulacion(marcar?: () => void): readonly Aviso[] | null {
+  entrarSimulacion(marcar?: () => void, opciones: OpcionesSimulacion = {}): readonly Aviso[] | null {
     this.cancelarHerramienta();
-    const r = SesionSimulacion.entrar(this.documento.hojas[this.hoja] ?? { nombre: "", componentes: [], cables: [] }, {}, marcar);
+    const r = SesionSimulacion.entrar(this.documento.hojas[this.hoja] ?? { nombre: "", componentes: [], cables: [] }, opciones, marcar);
     if (!r.ok) return r.errores;
     this._simulacion = r.sesion;
     // T33 (I-A): el estado se dibuja y se rehace la escena entera.
@@ -831,6 +833,29 @@ export class Editor {
   /** La ventana perdió el foco (M-A): se suelta el mantenido; los fijados siguen. */
   perderVentanaSimulacion(): boolean {
     if (!this._simulacion?.perderVentana()) return false;
+    this.actualizarDibujoSim();
+    this.alCambiarSimulacion?.();
+    return true;
+  }
+
+  /** Pasa a Pausa (I1b). Devuelve si cambió algo. */
+  pausarSimulacion(): boolean {
+    return this.operarSimulacion((s) => s.pausar());
+  }
+
+  /** Vuelve a Play (I1b): se mueven las bobinas que esperaban. Devuelve si cambió algo. */
+  reanudarSimulacion(): boolean {
+    return this.operarSimulacion((s) => s.reanudar());
+  }
+
+  /** Un Paso (I1b): se mueve una bobina y se dibuja lo que cambió. Devuelve si cambió algo. */
+  pasoSimulacion(): boolean {
+    return this.operarSimulacion((s) => s.paso());
+  }
+
+  private operarSimulacion(operar: (s: SesionSimulacion) => boolean): boolean {
+    const s = this._simulacion;
+    if (!s || !operar(s)) return false;
     this.actualizarDibujoSim();
     this.alCambiarSimulacion?.();
     return true;

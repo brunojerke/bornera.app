@@ -39,7 +39,7 @@ const CUADROS_MAX = 500;
 const respirar = () => new Promise((r) => setTimeout(r, 0));
 
 /** Espera a que termine R11 en reposo (los tramos corren con `setTimeout`). */
-async function esperarR11(ed: Editor): Promise<void> {
+export async function esperarR11(ed: Editor): Promise<void> {
   while (ed.avisos.enReposoR11) await respirar();
 }
 
@@ -48,7 +48,7 @@ async function esperarR11(ed: Editor): Promise<void> {
  * `centro` (por defecto, la escena entera). El Editor invalida sobre estas
  * capas (T33): lo que dibuja F5 o un pulsar llega igual que a la Vista.
  */
-function lienzoAl31(ed: Editor, ancho: number, alto: number, centro: Caja | null = ed.escena.caja) {
+export function lienzoAl31(ed: Editor, ancho: number, alto: number, centro: Caja | null = ed.escena.caja) {
   const lienzo = document.createElement("canvas");
   lienzo.width = ancho;
   lienzo.height = alto;
@@ -131,7 +131,7 @@ function medirS1(banco: BancoMando, ancho: number, alto: number): Promise<Muestr
 }
 
 /** Caja que rodea las bobinas con esas etiquetas (para centrar la cámara en la cadena). */
-function cajaBobinas(ed: Editor, etiquetas: readonly string[]): Caja {
+export function cajaBobinas(ed: Editor, etiquetas: readonly string[]): Caja {
   const quedan = new Set(etiquetas);
   let caja: Caja | null = null;
   for (const c of ed.documento.hojas[0]!.componentes) {

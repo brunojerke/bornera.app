@@ -371,3 +371,70 @@ describe("Editor: giro del motor trifásico (T43)", () => {
     expect([ed.puedeDeshacer, ed.puedeRehacer]).toEqual(deshacer);
   });
 });
+
+describe("Editor: Pausa y Paso (I1b)", () => {
+  const espera = (ed: Editor, id: string) => ed.escena.obtener(id)!.espera === true;
+
+  it("la bobina que espera lleva el contorno de espera; el Paso lo saca y rehace solo esa región", () => {
+    const { doc, comp } = marchaParada();
+    const ed = new Editor(doc);
+    const antes = serializar(doc);
+    const v = conVista(ed);
+    expect(ed.entrarSimulacion(undefined, { pausada: true })).toBeNull();
+    expect([espera(ed, comp.k1Bobina), ed.pasoSimulacion()]).toEqual([false, false]);
+    ed.presionarPulsador(comp.s1, true);
+    expect([espera(ed, comp.k1Bobina), flags(ed, comp.k1Bobina).encendido, flags(ed, comp.k1Bobina).marcado]).toEqual([true, true, false]);
+    v.estados = [];
+    expect(ed.pasoSimulacion()).toBe(true);
+    expect([espera(ed, comp.k1Bobina), v.estados.length, v.estados[0]!.length > 0]).toEqual([false, 1, true]);
+    expect(v.estados[0]).not.toContainEqual(ed.escena.caja);
+    cablesAlDia(ed);
+    expect([ed.pausarSimulacion(), ed.reanudarSimulacion(), ed.pausarSimulacion()]).toEqual([false, true, true]);
+    ed.salirSimulacion();
+    expect([ed.pausarSimulacion(), ed.reanudarSimulacion(), ed.pasoSimulacion(), ed.escena.conEstadoSimulacion]).toEqual([false, false, false, false]);
+    expect(serializar(doc)).toBe(antes);
+  });
+
+  it("volver a Play y salir de Simular sacan el contorno", () => {
+    for (const salir of [(ed: Editor) => void ed.reanudarSimulacion(), (ed: Editor) => ed.salirSimulacion()]) {
+      const { doc, comp } = marchaParada();
+      const ed = new Editor(doc);
+      ed.entrarSimulacion(undefined, { pausada: true });
+      ed.presionarPulsador(comp.s1);
+      expect(espera(ed, comp.k1Bobina)).toBe(true);
+      salir(ed);
+      expect(espera(ed, comp.k1Bobina)).toBe(false);
+    }
+  });
+
+  it("oscilante: espera en cada Paso; detenida, ninguna espera y la que oscila va marcada (nunca las dos)", () => {
+    const { doc, comp } = oscilante();
+    const ed = new Editor(doc);
+    ed.entrarSimulacion(undefined, { pausada: true });
+    const k1 = comp["k1"]!;
+    const ver = () => [espera(ed, k1), flags(ed, k1).marcado];
+    const vistos = [ver()];
+    for (let i = 0; i < 2; i++) {
+      ed.pasoSimulacion();
+      vistos.push(ver());
+    }
+    expect(vistos).toEqual([
+      [true, false],
+      [true, false],
+      [false, true],
+    ]);
+  });
+
+  it("el contorno va en el color de espera, aparte del de conflicto", () => {
+    const { doc, comp } = marchaParada();
+    const ed = new Editor(doc);
+    ed.entrarSimulacion(undefined, { pausada: true });
+    ed.presionarPulsador(comp.s1);
+    const trazos = (d: unknown[][]) => d.filter((l) => l[0] === "estilo").map((l) => (l[1] as { trazo?: string }).trazo);
+    const llamadas: unknown[][] = [];
+    const r = new Proxy({} as Renderer, { get: (_, n) => (...a: unknown[]) => llamadas.push([n, ...a]) });
+    ed.escena.dibujar(r, { escala: 20, colores: { simbolo: "#000", borne: "#f00", conflicto: "#a1a", espera: "#0a0" }, visible: ed.escena.caja!, detalle: { ...DETALLE_COMPLETO } });
+    expect(trazos(llamadas)).toContain("#0a0");
+    expect(trazos(llamadas)).not.toContain("#a1a");
+  });
+});

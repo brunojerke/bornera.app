@@ -50,7 +50,7 @@ export default async function (p, comprobar) {
   const etiquetaPrevia = () => p.evaluar("bornera.editor.herramienta?.etiqueta ?? null");
   const notas = () => p.evaluar(`[...document.querySelectorAll("${NOTAS} .nota")].map((e) => e.textContent.trim())`);
   const aviso = () => p.evaluar(`document.querySelector(".avisos")?.textContent.trim() ?? ""`);
-  const modo = () => p.evaluar(`document.querySelector(".modo button.simular").getAttribute("aria-pressed") === "true" ? "simular" : "editar"`);
+  const modo = () => p.evaluar(`document.querySelector(".estado .modo.simulando") !== null ? "simular" : "editar"`);
   const seleccionar = (ids) => p.evaluar(`bornera.editor.seleccionarIds(${JSON.stringify(ids)})`);
   const colocar = (tipo, x, y, etiqueta) =>
     p.evaluar(`(() => { const { editor, comandos: c } = bornera;

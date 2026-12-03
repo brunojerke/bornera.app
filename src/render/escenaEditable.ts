@@ -609,7 +609,7 @@ export class EscenaEditable implements Contenido {
   simulando = false;
   /** Lugares de los componentes con estado de simulación (accionado, encendido o marcado). */
   private readonly conEstado = new Set<number>();
-  /** Lugares con la marca de la detención (M-A): sin ninguno, los contornos de la marca no se buscan. */
+  /** Lugares con la marca de la detención (M-A) o esperando el Paso (I1b): sin ninguno, esos contornos no se buscan. */
   private readonly conMarca = new Set<number>();
 
   constructor(componentes: Iterable<[string, ComponenteEscena]> = [], opciones: OpcionesEscena = {}) {
@@ -765,19 +765,26 @@ export class EscenaEditable implements Contenido {
    * Cambia el estado de un componente. Devuelve su caja de dibujo si cambió;
    * ninguna si no está, es el mismo o está oculto.
    */
-  estadoComponente(id: string, e: { accionado: boolean; encendido: boolean; marcado: boolean; giro?: 1 | -1 }): readonly Caja[] {
+  estadoComponente(id: string, e: { accionado: boolean; encendido: boolean; marcado: boolean; espera?: true; giro?: 1 | -1 }): readonly Caja[] {
     const n = this.lugarDe.get(id);
     if (n === undefined) return [];
     const c = this.lugares[n]!;
-    if ((c.accionado === true) === e.accionado && (c.encendido === true) === e.encendido && (c.marcado === true) === e.marcado && c.giro === e.giro) return [];
-    const { accionado: _a, encendido: _e, marcado: _m, giro: _g, ...resto } = c;
+    if ((c.accionado === true) === e.accionado && (c.encendido === true) === e.encendido && (c.marcado === true) === e.marcado && c.espera === e.espera && c.giro === e.giro)
+      return [];
+    const { accionado: _a, encendido: _e, marcado: _m, espera: _p, giro: _g, ...resto } = c;
     const nuevo: ComponenteEscena = resto;
     if (e.accionado) nuevo.accionado = true;
     if (e.encendido) nuevo.encendido = true;
     if (e.marcado) nuevo.marcado = true;
+    if (e.espera) nuevo.espera = true;
     if (e.giro !== undefined) nuevo.giro = e.giro;
     this.lugares[n] = nuevo;
     this.anotarEstado(n, nuevo);
+    // «Espera el Paso» solo entra por acá (en Simular): `anotarEstado` corre también al editar, y ahí no cuesta nada.
+    if (e.espera) {
+      this.conEstado.add(n);
+      this.conMarca.add(n);
+    }
     return this.ocultos.has(n) ? [] : [this.cajas[n]!];
   }
 
@@ -785,7 +792,7 @@ export class EscenaEditable implements Contenido {
   limpiarEstado(): void {
     this.cables.limpiarClases();
     for (const n of this.conEstado) {
-      const { accionado: _a, encendido: _e, marcado: _m, giro: _g, ...resto } = this.lugares[n]!;
+      const { accionado: _a, encendido: _e, marcado: _m, espera: _p, giro: _g, ...resto } = this.lugares[n]!;
       this.lugares[n] = resto;
     }
     this.conEstado.clear();

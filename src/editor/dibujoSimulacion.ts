@@ -10,6 +10,9 @@
 //   (T43, con su sentido), la protección disparada o con un polo fundido
 //   (T44, D-6b-10 A: contorno en `--conflicto`, como lo que oscila) y, con la
 //   simulación detenida por oscilación, las bobinas que oscilan (M-A).
+// - En Pausa (I1b, D-I1b-1 C): las bobinas y los relés de fases que esperan el
+//   Paso, con contorno a rayas en `--sim-espera`. Nunca junto con lo que
+//   oscila: detenida, no espera ninguna.
 // - Cada cambio toca solo lo que cambió (D8-A): `aplicarDibujo` compara el
 //   dibujo de antes con el nuevo y devuelve las cajas a rehacer.
 //
@@ -24,6 +27,8 @@ export interface EstadoDibujo {
   accionado: boolean;
   encendido: boolean;
   marcado: boolean;
+  /** Espera el Paso (I1b); si no, no está. */
+  espera?: true;
   /** El motor trifásico gira (T43): 1 horario, −1 antihorario; quieto, no está. */
   giro?: 1 | -1;
 }
@@ -83,6 +88,10 @@ export function dibujoDe(sim: Simulacion): DibujoSimulacion {
     const oscilan = new Set(d.etiquetas);
     for (const b of n.bobinas) if (oscilan.has(b.etiqueta)) for (const k of b.cargas) estado(n.cargas[k]!.comp).marcado = true;
   }
+  for (const g of sim.enCurso?.anteriores ?? []) {
+    if (g >= n.bobinas.length) estado(n.relesFases[g - n.bobinas.length]!.comp).espera = true;
+    else for (const k of n.bobinas[g]!.cargas) estado(n.cargas[k]!.comp).espera = true;
+  }
   return { clases, componentes, cables: n.redes.map((r) => r.cables) };
 }
 
@@ -107,7 +116,7 @@ export function aplicarDibujo(escena: EscenaEditable, antes: DibujoSimulacion | 
   };
   for (const [id, e] of despues.componentes) {
     const a = antes?.componentes.get(id) ?? REPOSO;
-    if (a.accionado !== e.accionado || a.encendido !== e.encendido || a.marcado !== e.marcado || a.giro !== e.giro) poner(id, e);
+    if (a.accionado !== e.accionado || a.encendido !== e.encendido || a.marcado !== e.marcado || a.espera !== e.espera || a.giro !== e.giro) poner(id, e);
   }
   if (antes) for (const id of antes.componentes.keys()) if (!despues.componentes.has(id)) poner(id, REPOSO);
   return cajas;

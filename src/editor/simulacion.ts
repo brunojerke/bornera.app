@@ -20,7 +20,8 @@
 // - Pausa y Paso (I1a, docs/plan-I1a.md): en Pausa los clics son los mismos
 //   (D5 B: el botón mantiene y Mayús+clic fija) y se aplican, pero las bobinas
 //   esperan; `paso` mueve una y `reanudar`, las que faltan. Se puede entrar ya
-//   en Pausa (D9 A, `opciones.pausada`). Los botones y las teclas, en I1b.
+//   en Pausa (D9 A, `opciones.pausada`). El texto de la barra (I1b,
+//   docs/plan-I1b.md §2) dice qué movió el último Paso y cuáles esperan.
 // - Lo que ve el usuario (V-A, AV-A): los avisos nuevos de cada operación
 //   (`nuevos`) y un texto fijo con la detención (`textoEstado`). Desde T33
 //   (F-A) los fijados ya no van en la barra: el lienzo los dibuja accionados
@@ -49,6 +50,32 @@ import {
   type Toque,
 } from "../core/sim/motor";
 
+/** Una bobina (o relé de fases) que espera el Paso (I1b): `entra` o cae. */
+export interface Pendiente {
+  readonly etiqueta: string;
+  readonly entra: boolean;
+}
+
+/** Las que esperan, en orden: la primera es la que mueve el próximo Paso. Sin Pausa o sin ninguna, vacía. */
+export function pendientesDe(sim: Simulacion): readonly Pendiente[] {
+  const { bobinas, relesFases } = sim.netlist;
+  const B = bobinas.length;
+  return (sim.enCurso?.anteriores ?? []).map((g) =>
+    g < B ? { etiqueta: bobinas[g]!.etiqueta, entra: !sim.tension[g] } : { etiqueta: relesFases[g - B]!.etiqueta, entra: !sim.fases[g - B] },
+  );
+}
+
+/** Cuántas de las que esperan nombra el texto de la barra; del resto dice cuántas son. */
+const ESPERAN_A_LA_VISTA = 3;
+
+/** «Espera K1 (entra)», «Esperan K1 (entra) y K2 (cae)» o «Nada espera». */
+export function textoEsperan(pendientes: readonly Pendiente[]): string {
+  if (pendientes.length === 0) return "Nada espera";
+  const nombres = pendientes.slice(0, ESPERAN_A_LA_VISTA).map((p) => `${p.etiqueta || "sin etiqueta"} (${p.entra ? "entra" : "cae"})`);
+  if (pendientes.length > ESPERAN_A_LA_VISTA) nombres.push(`${pendientes.length - ESPERAN_A_LA_VISTA} más`);
+  return `${pendientes.length === 1 ? "Espera" : "Esperan"} ${listaY(nombres)}`;
+}
+
 export type EntradaSesion = { readonly ok: true; readonly sesion: SesionSimulacion } | { readonly ok: false; readonly errores: readonly Aviso[] };
 
 /** Texto de la barra cuando F5 no entra (D4-A): las etiquetas repetidas que lo impiden. */
@@ -71,6 +98,9 @@ export class SesionSimulacion {
   private _nuevos: AvisoSim[] = [];
   /** La última operación rearmó o repuso una protección (T44, ajuste 3). */
   private _rearmo = false;
+  /** Pasos dados desde el último clic (I1b) y lo que movió el último; 0 y null si ninguno. */
+  private _pasos = 0;
+  private _movida: Pendiente | null = null;
 
   private constructor(sim: Simulacion) {
     this._sim = sim;
@@ -209,18 +239,27 @@ export class SesionSimulacion {
 
   /** Un Paso (I1a): se mueve una bobina; lo apretado sigue apretado. Devuelve si cambió algo: sin bobinas esperando no hace nada. */
   paso(): boolean {
-    const habia = this.pendiente;
+    const mueve = pendientesDe(this._sim)[0] ?? null;
+    const pasos = this._pasos;
+    const movida = this._movida;
     this.operar(paso(this._sim));
-    return habia;
+    this._pasos = mueve ? pasos + 1 : pasos;
+    this._movida = mueve ?? movida;
+    return mueve !== null;
   }
 
   /**
-   * Texto fijo de la barra (AV-A): la detención, o null si no está detenida.
-   * Los fijados no van (T33, F-A): se ven accionados en el lienzo.
+   * Texto fijo de la barra (AV-A): la detención; en Pausa (I1b), qué movió el
+   * último Paso y cuáles esperan; en Play, null. Los fijados no van (T33,
+   * F-A): se ven accionados en el lienzo.
    */
   textoEstado(): string | null {
     const d = this._sim.detenida;
-    return d ? `Simulación detenida: ${textoAvisoSim(d)} · F5 vuelve a Editar` : null;
+    if (d) return `Simulación detenida: ${textoAvisoSim(d)} · F5 vuelve a Editar`;
+    if (!this._sim.pausada) return null;
+    const m = this._movida;
+    const hecho = m ? `Paso ${this._pasos}: ${m.entra ? "entró" : "cayó"} ${m.etiqueta || "sin etiqueta"}` : "Pausa";
+    return `${hecho} · ${textoEsperan(pendientesDe(this._sim))}`;
   }
 
   /** Los avisos nuevos de la última operación, en una línea para `avisar`; null si no hay. */
@@ -243,8 +282,11 @@ export class SesionSimulacion {
     return this._sim.pausada !== antes;
   }
 
+  /** Toda operación empieza la cuenta de pasos de nuevo (I1b); `paso` la repone. */
   private aplicar(sim: Simulacion): void {
     this._sim = sim;
+    this._pasos = 0;
+    this._movida = null;
     this._nuevos.push(...sim.nuevos);
   }
 }

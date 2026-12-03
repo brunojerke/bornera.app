@@ -387,7 +387,7 @@ export default async function (p, comprobar) {
       // llegar (con el teclado, o un clic con otro puntero).
       "cambio de modo (botón Simular)",
       async () => {
-        await p.evaluar(`document.querySelector(".modo button.simular").click()`);
+        await p.evaluar(`document.querySelector(".modo button.play").click()`);
         await esperar(50);
       },
     ],
@@ -429,7 +429,7 @@ export default async function (p, comprobar) {
   await apretar(-6, 0);
   await llevar(-6, 0, -6, 3);
   await tecla(F5);
-  const modoTrasF5 = await p.evaluar(`document.querySelector(".modo button.simular").getAttribute("aria-pressed")`);
+  const modoTrasF5 = await p.evaluar(`document.querySelector(".modo button.play").getAttribute("aria-pressed")`);
   const sigue = await p.evaluar("bornera.editor.arrastrando");
   await p.esc();
   await soltar(-6, 3);
@@ -445,8 +445,8 @@ export default async function (p, comprobar) {
     await soltar(-6, 3);
     // Volver a donde estaba: Editar y el documento.
     if (cual.startsWith("cambio de modo")) {
-      await p.evaluar(`document.querySelector(".modo button:not(.simular)").click()`);
-      await p.esperarA(`document.querySelector(".modo button.simular").getAttribute("aria-pressed") === "false"`);
+      await p.evaluar(`document.querySelector(".modo button.detener").click()`);
+      await p.esperarA(`document.querySelector(".estado .modo.simulando") === null`);
     }
     if (cual.startsWith("cambio de escena")) {
       for (let i = 0; i < 5 && (await p.evaluar("bornera.activo() !== bornera.editor")); i++) await tecla(B, CTRL | MAYUS);

@@ -65,7 +65,7 @@ const armar = (p, cuerpo) =>
 
 export default async function (p, comprobar) {
   const tecla = ([key, code, vk], mods = 0) => p.tecla(key, code, vk, mods);
-  const modo = () => p.evaluar(`document.querySelector(".modo button.simular").getAttribute("aria-pressed") === "true" ? "simular" : "editar"`);
+  const modo = () => p.evaluar(`document.querySelector(".estado .modo.simulando") !== null ? "simular" : "editar"`);
   const aviso = () => p.evaluar(`document.querySelector(".avisos").textContent.trim()`);
   const reposo = () =>
     p.evaluar(`new Promise((listo) => { let quietos = 0; const f = () => {

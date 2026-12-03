@@ -29,7 +29,7 @@ Una por sesión. Todas menos I0: humo `iN-*.mjs`, `npm test`, check y ABBA contr
 |---|---|---|---|---|
 | I0 (Bruno) **hecha** | P2 en la netbook, 3 aperturas, exe de D4: son las de la C3 de la 6b con `v0.1.7-alpha.1`, **1226,2 / 1247,9 / 876,6** (mediana 1226,2; `docs/bench.md`). No se repite | variación entre aperturas | — | P2 informa |
 | I1a **SIM** (xhigh) **cerrada el 2026-12-03** (`plan-I1a.md`) | `motor.ts` y `simulacion.ts`: pausa y paso, sin botones. Versión `0.1.8-alpha.1`, sin tag. ABBA: no pasó en la 1.ª (B11 máx.), pasó en la repetición; S7 y S8 no suben | cambiar un resultado; S8 está al 88 % de su tope en la netbook | circuitos al azar: dar pasos hasta que nada cambie termina igual que Play (estado y avisos); carrera, oscila, corto | — |
-| I1b (alto) | Barra por grupos, Play / Pausa / Paso / Detener, texto de qué cambió, «Probar la fase Interfaz» y `--interfaz` | que no entre a 1024 | humo: 4 botones, teclas, `oscilante.brn` paso a paso | S9 |
+| I1b (alto) **cerrada el 2026-12-03** (`plan-I1b.md`) | Barra por grupos, Play / Pausa / Paso / Detener, texto de qué cambió, «Probar la fase Interfaz» y `--interfaz`. ABBA: no pasó en la 1.ª (B2 1.º), se sacó una comparación en Editar y pasó en la repetición; S9 3,2 / 3,4 | que no entre a 1024 | humo: 4 botones, teclas, `oscilante.brn` paso a paso | S9 |
 | I2 (alto) | Contorno de lo disparado y animación corta | dejar un bucle de dibujo | 0 cuadros al terminar; cancelar al salir; «oscila» igual que hoy | S10 |
 | I3 (alto) | Propiedades: contactos de la bobina, estado en Simular, secciones | panel largo a 600 px | estado de bobina, contacto, protección, motor; humo: en Simular no se edita | ninguna (S4) |
 | I4a (xhigh) | Pestañas, historial único, Comandos de hoja (agregar, renombrar, borrar, reordenar), `Cambio` con hoja, numeración por documento, sin el aviso viejo. Hasta I4b se simula la hoja activa | deshacer en una hoja que no se ve; memoria | comandos al azar en 3 hojas, con deshacer y rehacer; `formato-v1` abre sin ese aviso; humo: cortar y recuperar con 3 hojas | S11 |
@@ -82,4 +82,4 @@ Se da por hecho: no se borra la última hoja; borrar una se deshace, sin pregunt
 3. **D13:** límite de memoria, §3.
 4. **I1a:** S7 y S8 en la netbook, §3.
 5. **D11, confirmado:** en WebView2 158 (PC, exe 0.1.7, teclas reales) F6 y F8 llegan a la app, no recargan y el foco no se mueve. En la netbook (157) se mira en C1.
-6. **D12:** el color de lo disparado se ve bien en el tema claro y en el oscuro (humo en I2).
+6. **D12:** el color de lo disparado se ve bien en el tema claro y en el oscuro (humo en I2). No puede ser verde: es el de «espera el Paso» (`--sim-espera`, I1b).

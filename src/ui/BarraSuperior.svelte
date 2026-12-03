@@ -1,7 +1,10 @@
 <script lang="ts">
   // Barra de herramientas superior. Andan Nuevo, Abrir, Guardar y Guardar
   // como (T15a), Exportar sin comprimir (T21), Abrir reciente (T24, solo en el escritorio), el historial (deshacer y rehacer, desactivados si no hay
-  // nada) y el zoom; el resto es estructura.
+  // nada), el zoom y los 4 botones de Simular (I1b, docs/plan-I1b.md): están
+  // siempre y el que no se usa queda gris (D10 A). Debajo de 900 px quedan
+  // solo con el icono; el nombre y la tecla, en el tooltip. Exportar PDF
+  // todavía no hace nada: gris.
   import FilePlus from "@lucide/svelte/icons/file-plus";
   import FolderOpen from "@lucide/svelte/icons/folder-open";
   import Save from "@lucide/svelte/icons/save";
@@ -13,18 +16,25 @@
   import ZoomOut from "@lucide/svelte/icons/zoom-out";
   import ZoomIn from "@lucide/svelte/icons/zoom-in";
   import Scan from "@lucide/svelte/icons/scan";
-  import Pencil from "@lucide/svelte/icons/pencil";
+  import Pause from "@lucide/svelte/icons/pause";
   import Play from "@lucide/svelte/icons/play";
+  import Square from "@lucide/svelte/icons/square";
+  import StepForward from "@lucide/svelte/icons/step-forward";
   import MenuDesarrollo from "./MenuDesarrollo.svelte";
   import MenuRecientes from "./MenuRecientes.svelte";
   import type { OpcionesCapas } from "../render/capas";
   import type { DiagnosticoArrastre } from "../editor/editor";
   import type { EscenaDesarrollo, Modo } from "./tipos";
+  import type { botonesSimulacion } from "./modo";
   import { mostrarMenuDesarrollo, VERSION } from "./version";
 
   let {
     modo = "editar",
-    oncambiarmodo,
+    botones,
+    onplay,
+    onpausa,
+    onpaso,
+    ondetener,
     zoom = 1,
     puedeGuardar = false,
     puedeExportar = false,
@@ -54,12 +64,18 @@
     onprobarfase5,
     onprobarfase6,
     onprobarfase6b,
+    onprobarinterfaz,
     onmedircopia,
     oncopias,
   }: {
     modo?: Modo;
-    /** Se pidió otro modo (los botones; Ventana decide si entra a Simular, T32). */
-    oncambiarmodo?: (m: Modo) => void;
+    /** Qué botones de Simular se usan ahora y cuál es el estado (I1b). */
+    botones: ReturnType<typeof botonesSimulacion>;
+    /** Los botones de Simular (Ventana decide si entra, T32). */
+    onplay?: () => void;
+    onpausa?: () => void;
+    onpaso?: () => void;
+    ondetener?: () => void;
     /** Zoom actual (1 = 100 %). */
     zoom?: number;
     /** Guardar y Guardar como andan: lo que se ve tiene editor y no se simula (T32, ajuste 3). */
@@ -103,6 +119,8 @@
     onprobarfase6?: () => void;
     /** «Probar la fase 6b» (T47). */
     onprobarfase6b?: () => void;
+    /** «Probar la fase Interfaz» (I1b). */
+    onprobarinterfaz?: () => void;
     /** «Medir la copia (F1)» (T23). */
     onmedircopia?: () => void;
     /** «Copias de recuperación» (T23). */
@@ -146,7 +164,7 @@
     >
       <FileBraces size={TAM} />
     </button>
-    <button class="boton-icono" title="Exportar PDF (Ctrl+P)" aria-label="Exportar PDF"><FileDown size={TAM} /></button>
+    <button class="boton-icono" title="Exportar PDF (Ctrl+P)" aria-label="Exportar PDF" disabled><FileDown size={TAM} /></button>
   </div>
 
   <div class="grupo" role="group" aria-label="Historial">
@@ -171,21 +189,38 @@
 
   {#if mostrarMenuDesarrollo(VERSION, import.meta.env.DEV)}
     <div class="grupo-final">
-      <MenuDesarrollo simulando={modo === "simular"} bind:escena bind:rendimiento bind:opciones bind:diagnostico {onprobararrastre} {onprobarfase3b} {onprobarfase4} {onprobarfase5} {onprobarfase6} {onprobarfase6b} {onmedircopia} {oncopias} />
+      <MenuDesarrollo simulando={modo === "simular"} bind:escena bind:rendimiento bind:opciones bind:diagnostico {onprobararrastre} {onprobarfase3b} {onprobarfase4} {onprobarfase5} {onprobarfase6} {onprobarfase6b} {onprobarinterfaz} {onmedircopia} {oncopias} />
     </div>
   {/if}
 
-  <div class="modo" role="group" aria-label="Modo (F5)" title="Alternar modo (F5)">
-    <button class:activo={modo === "editar"} aria-pressed={modo === "editar"} onclick={() => oncambiarmodo?.("editar")}>
-      <Pencil size={16} /> Editar
+  <div class="modo" role="group" aria-label="Simulación">
+    <button
+      class="simular play"
+      class:activo={botones.play.marcado}
+      title="Play (F5)"
+      aria-label="Play"
+      aria-pressed={botones.play.marcado}
+      disabled={!botones.play.activo}
+      onclick={onplay}
+    >
+      <Play size={16} /> <span class="texto-boton">Play</span>
     </button>
     <button
-      class="simular"
-      class:activo={modo === "simular"}
-      aria-pressed={modo === "simular"}
-      onclick={() => oncambiarmodo?.("simular")}
+      class="simular pausa"
+      class:activo={botones.pausa.marcado}
+      title="Pausa (F6)"
+      aria-label="Pausa"
+      aria-pressed={botones.pausa.marcado}
+      disabled={!botones.pausa.activo}
+      onclick={onpausa}
     >
-      <Play size={16} /> Simular
+      <Pause size={16} /> <span class="texto-boton">Pausa</span>
+    </button>
+    <button class="paso" title="Paso (F8)" aria-label="Paso" disabled={!botones.paso.activo} onclick={onpaso}>
+      <StepForward size={16} /> <span class="texto-boton">Paso</span>
+    </button>
+    <button class="detener" title="Detener (F5)" aria-label="Detener" disabled={!botones.detener.activo} onclick={ondetener}>
+      <Square size={16} /> <span class="texto-boton">Detener</span>
     </button>
   </div>
 </header>
@@ -245,25 +280,34 @@
     align-items: center;
     gap: 6px;
     height: 28px;
-    padding: 0 14px;
+    padding: 0 8px;
     border: 0;
     border-radius: var(--radio);
     background: transparent;
     font-weight: 600;
     cursor: pointer;
-    color: var(--texto-suave);
-  }
-
-  .modo button:hover {
     color: var(--texto);
   }
 
+  .modo button:not(:disabled):not(.activo):hover {
+    background: var(--hover);
+  }
+
+  .modo button:disabled {
+    color: var(--texto-suave);
+    opacity: 0.5;
+    cursor: default;
+  }
+
   .modo button.activo {
-    background: var(--acento);
+    background: var(--simular);
     color: var(--acento-texto);
   }
 
-  .modo button.simular.activo {
-    background: var(--simular);
+  /* La ventana puede achicarse hasta 800 px: ahí solo entran los iconos. */
+  @media (max-width: 899px) {
+    .texto-boton {
+      display: none;
+    }
   }
 </style>

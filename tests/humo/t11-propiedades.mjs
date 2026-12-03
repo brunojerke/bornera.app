@@ -70,7 +70,7 @@ export default async function (p, comprobar) {
       await p.tecla(ch, /[A-Za-z0-9 ]/.test(ch) ? code : "", vk, 0, ch);
     }
   };
-  const modo = () => p.evaluar(`document.querySelector(".modo button.simular").getAttribute("aria-pressed") === "true" ? "simular" : "editar"`);
+  const modo = () => p.evaluar(`document.querySelector(".estado .modo.simulando") !== null ? "simular" : "editar"`);
 
   // ── Armado: K1, K2 y dos fases L ──
   const k1 = await colocarK("contactor.bobina", -6, 0, "K1");

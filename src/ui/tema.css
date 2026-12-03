@@ -30,6 +30,8 @@
   --sim-fase: #dc2626;
   --sim-neutro: #0284c7;
   --sim-encendida: #facc15;
+  /* En Pausa (I1b): el contorno de las bobinas que esperan el Paso. Reservado: lo disparado (I2) no puede ser verde. */
+  --sim-espera: #15803d;
 
   --alto-barra: 40px;
   --alto-estado: 24px;
@@ -66,6 +68,7 @@
     --sim-fase: #f87171;
     --sim-neutro: #38bdf8;
     --sim-encendida: #ca8a04;
+    --sim-espera: #4ade80;
   }
 }
 

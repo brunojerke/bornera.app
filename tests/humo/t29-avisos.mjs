@@ -40,7 +40,7 @@ async function probar(p, comprobar) {
   const reglasDe = (id) => p.evaluar(`bornera.editor.avisos.de(${JSON.stringify(id)}).map((a) => a.regla)`);
   const enReposo = () => p.evaluar("bornera.editor.avisos.enReposoR11");
   const cuentaCoincide = () => p.evaluar("bornera.editor.avisos.cuenta.avisos === bornera.editor.avisos.lista().filter((a) => a.severidad === 'aviso').length");
-  const modo = () => p.evaluar(`document.querySelector(".modo button.simular").getAttribute("aria-pressed") === "true" ? "simular" : "editar"`);
+  const modo = () => p.evaluar(`document.querySelector(".estado .modo.simulando") !== null ? "simular" : "editar"`);
   const a = async (gx, gy) => {
     const q = await p.punto(gx, gy);
     await p.mouse("mouseMoved", q.x, q.y);

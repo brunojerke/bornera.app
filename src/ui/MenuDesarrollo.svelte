@@ -24,6 +24,7 @@
     onprobarfase5,
     onprobarfase6,
     onprobarfase6b,
+    onprobarinterfaz,
     onmedircopia,
     oncopias,
   }: {
@@ -45,6 +46,8 @@
     onprobarfase6?: () => void;
     /** «Probar la fase 6b»: lo de la fase 6 más S7 y S8, sin tocar la hoja (T47). */
     onprobarfase6b?: () => void;
+    /** «Probar la fase Interfaz»: lo de la fase 6b más S9, sin tocar la hoja (I1b). */
+    onprobarinterfaz?: () => void;
     /** «Medir la copia (F1)»: la parte síncrona de la copia de recuperación con 2000 + cables (T23). */
     onmedircopia?: () => void;
     /** «Copias de recuperación»: las copias, de quién son y si abren (T23, S2 y S3 a mano). */
@@ -88,6 +91,11 @@
   function probarFase6b() {
     abierto = false;
     onprobarfase6b?.();
+  }
+
+  function probarInterfaz() {
+    abierto = false;
+    onprobarinterfaz?.();
   }
 
   function medirCopia() {
@@ -232,6 +240,10 @@
       <button role="menuitem" disabled={simulando} onclick={probarFase6b}>
         <span class="marca"></span>
         Probar la fase 6b…
+      </button>
+      <button role="menuitem" disabled={simulando} onclick={probarInterfaz}>
+        <span class="marca"></span>
+        Probar la fase Interfaz…
       </button>
       <button role="menuitem" onclick={medirCopia}>
         <span class="marca"></span>

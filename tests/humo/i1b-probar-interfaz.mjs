@@ -1,0 +1,84 @@
+// I1b: «Probar la fase Interfaz» del menú de desarrollo (docs/plan-I1b.md §4),
+// en `npm run dev` a 1024×600: está después de «Probar la fase 6b», la tabla
+// trae lo de la 6b en el mismo orden y al final S9, y la hoja queda igual.
+// Las líneas con «·» son lo medido (headless, por software): S9 no se juzga acá.
+
+import { isDeepStrictEqual } from "node:util";
+import { esperar } from "./cdp.mjs";
+
+export const nombre = "«Probar la fase Interfaz» del menú de desarrollo (I1b)";
+
+const MODAL = '[role="dialog"][aria-modal="true"]';
+/** Lo que puede tardar la corrida en el humo (headless, con el calentamiento). */
+const LIMITE_CORRIDA_MS = 300_000;
+
+const info = (texto) => console.log(`  ·   ${texto}`);
+
+/** Celdas de las filas «| Xn |» de una tabla en Markdown. */
+function celdas(texto, letra) {
+  return texto
+    .split(/\r?\n/)
+    .filter((l) => new RegExp(`^\\| ${letra}\\d+ \\|`).test(l))
+    .map((l) => l.split("|").slice(1, -1).map((c) => c.trim()));
+}
+
+export default async function (p, comprobar) {
+  const documento = () => p.evaluar("JSON.parse(JSON.stringify(bornera.editor.documento))");
+  const pasos = () => p.evaluar("bornera.editor.historial.hechos.length");
+  const titulo = () => p.evaluar("document.title");
+  const dialogo = () =>
+    p.evaluar(`(() => { const d = document.querySelector('${MODAL}'); if (!d) return null;
+      return { titulo: d.querySelector("h2")?.textContent.trim(), resultado: d.querySelector("textarea")?.value ?? null }; })()`);
+  const clicEn = async (expresion, que) => {
+    const k = await p.evaluar(`(() => { const b = ${expresion}; if (!b) return null; b.scrollIntoView({ block: "nearest" });
+      const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    if (!k) throw new Error(`No está ${que}.`);
+    await p.clic(k);
+  };
+  const boton = (selector, texto) => `[...document.querySelectorAll('${selector}')].find((b) => b.textContent.trim() === ${JSON.stringify(texto)})`;
+  const abrirMenu = () => clicEn(`document.querySelector('button[aria-label="Menú de desarrollo"]')`, "el menú de desarrollo");
+
+  // ── El botón ───────────────────────────────────────────────────────────
+  await abrirMenu();
+  const items = await p.evaluar(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].map((b) => b.textContent.trim())`);
+  const i6 = items.indexOf("Probar la fase 6b…");
+  comprobar("«Probar la fase Interfaz…» está en el menú de desarrollo, después de «Probar la fase 6b…»", i6 >= 0 && items[i6 + 1] === "Probar la fase Interfaz…", JSON.stringify(items));
+
+  // ── Corre ──────────────────────────────────────────────────────────────
+  const antes = { documento: await documento(), pasos: await pasos(), titulo: await titulo() };
+  await clicEn(boton('[role="menu"] button', "Probar la fase Interfaz…"), "«Probar la fase Interfaz…» en el menú");
+  const t0 = Date.now();
+  await p.esperarA(`document.querySelector('${MODAL} textarea') !== null`, LIMITE_CORRIDA_MS);
+  const d = await dialogo();
+  const texto = d.resultado;
+  info(`corrida: ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+
+  // ── La tabla ───────────────────────────────────────────────────────────
+  const encabezado = texto.split("\n")[0];
+  comprobar("el diálogo del resultado se titula «Probar la fase Interfaz»", d.titulo === "Probar la fase Interfaz", String(d.titulo));
+  comprobar("encabezado de la fase Interfaz con la versión, el lienzo y «sin disco»", /^Probar la fase Interfaz · Bornera \S+ · .* · lienzo 1366×768 fuera de pantalla · sin disco · \d+ s$/.test(encabezado), encabezado);
+  const filas = texto
+    .split(/\r?\n/)
+    .filter((l) => /^\| [BFSP]\d+ \|/.test(l))
+    .map((l) => l.split("|")[1].trim());
+  const esperadas = [...Array.from({ length: 16 }, (_, i) => `B${i + 1}`), "F1", "F2", "F3", "S1", "S2", "S3", "S4", "S5", "S6", "P1", "P2", "S7", "S8", "S9"];
+  comprobar("las filas, en el orden de «Probar la fase 6b» y al final S9", isDeepStrictEqual([...new Set(filas)], esperadas), JSON.stringify([...new Set(filas)]));
+  const s9 = celdas(texto, "S").find((c) => c[0] === "S9") ?? [];
+  comprobar(
+    "S9 con el tope de la netbook (≤ 33 / 100 ms), 40 Pasos, lo medido y sin K",
+    s9[2] === "máx. de cuadro / por gesto de 40" && s9[3] === "≤ 33 / 100 ms" && /^\d+,\d \/ \d+,\d ms$/.test(s9[4] ?? "") && ["pasa", "no pasa"].includes(s9[5]) && s9[6] === "—",
+    JSON.stringify(s9),
+  );
+  comprobar("las notas de la 6b siguen y la de S9 trae la escena", texto.includes("S8, disparo por corto: 191 candidatas") && texto.includes("S9: escena de mando de 2000 componentes + 2200 cables"));
+  info(`S9: ${s9[4]} (${s9[5]})`);
+
+  // ── La hoja quedó igual ────────────────────────────────────────────────
+  comprobar(
+    "la hoja quedó igual: documento, historial y título, sin «•»",
+    isDeepStrictEqual(await documento(), antes.documento) && (await pasos()) === antes.pasos && (await titulo()) === antes.titulo && !(await titulo()).includes("•"),
+    await titulo(),
+  );
+  comprobar("se sigue mostrando la hoja (no una escena del banco)", await p.evaluar("bornera.activo() === bornera.editor"));
+  await clicEn(boton(`${MODAL} button`, "Cerrar"), "el botón Cerrar");
+  await esperar(100);
+}

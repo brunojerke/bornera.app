@@ -564,3 +564,22 @@ export function candidatasS8(texto) {
   const m = /^S8, disparo por corto: (\d+) candidatas y (\d+) recálculos por clic/m.exec(texto);
   return m ? { candidatas: Number(m[1]), recalculos: Number(m[2]) } : null;
 }
+
+// ── «Probar la fase Interfaz» (I1b; docs/plan-I1b.md §4, fijado antes de medir) ──
+
+/**
+ * Topes de S9 en la PC (ms): los de S4 (netbook 33 y 100 / K2), «máx. de
+ * cuadro / por gesto». Se juzga con la regla de S6 (`juzgarS6`).
+ */
+export const TOPES_S9_PC = {
+  S9: [
+    { nombre: "cuadro máx.", indice: 0, tope: 6.0 },
+    { nombre: "gesto máx.", indice: 1, tope: 18.2 },
+  ],
+};
+
+/** S9 en la PC (I1b): la regla de S6 con sus topes. */
+export const juzgarS9 = (/** @type {readonly string[]} */ frias, /** @type {readonly string[]} */ calientes) => juzgarS6(frias, calientes, TOPES_S9_PC);
+
+/** La no regresión de S9 (con `--base-interfaz`, desde I2): la de S6 con sus topes. */
+export const noRegresionS9 = (/** @type {readonly string[]} */ base, /** @type {readonly string[]} */ head) => noRegresionS6(base, head, TOPES_S9_PC);

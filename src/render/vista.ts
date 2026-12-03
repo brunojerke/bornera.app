@@ -257,6 +257,7 @@ export class Vista {
       fase: leer("--sim-fase", antes.fase ?? antes.simbolo),
       neutro: leer("--sim-neutro", antes.neutro ?? antes.simbolo),
       encendida: leer("--sim-encendida", antes.encendida ?? antes.borne),
+      espera: leer("--sim-espera", antes.espera ?? antes.borne),
     };
   }
 }

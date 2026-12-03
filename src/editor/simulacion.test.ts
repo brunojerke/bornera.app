@@ -3,7 +3,7 @@
 // entrar y salir sin tocar el documento. Sin DOM (ajuste 4: un pulsador
 // mantenido no es un gesto para F5).
 import { describe, expect, it } from "vitest";
-import { cadena, corto, oscilante } from "../core/circuitos/sim";
+import { cadena, carrera, corto, oscilante } from "../core/circuitos/sim";
 import { inversion } from "../core/circuitos/inversion";
 import { marchaParada } from "../core/circuitos/marchaParada";
 import { serializar } from "../core/io";
@@ -12,7 +12,7 @@ import type { Hoja } from "../core/model/documento";
 import type { Simulacion } from "../core/sim/motor";
 import { f5CambiaModo } from "../ui/modo";
 import { Editor } from "./editor";
-import { SesionSimulacion, textoNoSimula } from "./simulacion";
+import { pendientesDe, SesionSimulacion, textoEsperan, textoNoSimula } from "./simulacion";
 
 function sesion(h: Hoja, pausada = false): SesionSimulacion {
   const r = SesionSimulacion.entrar(h, { pausada });
@@ -42,6 +42,48 @@ function puntoDe(ed: Editor, id: string): { x: number; y: number } {
 }
 
 const ESCALA = 20;
+
+describe("texto de la Pausa (I1b)", () => {
+  it("qué movió el último Paso y cuáles esperan; un clic empieza la cuenta de nuevo; en Play no hay texto", () => {
+    const { doc, comp } = cadena();
+    const s = sesion(doc.hojas[0]!);
+    expect(s.textoEstado()).toBeNull();
+    s.pausar();
+    expect(s.textoEstado()).toBe("Pausa · Nada espera");
+    s.presionar(comp["s1"]!, true);
+    expect(s.textoEstado()).toBe("Pausa · Espera K1 (entra)");
+    s.paso();
+    expect(s.textoEstado()).toBe("Paso 1: entró K1 · Espera K2 (entra)");
+    for (let i = 0; i < 4; i++) s.paso();
+    expect(s.textoEstado()).toBe("Paso 5: entró K5 · Nada espera");
+    // Un Paso que no mueve nada no cambia el texto.
+    expect([s.paso(), s.textoEstado()]).toEqual([false, "Paso 5: entró K5 · Nada espera"]);
+    s.presionar(comp["s1"]!, false);
+    expect(s.textoEstado()).toBe("Pausa · Espera K1 (cae)");
+    s.paso();
+    expect(s.textoEstado()).toBe("Paso 1: cayó K1 · Espera K2 (cae)");
+    s.reanudar();
+    expect(s.textoEstado()).toBeNull();
+  });
+
+  it("varias a la vez: la primera es la que mueve el Paso; más de 3, las demás se cuentan", () => {
+    const { doc, comp } = carrera();
+    const s = sesion(doc.hojas[0]!, true);
+    s.presionar(comp["s1"]!, true);
+    expect(pendientesDe(s.sim)).toEqual([
+      { etiqueta: "K1", entra: true },
+      { etiqueta: "K2", entra: true },
+    ]);
+    expect(s.textoEstado()).toBe("Pausa · Esperan K1 (entra) y K2 (entra)");
+    s.paso();
+    expect(s.textoEstado()).toBe("Paso 1: entró K1 · Nada espera");
+    const k = (n: number) => Array.from({ length: n }, (_, i) => ({ etiqueta: `K${i + 1}`, entra: i !== 1 }));
+    expect(textoEsperan(k(3))).toBe("Esperan K1 (entra), K2 (cae) y K3 (entra)");
+    expect(textoEsperan(k(4))).toBe("Esperan K1 (entra), K2 (cae), K3 (entra) y 1 más");
+    expect(textoEsperan(k(7))).toBe("Esperan K1 (entra), K2 (cae), K3 (entra) y 4 más");
+    expect(textoEsperan([{ etiqueta: "", entra: true }])).toBe("Espera sin etiqueta (entra)");
+  });
+});
 
 describe("SesionSimulacion: Pausa y Paso (I1a)", () => {
   it("Mayús+clic deja apretado el pulsador (D5 B): un Paso con él apretado, y otro clic lo suelta", () => {
@@ -75,8 +117,8 @@ describe("SesionSimulacion: Pausa y Paso (I1a)", () => {
 
   it("entra en Pausa (D9 A); por pasos, la oscilación se detiene y lo avisa; Pausa y Play ya no responden", () => {
     const s = sesion(oscilante().doc.hojas[0]!, true);
-    expect([s.pausada, s.pendiente, s.detenida, s.textoNuevos(), s.textoEstado()]).toEqual([true, true, false, null, null]);
-    expect([s.paso(), s.textoNuevos()]).toEqual([true, null]);
+    expect([s.pausada, s.pendiente, s.detenida, s.textoNuevos(), s.textoEstado()]).toEqual([true, true, false, null, "Pausa · Espera K1 (entra)"]);
+    expect([s.paso(), s.textoNuevos(), s.textoEstado()]).toEqual([true, null, "Paso 1: entró K1 · Espera K1 (cae)"]);
     expect([s.paso(), s.textoNuevos(), s.detenida, s.pendiente]).toEqual([true, "Oscila: K1", true, false]);
     expect([s.paso(), s.pausar(), s.reanudar(), s.nuevos]).toEqual([false, false, false, []]);
     expect(s.textoEstado()).toBe("Simulación detenida: Oscila: K1 · F5 vuelve a Editar");

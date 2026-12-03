@@ -244,14 +244,14 @@ export default async function (p, comprobar) {
 
   // ── Modo Simular: los atajos de edición no actúan ──
   await seleccionar([ids[0]]);
-  await p.evaluar(`document.querySelector('.modo button.simular').click()`);
+  await p.evaluar(`document.querySelector('.modo button.play').click()`);
   await esperar(30);
   const antesSimular = await pasos();
   await tecla(R);
   await tecla(Z, CTRL);
   comprobar("en modo Simular, R y Ctrl+Z no hacen nada", (await pasos()) === antesSimular);
   comprobar("y los botones del historial quedan desactivados", (await boton("Deshacer")) === true);
-  await p.evaluar(`document.querySelector('.modo button:not(.simular)').click()`);
+  await p.evaluar(`document.querySelector('.modo button.detener').click()`);
   await esperar(30);
 
   // ── Cambiar de escena: un solo listener, R gira 90° y no 180° ──

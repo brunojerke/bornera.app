@@ -136,6 +136,23 @@ describe("estado de la simulación en la escena (T33)", () => {
     expect(e.estadoComponente("nada", REPOSO)).toEqual([]);
   });
 
+  it("«espera el Paso» sola (sin otro estado) pone el contorno; sacarla o salir lo quita (I1b)", () => {
+    const colores = { ...COLORES, espera: "#0a0" };
+    const conContorno = (e: EscenaEditable) => {
+      const g = grabador();
+      e.dibujar(g.r, { ...info(), colores });
+      return g.llamadas.some((l) => l[0] === "estilo" && (l[1] as { trazo?: string }).trazo === colores.espera);
+    };
+    for (const sacar of [(e: EscenaEditable) => void e.estadoComponente("k1", REPOSO), (e: EscenaEditable) => e.limpiarEstado()]) {
+      const e = escena();
+      expect(conContorno(e)).toBe(false);
+      expect(e.estadoComponente("k1", { ...REPOSO, espera: true })).toHaveLength(1);
+      expect([conContorno(e), e.conEstadoSimulacion]).toEqual([true, true]);
+      sacar(e);
+      expect([conContorno(e), e.conEstadoSimulacion, e.obtener("k1")!.espera]).toEqual([false, false, undefined]);
+    }
+  });
+
   it("el contacto accionado se dibuja con su geometría accionada", () => {
     const e = escena();
     e.estadoComponente("s1", { ...REPOSO, accionado: true });

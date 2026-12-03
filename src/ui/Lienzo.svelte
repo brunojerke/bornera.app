@@ -16,6 +16,7 @@
   import { ESCENA_PRUEBA } from "../render/escenaPrueba";
   import { Editor, SIN_SELECCION, type DiagnosticoArrastre, type ResumenSeleccion } from "../editor/editor";
   import { textoNoSimula } from "../editor/simulacion";
+  import type { EstadoSesion } from "./modo";
   import { probarArrastre, type OpcionesDiagnostico } from "./diagnosticoArrastre";
   import { ARRASTRADOS_DIAGNOSTICO, DURACION_DIAGNOSTICO_MS, tablaDiagnostico } from "./diagnostico";
   import { VERSION } from "./version";
@@ -39,6 +40,7 @@
     tituloDocumento = $bindable(""),
     cuentaAvisos = $bindable(null),
     estadoSimulacion = $bindable(null),
+    sesion = $bindable(null),
     activo = $bindable(null),
     modo = "editar",
     escena = "documento",
@@ -77,10 +79,12 @@
      */
     cuentaAvisos?: { errores: number; avisos: number } | null;
     /**
-     * En Simular (T32, AV-A), el texto fijo de la barra: la detención; null
-     * si no hay. Los fijados se ven en el lienzo desde T33 (F-A). Solo lectura desde afuera.
+     * En Simular (T32, AV-A), el texto fijo de la barra: la detención o, en
+     * Pausa (I1b), las bobinas que esperan; null si no hay. Los fijados se ven en el lienzo desde T33 (F-A). Solo lectura desde afuera.
      */
     estadoSimulacion?: string | null;
+    /** La sesión de Simular, para los botones (I1b); null en Editar o sin editor. Solo lectura desde afuera. */
+    sesion?: EstadoSesion | null;
     /** Editor de lo que se muestra (null en las escenas que no se editan). Solo lectura desde afuera. */
     activo?: Editor | null;
     /** Modo de trabajo: en Simular, los atajos de edición no actúan. */
@@ -162,14 +166,19 @@
     };
     historial();
     cuentaAvisos = ed?.avisos.cuenta ?? null;
-    estadoSimulacion = ed?.simulacion?.textoEstado() ?? null;
+    const leerSesion = () => {
+      const s = ed?.simulacion ?? null;
+      estadoSimulacion = s?.textoEstado() ?? null;
+      sesion = s && { pausada: s.pausada, detenida: s.detenida, pendiente: s.pendiente };
+    };
+    leerSesion();
     /** El último aviso de Simular que se mandó a la barra (T44, ajuste 3). */
     let ultimoAvisoSim: string | null = null;
     if (!ed) return;
     ed.alCambiarAvisos = () => (cuentaAvisos = ed.avisos.cuenta);
     // Simular (T32): el texto fijo de la barra y los avisos nuevos de cada operación (AV-A).
     ed.alCambiarSimulacion = () => {
-      estadoSimulacion = ed.simulacion?.textoEstado() ?? null;
+      leerSesion();
       const nuevos = ed.simulacion?.textoNuevos() ?? null;
       if (nuevos) {
         ultimoAvisoSim = nuevos;
@@ -285,11 +294,25 @@
   /**
    * F5 o «Simular» (T32, D4-A): entra a Simular con el editor a la vista. Con
    * errores no entra y devuelve el texto para la barra; si entra, null. En
-   * las escenas sin editor no hay nada que simular: entra sin sesión.
+   * las escenas sin editor no hay nada que simular: entra sin sesión. Con
+   * `pausada` entra en Pausa (I1b, D9 A).
    */
-  export function entrarSimulacion(): string | null {
-    const errores = editor?.entrarSimulacion() ?? null;
+  export function entrarSimulacion(pausada = false): string | null {
+    const errores = editor?.entrarSimulacion(undefined, { pausada }) ?? null;
     return errores ? textoNoSimula(errores) : null;
+  }
+
+  /** Pausa, vuelta a Play y Paso (I1b), en la sesión a la vista. */
+  export function pausarSimulacion() {
+    editor?.pausarSimulacion();
+  }
+
+  export function reanudarSimulacion() {
+    editor?.reanudarSimulacion();
+  }
+
+  export function pasoSimulacion() {
+    editor?.pasoSimulacion();
   }
 
   /** Vuelve a Editar: la sesión se descarta, también con algo apretado. */

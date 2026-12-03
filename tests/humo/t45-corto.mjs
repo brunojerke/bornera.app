@@ -43,7 +43,7 @@ async function probar(p, comprobar) {
     p.evaluar(`new Promise((listo) => { let quietos = 0; const f = () => {
       quietos = bornera.activo().vista.enReposo ? quietos + 1 : 0;
       if (quietos >= 3) listo(true); else requestAnimationFrame(f); }; requestAnimationFrame(f); })`);
-  const modo = () => p.evaluar(`document.querySelector(".modo button.simular").getAttribute("aria-pressed") === "true" ? "simular" : "editar"`);
+  const modo = () => p.evaluar(`document.querySelector(".estado .modo.simulando") !== null ? "simular" : "editar"`);
   const aviso = () => p.evaluar(`document.querySelector(".avisos").textContent.trim()`);
   const idDe = (etiqueta, tipo) =>
     p.evaluar(`bornera.editor.documento.hojas[0].componentes.find((x) => x.etiqueta === ${JSON.stringify(etiqueta)} && x.tipo === ${JSON.stringify(tipo)})?.id ?? null`);

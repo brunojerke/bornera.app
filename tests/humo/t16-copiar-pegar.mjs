@@ -57,7 +57,7 @@ export default async function (p, comprobar) {
   const herramienta = () => p.evaluar("bornera.editor.herramienta === null ? null : bornera.editor.herramienta.constructor.name");
   const pista = () => p.evaluar(`document.querySelector("footer .pista-herramienta")?.textContent.trim() ?? null`);
   const aviso = () => p.evaluar(`document.querySelector(".avisos").textContent.trim()`);
-  const modo = () => p.evaluar(`document.querySelector(".modo button.simular").getAttribute("aria-pressed") === "true" ? "simular" : "editar"`);
+  const modo = () => p.evaluar(`document.querySelector(".estado .modo.simulando") !== null ? "simular" : "editar"`);
   const guardado = () => p.evaluar(`import("/src/editor/portapapeles.ts").then((m) => JSON.stringify(m.recorteGuardado()))`);
   const seleccionar = (ids) => p.evaluar(`bornera.editor.seleccionarIds(${JSON.stringify(ids)})`);
   const colocar = (tipo, x, y, etiqueta) =>
