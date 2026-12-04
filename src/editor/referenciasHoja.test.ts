@@ -214,7 +214,7 @@ describe("sin restos por el editor (T18, ajuste 3)", () => {
     const real = ReferenciasHoja.prototype.reflejar;
     vi.spyOn(editor.referencias, "reflejar").mockImplementation(function (this: ReferenciasHoja, ids, actuales) {
       real.call(this, ids, actuales);
-      return new Set();
+      return { cambiadas: new Set(), recalculo: false, ajenos: null };
     });
     vista.regiones = [];
     editor.ejecutar(new Borrar([mp.comp.k1Auxiliar]));
@@ -353,7 +353,7 @@ describe("al azar, con semilla fija, a través del editor (T18)", () => {
   });
 
   it("a propósito: con la actualización del caché anulada, el recorrido encuentra diferencias", () => {
-    vi.spyOn(ReferenciasHoja.prototype, "reflejar").mockReturnValue(new Set());
+    vi.spyOn(ReferenciasHoja.prototype, "reflejar").mockReturnValue({ cambiadas: new Set(), recalculo: false, ajenos: null });
     const mp = marchaParada({ ramaNC: true });
     const { editor } = armar(mp.doc);
     const h = mp.doc.hojas[0]!;

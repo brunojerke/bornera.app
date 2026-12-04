@@ -13,7 +13,7 @@
 // Historial suelto (armarEtiquetas.test.ts).
 
 import { CambiarEtiquetas } from "../core/model/comandos";
-import { indiceDeHoja, resolverHoja, type Documento, type RefHoja } from "../core/model/documento";
+import { hojasUnidas, indiceDeHoja, resolverHoja, type Documento, type RefHoja } from "../core/model/documento";
 import {
   conEtiquetas,
   etiquetarLote,
@@ -107,12 +107,14 @@ export class EtiquetasHoja {
   /**
    * Ponerle `etiqueta` al componente `id`: si es una bobina y se cumplen las
    * cuatro condiciones, sus contactos la siguen (`planRenombrarBobina`). Un
-   * solo CambiarEtiquetas. Tira si el componente no está en la hoja.
+   * solo CambiarEtiquetas. Tira si el componente no está en la hoja. Las
+   * condiciones y los contactos son de todo el documento (I4b2): la misma
+   * etiqueta es la misma bobina en todas las hojas.
    */
   renombrar(id: string, etiqueta: string): Renombrado {
     const h = resolverHoja(this.doc, this.hoja);
-    if (!h) throw new Error(`No existe el componente "${id}".`);
-    const plan = planRenombrarBobina(h, id, etiqueta);
+    if (!h || !h.componentes.some((c) => c.id === id)) throw new Error(`No existe el componente "${id}".`);
+    const plan = planRenombrarBobina(hojasUnidas(this.doc), id, etiqueta);
     return { comando: plan.cambios.size === 0 ? null : new CambiarEtiquetas(plan.cambios), plan };
   }
 }

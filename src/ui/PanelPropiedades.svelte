@@ -29,7 +29,9 @@
   //
   // Secciones (I3, docs/plan-I3.md), con un solo componente: la general (lo
   // de arriba, sin título), Contactos en una bobina (sus contactos, como la
-  // lista bajo la bobina, o «Sin contactos asociados») y Estado en Simular
+  // lista bajo la bobina, o «Sin contactos asociados»), Bobina en un contacto
+  // seguidor (I4b2: dónde está su bobina, con la hoja si es otra, o «Sin
+  // bobina»; dos si está repetida) y Estado en Simular
   // (solo lectura; lo calcula el lienzo una vez por cuadro y solo con el
   // panel desplegado). Parámetros, para la 6c, queda oculta (D-I3-1 A).
   import PanelRightClose from "@lucide/svelte/icons/panel-right-close";
@@ -57,6 +59,8 @@
     textoContacto,
     lineasEstado,
     SIN_CONTACTOS,
+    SIN_BOBINA,
+    textoBobina,
   } from "./propiedades";
   import type { EstadoComponente } from "../editor/estadoComponente";
   import type { Aviso } from "../core/model/validaciones";
@@ -321,7 +325,22 @@
             {:else}
               <ul class="lista">
                 {#each c.contactos as f (f.contacto)}
-                  <li class="valor">{textoContacto(f)}</li>
+                  <li class="valor">{textoContacto(f, c.hoja)}</li>
+                {/each}
+              </ul>
+            {/if}
+          </section>
+        {/if}
+
+        {#if c.bobinas !== null}
+          <section class="seccion" aria-label="Bobina">
+            <h3 class="titulo">Bobina</h3>
+            {#if c.bobinas.length === 0}
+              <p class="nota">{SIN_BOBINA}</p>
+            {:else}
+              <ul class="lista">
+                {#each c.bobinas as u, i (i)}
+                  <li class="valor">{textoBobina(u, c.hoja)}</li>
                 {/each}
               </ul>
             {/if}

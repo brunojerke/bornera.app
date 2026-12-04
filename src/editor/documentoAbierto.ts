@@ -20,6 +20,11 @@
 //   del documento (`EtiquetasDocumento`), una para todos los editores; un
 //   comando de hoja las rearma. El editor que pasa a la vista recalcula lo
 //   que otras hojas tocaron mientras no se veía.
+// - Las referencias entre hojas (I4b2) salen de `ReferenciasDocumento`, uno
+//   para todos los editores; un comando de hoja lo rearma (los números de
+//   hoja pueden cambiar). Si un cambio de la hoja a la vista toca componentes
+//   de otra (renombrar una bobina arrastra sus contactos), los ids quedan
+//   anotados para el editor de esa hoja, que los refleja al volver a verse.
 // - Simular es de todo el documento (I4b): la sesión la tiene el editor a la
 //   vista y, al elegir otra hoja, pasa al editor de esa hoja, que dibuja su
 //   estado una vez; las hojas que no se ven no dibujan nada. En Simular se
@@ -31,6 +36,7 @@ import { agregarHoja, BorrarHoja, esComandoDeHojas, motivoNombreHoja, MoverHoja,
 import type { Cambio, Comando } from "../core/model/comandos";
 import type { Documento, Hoja } from "../core/model/documento";
 import { EtiquetasDocumento } from "../core/model/etiquetasDocumento";
+import { ReferenciasDocumento } from "../core/model/referenciasDocumento";
 import type { Netlist } from "../core/sim/netlist";
 import { Historial, type MarcaGuardado, type OpcionesHistorial } from "../core/model/historial";
 import type { OpcionesR11 } from "./avisosHoja";
@@ -52,6 +58,10 @@ export class DocumentoAbierto {
   readonly historial: Historial;
   /** Las etiquetas de todas las hojas (I4b), para los avisos por documento. */
   readonly etiquetas: EtiquetasDocumento;
+  /** Las bobinas y los contactos de todas las hojas (I4b2), para las referencias entre hojas. */
+  readonly referencias: ReferenciasDocumento;
+  /** Ids de componentes de una hoja con editor armado que cambió el editor de otra (I4b2). */
+  private readonly pendientes = new Map<Hoja, Set<string>>();
   /** Hoja de cada componente de la netlist de la sesión (I4b): se arma la primera vez que hay un disparo. */
   private hojaDeComp: { netlist: Netlist; hojas: Map<string, number> } | null = null;
   private readonly editores = new Map<Hoja, Editor>();
@@ -71,6 +81,7 @@ export class DocumentoAbierto {
     if (!primera) throw new Error("El documento no tiene hojas.");
     this.historial = new Historial(documento, opciones);
     this.etiquetas = new EtiquetasDocumento(documento);
+    this.referencias = new ReferenciasDocumento(documento);
     this._activa = primera;
   }
 
@@ -109,10 +120,28 @@ export class DocumentoAbierto {
     let ed = this.editores.get(hoja);
     if (ed) return ed;
     if (!this.documento.hojas.includes(hoja)) throw new Error("La hoja no está en el documento.");
-    ed = new Editor(this.documento, hoja, { historial: this.historial, r11: this.opciones.r11, etiquetas: this.etiquetas });
+    ed = new Editor(this.documento, hoja, {
+      historial: this.historial,
+      r11: this.opciones.r11,
+      etiquetas: this.etiquetas,
+      referencias: this.referencias,
+    });
     ed.otraHoja = (accion) => this.paso(accion);
+    ed.alTocarOtrasHojas = (ajenos) => this.anotarPendientes(ajenos);
+    // Recién armado: lee el documento como está, no tiene nada atrasado.
+    this.pendientes.delete(hoja);
     this.editores.set(hoja, ed);
     return ed;
+  }
+
+  /** Los anota para los editores ya armados; uno que se arme después lee el documento como está. */
+  private anotarPendientes(ajenos: ReadonlyMap<Hoja, readonly string[]>): void {
+    for (const [h, ids] of ajenos) {
+      if (!this.editores.has(h)) continue;
+      let s = this.pendientes.get(h);
+      if (!s) this.pendientes.set(h, (s = new Set()));
+      for (const id of ids) s.add(id);
+    }
   }
 
   /** En Simular no hay comandos de hoja (agregar, renombrar, borrar, mover); elegir otra, sí (I4b). */
@@ -141,6 +170,12 @@ export class DocumentoAbierto {
     const ed = this.editorDe(hoja);
     // Otra hoja pudo cambiar mientras esta no se veía: la numeración es por documento.
     ed.etiquetas.invalidar();
+    // Lo que otra hoja le cambió a esta (I4b2: contactos arrastrados al renombrar su bobina).
+    const pendientes = this.pendientes.get(hoja);
+    if (pendientes) {
+      this.pendientes.delete(hoja);
+      ed.reflejarDeOtraHoja(pendientes);
+    }
     // Y los avisos que miran todas las hojas (I4b).
     ed.ponerAlDiaOtrasHojas();
     // Simular (I4b): la sesión pasa a esta hoja; la que deja de verse vuelve a su dibujo de Editar.
@@ -268,10 +303,12 @@ export class DocumentoAbierto {
     const hojas = this.documento.hojas;
     // Los avisos por documento (I4b): cambiaron las hojas, se rearman las etiquetas.
     this.etiquetas.rearmar();
+    this.referencias.rearmar();
     for (const [h, ed] of this.editores) {
       if (hojas.includes(h)) continue;
       ed.desconectar();
       this.editores.delete(h);
+      this.pendientes.delete(h);
     }
     let nueva = this._activa;
     if (cambio.hoja && hojas.includes(cambio.hoja)) nueva = cambio.hoja;

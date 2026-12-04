@@ -15,6 +15,12 @@
 // etiqueta, no tiene lista; un contacto sin bobina, sin etiqueta o con la
 // etiqueta de algo que no es bobina no aparece en ninguna; dos bobinas con la
 // misma etiqueta muestran la misma lista; un símbolo desconocido no cuenta.
+//
+// Entre hojas (I4b2, D15 A): la lista de una bobina suma los contactos de las
+// otras hojas con su etiqueta (los da `externos`, de ReferenciasDocumento).
+// Un contacto de otra hoja lleva el número de su hoja: «NA 13-14 (2: 10, 11)»;
+// los de la hoja de la bobina, no. El número es el lugar de la hoja (desde 1):
+// renombrar una hoja no lo cambia; reordenarlas, sí.
 
 import { buscarSimbolo, esBobina, polosDe, sigueABobina, type DefinicionSimbolo } from "../symbols";
 import type { Hoja } from "./documento";
@@ -60,13 +66,16 @@ export function bornesDeFila(def: DefinicionSimbolo): string[] {
   return def.bornes.map((b) => b.nombre);
 }
 
-/** Un contacto de una lista, con su lugar en la hoja para desempatar. */
+/** Un contacto de una lista, con su lugar en la hoja para desempatar (-1: de otra hoja). */
 interface Pendiente {
   fila: FilaReferencia;
   indice: number;
 }
 
 const NUMERO = /^\d+$/;
+
+/** Una bobina sin contactos en ninguna hoja (marca de la lista vacía; no sale). */
+const NINGUNA: readonly FilaReferencia[] = [];
 
 /** Dos nombres de borne: como números si los dos lo son ("9" antes que "13"); si no, como texto. */
 function compararBorne(a: string, b: string): number {
@@ -77,23 +86,54 @@ function compararBorne(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-/** Orden de las filas: por el primer borne, después por (y, x) y, a igualdad, en el de la hoja. */
+/**
+ * Orden de las filas: por el primer borne, después por hoja (I4b2), por
+ * (y, x) y, a igualdad, en el de la hoja. Dos contactos de otra hoja en el
+ * mismo punto y con el mismo borne (raro) desempatan por id.
+ */
 function compararPendientes(a: Pendiente, b: Pendiente): number {
   return (
     compararBorne(a.fila.bornes[0] ?? "", b.fila.bornes[0] ?? "") ||
+    a.fila.ubicacion.hoja - b.fila.ubicacion.hoja ||
     a.fila.ubicacion.y - b.fila.ubicacion.y ||
     a.fila.ubicacion.x - b.fila.ubicacion.x ||
-    a.indice - b.indice
+    a.indice - b.indice ||
+    (a.fila.contacto < b.fila.contacto ? -1 : a.fila.contacto > b.fila.contacto ? 1 : 0)
   );
 }
+
+/**
+ * La fila de un contacto seguidor (`sigueABobina`) en el punto (x, y) de la
+ * hoja `hoja` (índice). Undefined si no es un seguidor.
+ */
+export function filaDeContacto(id: string, def: DefinicionSimbolo | undefined, hoja: number, x: number, y: number): FilaReferencia | undefined {
+  if (!def || !sigueABobina(def)) return undefined;
+  return {
+    contacto: id,
+    clase: def.elemento === "contacto_nc" ? "NC" : "NA",
+    bornes: bornesDeFila(def),
+    polos: polosDe(def),
+    ubicacion: { hoja, x, y },
+  };
+}
+
+/** Los contactos de las otras hojas con la etiqueta `e` (normalizada), sin orden. */
+export type ExternosReferencias = (e: string) => readonly FilaReferencia[];
+
+const SIN_EXTERNOS: ExternosReferencias = () => [];
 
 /**
  * Las listas de las bobinas de la hoja `indiceHoja`. Una pasada por la hoja,
  * con un mapa por etiqueta; después se ordena cada lista. Las bobinas salen
  * en el orden de la hoja, y dos con la misma etiqueta comparten la misma
- * lista (el mismo arreglo, de solo lectura). No toca la hoja.
+ * lista (el mismo arreglo, de solo lectura). No toca la hoja. `externos`
+ * (I4b2): los contactos de las otras hojas, que se suman a cada lista.
  */
-export function referenciasCruzadas(hoja: Pick<Hoja, "componentes">, indiceHoja = 0): Map<string, readonly FilaReferencia[]> {
+export function referenciasCruzadas(
+  hoja: Pick<Hoja, "componentes">,
+  indiceHoja = 0,
+  externos: ExternosReferencias = SIN_EXTERNOS,
+): Map<string, readonly FilaReferencia[]> {
   /** Las bobinas con etiqueta, en el orden de la hoja. */
   const bobinas: { id: string; etiqueta: string }[] = [];
   /** Etiqueta → sus contactos seguidores, en el orden de la hoja. */
@@ -109,13 +149,7 @@ export function referenciasCruzadas(hoja: Pick<Hoja, "componentes">, indiceHoja 
       bobinas.push({ id: c.id, etiqueta });
       return;
     }
-    const fila: FilaReferencia = {
-      contacto: c.id,
-      clase: def!.elemento === "contacto_nc" ? "NC" : "NA",
-      bornes: bornesDeFila(def!),
-      polos: polosDe(def!),
-      ubicacion: { hoja: indiceHoja, x: c.x, y: c.y },
-    };
+    const fila = filaDeContacto(c.id, def, indiceHoja, c.x, c.y)!;
     const lista = contactos.get(etiqueta);
     if (lista) lista.push({ fila, indice });
     else contactos.set(etiqueta, [{ fila, indice }]);
@@ -126,33 +160,47 @@ export function referenciasCruzadas(hoja: Pick<Hoja, "componentes">, indiceHoja 
   for (const { id, etiqueta } of bobinas) {
     let filas = listas.get(etiqueta);
     if (filas === undefined) {
-      const pendientes = contactos.get(etiqueta);
-      if (pendientes === undefined) continue;
+      const propios = contactos.get(etiqueta);
+      const fuera = externos(etiqueta);
+      if (propios === undefined && fuera.length === 0) {
+        listas.set(etiqueta, (filas = NINGUNA));
+        continue;
+      }
+      const pendientes = propios ?? [];
+      for (const fila of fuera) pendientes.push({ fila, indice: -1 });
       filas = pendientes.sort(compararPendientes).map((p) => p.fila);
       listas.set(etiqueta, filas);
     }
-    salida.set(id, filas);
+    if (filas !== NINGUNA) salida.set(id, filas);
   }
   return salida;
 }
 
 /**
- * La ubicación como texto: hoy, "(10, 11)", con los números como los escribe
- * la barra de estado (un negativo, con su signo). Con marco o varias hojas
+ * La ubicación como texto, vista desde la hoja `desde` (índice): "(10, 11)",
+ * con los números como los escribe la barra de estado (un negativo, con su
+ * signo). Si está en otra hoja, con su número (desde 1) adelante (I4b2, D15
+ * A): "(2: 10, 11)". Sin `desde`, como desde su propia hoja. Con marco
  * cambia solo esta función ("B3", "2/B3").
  */
-export function textoUbicacion(u: Ubicacion): string {
-  return `(${u.x}, ${u.y})`;
+export function textoUbicacion(u: Ubicacion, desde: number = u.hoja): string {
+  return u.hoja === desde ? `(${u.x}, ${u.y})` : `(${u.hoja + 1}: ${u.x}, ${u.y})`;
 }
 
 /**
  * La línea que se dibuja bajo la bobina: "NA 13-14 (10, 11)". Un espacio entre
  * las partes (elegido con las capturas de la etapa 2: es la más corta y deja
  * más margen contra lo que está a la derecha de la lista). Con varios polos,
- * separados por coma (T35, D16-A): "NA 1-2, 3-4, 5-6 (10, 11)".
+ * separados por coma (T35, D16-A): "NA 1-2, 3-4, 5-6 (10, 11)". Sin hoja: el
+ * contacto, como desde su propia hoja (para `filas.map(textoFila)`).
  */
 export function textoFila(f: FilaReferencia): string {
-  return `${f.clase} ${textoPolos(f.polos)} ${textoUbicacion(f.ubicacion)}`;
+  return textoFilaDesde(f, f.ubicacion.hoja);
+}
+
+/** La línea de `f` bajo una bobina de la hoja `desde` (I4b2): "NA 13-14 (2: 10, 11)" si el contacto está en otra. */
+export function textoFilaDesde(f: FilaReferencia, desde: number): string {
+  return `${f.clase} ${textoPolos(f.polos)} ${textoUbicacion(f.ubicacion, desde)}`;
 }
 
 /** "13-14"; "1-2, 3-4, 5-6". Sin polos (no debería pasar en un seguidor), nada. */

@@ -403,6 +403,9 @@ describe("Editor: selección", () => {
         renombre: null,
         // Una bobina sin contactos (I3): la lista vacía.
         contactos: [],
+        // No es un contacto (I4b2): sin bobina que mostrar.
+        bobinas: null,
+        hoja: 0,
       },
       varios: null,
     });

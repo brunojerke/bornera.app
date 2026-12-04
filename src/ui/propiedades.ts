@@ -13,7 +13,7 @@ export function abrirAlSeleccionar(antes: number, despues: number, plegadoPorUsu
 
 import type { ExtremoResumen, NotaRenombre } from "../editor/editor";
 import type { EstadoComponente } from "../editor/estadoComponente";
-import { textoUbicacion, type FilaReferencia } from "../core/model/referencias";
+import { textoUbicacion, type FilaReferencia, type Ubicacion } from "../core/model/referencias";
 import { textoAviso, type Aviso } from "../core/model/validaciones";
 
 /** Cuánto dura un aviso en la barra de estado, en ms. */
@@ -148,10 +148,25 @@ export function textoCambioRed(de: string, a: string): string {
 /** Una bobina sin contactos (I3, ajuste 3), o sin etiqueta. */
 export const SIN_CONTACTOS = "Sin contactos asociados";
 
-/** Un contacto de la bobina (I3): «NA 13-14 · (10, 11)»; «NA 1-2, 3-4, 5-6 · (30, 4)» en los principales. */
-export function textoContacto(f: FilaReferencia): string {
+/**
+ * Un contacto de la bobina (I3): «NA 13-14 · (10, 11)»; «NA 1-2, 3-4, 5-6 ·
+ * (30, 4)» en los principales. Visto desde la hoja `desde` (I4b2, D15 A): si
+ * el contacto está en otra, con su número, «NA 13-14 · (2: 10, 11)».
+ */
+export function textoContacto(f: FilaReferencia, desde: number = f.ubicacion.hoja): string {
   const polos = f.polos.map(([a, b]) => `${a}-${b}`).join(", ");
-  return `${f.clase} ${polos} · ${textoUbicacion(f.ubicacion)}`;
+  return `${f.clase} ${polos} · ${textoUbicacion(f.ubicacion, desde)}`;
+}
+
+/** Un contacto sin bobina con su etiqueta en ninguna hoja, o sin etiqueta (I4b2). */
+export const SIN_BOBINA = "Sin bobina";
+
+/**
+ * Dónde está la bobina de un contacto (I4b2, D-I4b-3 A), como en las
+ * referencias: «(10, 11)» en la misma hoja, «(2: 10, 11)» en otra.
+ */
+export function textoBobina(u: Ubicacion, desde: number): string {
+  return textoUbicacion(u, desde);
 }
 
 /** Sin estado propio en la simulación (una fuente). */

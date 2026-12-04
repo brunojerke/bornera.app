@@ -20,6 +20,26 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - Al final, el banco mide la copia de recuperación con 2000 + 3030 cables (F1 de T23), con la misma medición que «Medir la copia (F1)». En Chrome es informativa: F1 se juzga en WebView2 (`tests/bench/f1-webview2.mjs`).
 - **Escena oficial nueva desde `codosBanco` (2026-11-22).** La escena con cables (2000 + 3030) se tiende entera como W: 0 conexiones aparentes (antes 10 250) y ningún cable entra por el cuerpo (antes 1670). La usan B1–B14, B16, F1–F3 y S5, `npm run bench` (escenarios con cables), F1 de T23 y los `*-node.mjs`. **Un ABBA de un commit desde este contra uno anterior no compara la misma escena: se juzga con el criterio J-A** (`docs/plan-codosBanco.md`): B15 y S1–S4 con la regla de siempre (son el control); las filas con la escena, solo por su tope en A, y A − B informa.
 
+## Referencias entre hojas (fase Interfaz, I4b2) — 2026-12-04
+
+**Criterio escrito antes de medir** (Bruno, al pedir I4b2): ABBA contra `dca7323` con la misma regla que I4b1 (`--interfaz --base-interfaz`, 3 bloques; B1–B16, S1–S12 y P2). Una sola repetición: si pasa, «causa supuesta: ruido»; si falla la misma fila, frenar.
+
+**Cómo se midió:** A `d6f936ea…` (árbol de I4b2); B `2773b53c…` (`dca7323`, worktree sin editar con `npm ci`, `svelte-kit sync` y el `target` del repo, ya borrado). Los dos `tauri build --no-bundle` con `0.1.8-alpha.1`. Edge 158, sin `msedge`, otra Bornera ni el servidor de desarrollo (6 `msedgewebview2` de otras apps). No se tocó `render/` (sin `npm run bench`).
+
+**1.ª (20:29–20:38): no pasa B11 máx.** (9,0 → 10,2; rango A 8,8–17,5). Todo lo demás pasa. **Repetición (20:38–20:48): B1–B16 pasan** (B11 9,2 → 9,0); **no pasa la no regresión de S12** (13,4 → 14,8; límite 14,8). Otra fila: se frenó y se avisó.
+
+**Diagnóstico (pedido por Bruno):** el camino de la netlist no cambió contra `dca7323`. En Node, la escena de S12: netlist B 4,24 / 7,89 ms, A 4,38 / 7,70 (mediana / máx., 40 corridas cada uno, intercalados). `ReferenciasDocumento` al cargar las 4 hojas: 0,57 ms, ~390 KB generados y ~260 KB retenidos. Entrar a Simular con y sin GC forzado antes: sin GC, A 5,3–5,9 y B 5,4–5,8 ms; con GC suben los dos igual. **Cierre por la regla de Bruno: «causa supuesta: ruido (medianas iguales, netlist Node igual)».**
+
+| Fila | 1.ª | Repetición | Límite |
+|---|---|---|---|
+| S12 (A) | 14,3 (máx. 15,8) | 14,8 (máx. 16,5) | tope 54,5 (máx. 60,0) |
+| S12 ≤ 1,5 × S6 de A | 14,3 ≤ 27,4 | 14,8 ≤ 26,6 | — |
+| S12 no regresión (B → A) | 13,6 → 14,3 | 13,4 → 14,8 | B + máx(1, 10 %) |
+| S12 desglose B → A (mediana) | netlist 3,70 → 4,10 · cuadro 8,35 → 8,60 | netlist 3,55 → 4,05 · cuadro 8,35 → 8,75 | informa (pendiente C1) |
+| B11 máx. (B → A) | 9,0 → 10,2 | 9,2 → 9,0 | regla D6b-C |
+| S6 máx. (B → A) | 17,1 → 18,3 | 17,4 → 17,8 | B + máx(1, 10 %) |
+| P2 (B → A) | 153,4 → 148,1 | 146,3 → 147,7 | B + máx(1, 10 %) |
+
 ## Redes entre hojas, motor y sesión (fase Interfaz, I4b1) — 2026-12-04
 
 **Criterio escrito antes de medir** (`docs/plan-I4b.md` §8): ABBA en WebView2, `probar-webview2.mjs --exe=A,B --interfaz --base-interfaz`, 3 bloques, fría + caliente, A = I4b1, B = `c1cbacc`. B1–B16, S1–S11 y P2 con la regla de I4a (pico aislado: una repetición; si no pasa, frenar y avisar). Fila nueva **S12** (entrar a Simular con la escena de S6 en 4 hojas, hasta nítido) con la regla de S6: mediana ≤ 54,5, máx. ≤ 60,0 aparte; y S12 ≤ 1,5 × S6 de A. `netlist-node`: máx. de A ≤ B + máx(1 ms, 10 %); el tope de 5 ms informa.

@@ -120,7 +120,7 @@ import { normalizarEtiqueta } from "../core/model/etiquetas";
 import type { MotivoSinArrastre } from "../core/model/etiquetado";
 import { Historial, type MarcaGuardado, type OpcionesHistorial } from "../core/model/historial";
 import { problemasPegado, recortar, recorteVacio, type Recorte } from "../core/model/portapapeles";
-import { bornesColocados, buscarSimbolo, esBobina, nombraRed, zonaDeClic, type DefinicionSimbolo } from "../core/symbols";
+import { bornesColocados, buscarSimbolo, esBobina, nombraRed, sigueABobina, zonaDeClic, type DefinicionSimbolo } from "../core/symbols";
 import type { Toque } from "../core/sim/motor";
 import type { Caja } from "../render/camara";
 import type { InfoDinamico } from "../render/capas";
@@ -149,7 +149,8 @@ import type { OpcionesSimulacion } from "../core/sim/motor";
 import { SesionSimulacion } from "./simulacion";
 import { aplicarDibujo, dibujoDe, type DibujoSimulacion } from "./dibujoSimulacion";
 import { estadoDe, indiceEstado, type EstadoComponente, type IndiceEstado } from "./estadoComponente";
-import type { FilaReferencia } from "../core/model/referencias";
+import type { FilaReferencia, Ubicacion } from "../core/model/referencias";
+import type { ReferenciasDocumento } from "../core/model/referenciasDocumento";
 import { Parpadeo, type RelojParpadeo } from "./parpadeo";
 import { objetivoEn, radioBorne, type Objetivo } from "./objetivo";
 import type { Herramienta, Resultado } from "./herramientas/tipos";
@@ -236,6 +237,14 @@ export interface ResumenSeleccion {
      * vacío si no tiene ninguno. En lo que no es bobina, null.
      */
     contactos: readonly FilaReferencia[] | null;
+    /**
+     * En un contacto seguidor (I4b2, D-I4b-3 A): dónde están las bobinas con
+     * su etiqueta, en todas las hojas (vacío: «Sin bobina»; dos: repetida,
+     * R4). En lo que no es contacto seguidor, null.
+     */
+    bobinas: readonly Ubicacion[] | null;
+    /** El índice de la hoja del editor (desde 0): las ubicaciones de otra hoja llevan su número. */
+    hoja: number;
   } | null;
   /**
    * Con varios: la etiqueta y la rotación de los componentes, si todos tienen
@@ -431,6 +440,12 @@ export class Editor {
    * Sin esto (un editor suelto), lo hace este editor.
    */
   otraHoja: ((accion: "deshacer" | "rehacer") => Cambio | null) | null = null;
+  /**
+   * Un cambio de esta hoja tocó componentes de otras (I4b2: renombrar una
+   * bobina arrastra sus contactos de otras hojas): quien tiene las hojas se
+   * los pasa a sus editores (`reflejarDeOtraHoja`) cuando vuelven a verse.
+   */
+  alTocarOtrasHojas: ((ajenos: ReadonlyMap<Hoja, readonly string[]>) => void) | null = null;
   readonly escena = new EscenaEditable();
   /** Vista que muestra la escena; null si no se está mostrando (no hay nada que invalidar). */
   vista: DestinoVista | null = null;
@@ -532,15 +547,21 @@ export class Editor {
      * `r11`: cómo va R11 en reposo (los tests cambian el umbral y quién programa los tramos).
      * `historial`: el del documento, compartido con los editores de las otras hojas (I4a); sin él, uno propio.
      * `etiquetas`: las del documento (I4b), para los avisos que miran todas las hojas; sin ellas, solo esta.
+     * `referencias`: las bobinas y contactos del documento (I4b2), compartidas; sin ellas, unas propias.
      */
-    opciones: OpcionesHistorial & { r11?: OpcionesR11; historial?: Historial; etiquetas?: EtiquetasDocumento } = {},
+    opciones: OpcionesHistorial & {
+      r11?: OpcionesR11;
+      historial?: Historial;
+      etiquetas?: EtiquetasDocumento;
+      referencias?: ReferenciasDocumento;
+    } = {},
   ) {
     this.hojaEditada = resolverHoja(documento, hoja);
     this.refHoja = this.hojaEditada ?? hoja;
     if (opciones.historial && opciones.historial.documento !== documento) throw new Error("El historial es de otro documento.");
     this.historial = opciones.historial ?? new Historial(documento, opciones);
     this.etiquetas = new EtiquetasHoja(documento, this.refHoja);
-    this.referencias = new ReferenciasHoja(documento, this.refHoja);
+    this.referencias = new ReferenciasHoja(documento, this.refHoja, opciones.referencias);
     const h = this.hojaEditada;
     this.bornesConCable = new BornesConCable(h?.cables ?? []);
     // Antes de la escena: `aEscena` toma de acá qué componentes llevan contorno.
@@ -734,6 +755,8 @@ export class Editor {
         avisos: this.avisos.de(c.id),
         renombre: nota && nota.id === c.id ? nota.nota : null,
         contactos: esBobina(def) ? (this.referencias.filas(c.id) ?? SIN_FILAS) : null,
+        bobinas: sigueABobina(def) ? this.referencias.bobinasDe(c.etiqueta) : null,
+        hoja: this.referencias.indice,
       },
     };
   }
@@ -2138,12 +2161,14 @@ export class Editor {
       r6Hoja,
     });
     const rehechos = new Set<string>();
-    for (const id of this.referencias.reflejar(ids, actuales)) {
+    const refs = this.referencias.reflejar(ids, actuales);
+    for (const id of refs.cambiadas) {
       if (ids.has(id)) continue;
       const c = this.indiceHoja.componentes.get(id);
       if (c) for (const k of this.escena.actualizar(id, this.aEscena(c))) this.vista?.invalidarRegion(k);
       rehechos.add(id);
     }
+    if (refs.ajenos) this.alTocarOtrasHojas?.(refs.ajenos);
     // Los componentes cuyo contorno de aviso cambió sin que el cambio los nombre (R2 al borrar la bobina).
     for (const id of avisos.contornos) {
       if (ids.has(id) || rehechos.has(id)) continue;
@@ -2204,6 +2229,8 @@ export class Editor {
     // el panel muestra las notas nuevas y el anillo se rehace.
     if (!tocaSeleccion) for (const id of avisos.ids) if (this._seleccion.has(id)) tocaSeleccion = true;
     if (!tocaSeleccion) for (const id of r11.ids) if (this._seleccion.has(id)) tocaSeleccion = true;
+    // Las listas se recalcularon (I4b2): el panel de una bobina o de un contacto seleccionado, también.
+    if (!tocaSeleccion && refs.recalculo) tocaSeleccion = this.seleccionTieneReferencias();
     if (tocaSeleccion) {
       this.alCambiarSeleccion?.();
       // El resaltado se mueve con el componente, aunque su región no esté en pantalla.
@@ -2241,13 +2268,25 @@ export class Editor {
    * cambian se rehacen; el panel y la barra, si les toca.
    */
   ponerAlDiaOtrasHojas(): void {
+    // Las referencias (I4b2): las listas con contactos de otras hojas, y los números de hoja si se reordenaron.
+    const refs = this.referencias.ponerAlDia();
+    for (const id of refs.cambiadas) {
+      const comp = this.indiceHoja.componentes.get(id);
+      if (comp) for (const k of this.escena.actualizar(id, this.aEscena(comp))) this.vista?.invalidarRegion(k);
+    }
     const c = this.avisos.ponerAlDiaOtras();
-    if (c.ids.size === 0 && !c.cuenta) return;
+    if (c.ids.size === 0 && !c.cuenta) {
+      if (refs.recalculo && this.seleccionTieneReferencias()) {
+        this.alCambiarSeleccion?.();
+        this.vista?.invalidar();
+      }
+      return;
+    }
     for (const id of c.contornos) {
       const comp = this.indiceHoja.componentes.get(id);
       if (comp) for (const k of this.escena.actualizar(id, this.aEscena(comp))) this.vista?.invalidarRegion(k);
     }
-    let tocaSeleccion = false;
+    let tocaSeleccion = refs.recalculo && this.seleccionTieneReferencias();
     for (const id of c.ids) {
       if (!this._seleccion.has(id)) continue;
       tocaSeleccion = true;
@@ -2259,6 +2298,22 @@ export class Editor {
       this.vista?.invalidar();
     }
     if (c.cuenta) this.alCambiarAvisos?.();
+  }
+
+  /** Hay seleccionada una bobina o un contacto seguidor de la hoja (su panel muestra referencias, I4b2). */
+  private seleccionTieneReferencias(): boolean {
+    for (const id of this._seleccion) if (this.referencias.tieneLista(id)) return true;
+    return false;
+  }
+
+  /**
+   * Componentes de esta hoja que cambió el editor de otra (I4b2: renombrar
+   * una bobina de otra hoja arrastró sus contactos de esta). Lo llama quien
+   * tiene las hojas cuando esta vuelve a la vista; se refleja como un cambio
+   * más (escena, avisos, referencias), sin paso de deshacer propio.
+   */
+  reflejarDeOtraHoja(ids: Iterable<string>): void {
+    this.reflejar({ componentes: [...ids], cables: [] });
   }
 
   /** Después de un cambio, la herramienta cable vuelve a mirar qué hay bajo el cursor. */
