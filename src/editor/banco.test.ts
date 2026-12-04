@@ -10,7 +10,8 @@ import type { Direccion } from "../core/symbols";
 import { PASO_BANCO } from "../render/banco";
 import { recorrido } from "../ui/diagnostico";
 import { consultaHoja, consultaSuperpuesta, problemasTrazado } from "../core/model/trazado";
-import { ARRASTRADOS_BANCO, BANCO_CABLES, BANCO_CABLES_T12, CABLES_POR_COMPONENTE, documentoBanco, documentoBancoCables, grupoCentralBanco } from "./banco";
+import { ARRASTRADOS_BANCO, BANCO_CABLES, BANCO_CABLES_T12, bancoEnFranjas, CABLES_POR_COMPONENTE, documentoBanco, documentoBancoCables, grupoCentralBanco } from "./banco";
+import { deserializar, serializar } from "../core/io";
 import { Editor } from "./editor";
 
 describe("documentoBanco", () => {
@@ -178,5 +179,40 @@ describe("documentoBancoCables", () => {
     expect(hoja.cables).toHaveLength(3000);
     // Los 20 más cercanos: el centro de la caja de la escena no es exactamente el de las posiciones.
     expect(editor.tieneCables(delCentro(editor, BANCO_CABLES_T12.centroSinCables / 2))).toBe(false);
+  });
+});
+
+describe("bancoEnFranjas (memoria de D13, I4a)", () => {
+  const { hojas, una, quitados } = bancoEnFranjas(2000, 4);
+  const ids = (h: Hoja[]) => ({ c: h.flatMap((x) => x.componentes.map((c) => c.id)), w: h.flatMap((x) => x.cables.map((w) => w.id)) });
+
+  it("4 hojas de 500, cada una válida; los cables entre franjas se quitan (pocos)", () => {
+    expect(hojas.hojas.map((h) => h.nombre)).toEqual(["Hoja 1", "Hoja 2", "Hoja 3", "Hoja 4"]);
+    expect(hojas.hojas.map((h) => h.componentes.length)).toEqual([500, 500, 500, 500]);
+    for (const h of hojas.hojas) expect(validarHoja(h), h.nombre).toEqual([]);
+    const total = documentoBancoCables(2000).hojas[0]!.cables.length;
+    expect(ids(hojas.hojas).w.length + quitados).toBe(total);
+    expect(quitados).toBeGreaterThan(0);
+    expect(quitados / total).toBeLessThan(0.1);
+  });
+
+  it("la de una hoja tiene los mismos componentes y cables, en el mismo orden, y es válida", () => {
+    expect(una.hojas).toHaveLength(1);
+    expect(validarHoja(una.hojas[0]!)).toEqual([]);
+    const enUna = ids(una.hojas);
+    const enHojas = ids(hojas.hojas);
+    expect(enUna.c.length).toBe(2000);
+    expect(new Set(enUna.c)).toEqual(new Set(enHojas.c));
+    expect(new Set(enUna.w)).toEqual(new Set(enHojas.w));
+    expect(una.contadores).toEqual(hojas.contadores);
+  });
+
+  it("abren sin errores y no comparten objetos", () => {
+    for (const doc of [hojas, una]) {
+      const r = deserializar(serializar(doc));
+      expect(r.ok && r.documento).toEqual(doc);
+    }
+    hojas.hojas[0]!.componentes[0]!.x += 1;
+    expect(una.hojas[0]!.componentes.some((c) => c.x === hojas.hojas[0]!.componentes[0]!.x && c.id === hojas.hojas[0]!.componentes[0]!.id)).toBe(false);
   });
 });

@@ -66,12 +66,13 @@ const MODAL = '[role="dialog"][aria-modal="true"]';
 const ESPERA_RECUPERAR_MS = 2000;
 
 /**
- * Abre el exe, hace `trabajo(pagina)` y corta el proceso, también si falla.
- * Devuelve lo que devuelva `trabajo`, más `recuperar`: si salió el diálogo de
- * recuperar y se cerró con Esc.
+ * Abre el exe, hace `trabajo(pagina, pid)` y corta el proceso, también si
+ * falla. Devuelve lo que devuelva `trabajo`, más `recuperar`: si salió el
+ * diálogo de recuperar y se cerró con Esc. `args`: los del exe (I4a: la ruta
+ * de un `.brn`, que abre como el doble clic de T25).
  */
-export async function conLaApp(exe, puerto, trabajo) {
-  const hijo = spawn(exe, [], {
+export async function conLaApp(exe, puerto, trabajo, args = []) {
+  const hijo = spawn(exe, args, {
     env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${puerto}` },
     stdio: "ignore",
   });
@@ -81,7 +82,7 @@ export async function conLaApp(exe, puerto, trabajo) {
     const listo = `!!document.querySelector('[aria-label="Menú de desarrollo"]') && !!document.querySelector("canvas[aria-label^=Lienzo]")`;
     for (let i = 0; i < 300 && !(await pagina.evaluar(listo).catch(() => false)); i++) await esperar(100);
     const recuperar = await cerrarRecuperar(pagina);
-    return { ...(await trabajo(pagina)), recuperar };
+    return { ...(await trabajo(pagina, hijo.pid)), recuperar };
   } finally {
     pagina?.cerrar();
     cortar(hijo.pid);

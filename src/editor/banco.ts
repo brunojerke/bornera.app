@@ -497,3 +497,85 @@ function derivar(doc: Documento, cx: number, cy: number, centro: ReadonlySet<str
     }
   }
 }
+
+/** Las dos escenas de la memoria de D13 (I4a): la misma, en varias hojas y en una. */
+export interface BancoEnFranjas {
+  /** Una hoja por franja: «Hoja 1», «Hoja 2»… */
+  hojas: Documento;
+  /** Las mismas franjas en una sola hoja: mismos componentes y cables, en el mismo orden. */
+  una: Documento;
+  /** Cables del banco que se quitaron de las dos por cruzar de franja. */
+  quitados: number;
+}
+
+/**
+ * La escena de la memoria de D13 (I4a, ajuste 3 de la fase): el banco de
+ * `cantidad` con cables partido en `franjas` franjas con la misma cantidad
+ * de componentes, de izquierda a derecha (por x; a igual x, por y). Un cable
+ * queda si sus bornes y el cable de su T están en la misma franja; si no, se
+ * quita de las dos escenas, así comparan lo mismo. Un cable con los dos
+ * extremos libres va a la primera franja.
+ */
+export function bancoEnFranjas(cantidad: number, franjas: number, semilla = 1): BancoEnFranjas {
+  const base = documentoBancoCables(cantidad, semilla);
+  const hoja = base.hojas[0]!;
+  const orden = [...hoja.componentes].sort((a, b) => a.x - b.x || a.y - b.y);
+  const porFranja = Math.ceil(orden.length / franjas);
+  const franjaComp = new Map<string, number>();
+  orden.forEach((c, i) => franjaComp.set(c.id, Math.floor(i / porFranja)));
+
+  // La franja de cada cable: la de sus bornes y la de su anfitrión. Un
+  // anfitrión puede venir después en la lista: se repite hasta que no cambie.
+  const franjaCable = new Map<string, number>();
+  const quitados = new Set<string>();
+  let pendientes = hoja.cables.slice();
+  for (let avanza = true; avanza && pendientes.length > 0; ) {
+    avanza = false;
+    const siguen: Cable[] = [];
+    for (const w of pendientes) {
+      let franja = -1;
+      let cruza = false;
+      let espera = false;
+      for (const e of [w.desde, w.hasta]) {
+        let f = -1;
+        if (e.tipo === "borne") f = franjaComp.get(e.comp) ?? -1;
+        else if (e.tipo === "cable") {
+          if (quitados.has(e.cable)) cruza = true;
+          else if (franjaCable.has(e.cable)) f = franjaCable.get(e.cable)!;
+          else espera = true;
+        }
+        if (f >= 0) {
+          if (franja >= 0 && f !== franja) cruza = true;
+          franja = f;
+        }
+      }
+      if (cruza) {
+        quitados.add(w.id);
+        avanza = true;
+      } else if (espera) {
+        siguen.push(w);
+      } else {
+        franjaCable.set(w.id, Math.max(franja, 0));
+        avanza = true;
+      }
+    }
+    pendientes = siguen;
+  }
+  // Lo que quedó esperando (anfitriones en ciclo o que no existen) también se quita.
+  for (const w of pendientes) quitados.add(w.id);
+
+  const titulo = `Banco de ${cantidad} con cables en ${franjas} franjas`;
+  const copia = (): Documento => ({ ...base, meta: { ...base.meta, titulo }, contadores: { ...base.contadores }, hojas: [] });
+  const cablesDe = (f: number | null) => hoja.cables.filter((w) => !quitados.has(w.id) && (f === null || franjaCable.get(w.id) === f));
+  const hojas = copia();
+  hojas.hojas = Array.from({ length: franjas }, (_, f) =>
+    structuredClone({
+      nombre: `Hoja ${f + 1}`,
+      componentes: hoja.componentes.filter((c) => franjaComp.get(c.id) === f),
+      cables: cablesDe(f),
+    }),
+  );
+  const una = copia();
+  una.hojas = [structuredClone({ nombre: "Hoja 1", componentes: hoja.componentes, cables: cablesDe(null) })];
+  return { hojas, una, quitados: quitados.size };
+}
