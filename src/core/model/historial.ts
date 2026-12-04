@@ -1,6 +1,12 @@
 // Historial de deshacer/rehacer, sin límite. Toda modificación del documento
 // pasa por `ejecutar` (o `agrupar`).
 //
+// Uno por documento (I4a): lo comparten los editores de todas las hojas.
+// Cada paso recuerda la hoja que tocó (la que dio quien lo ejecutó, o la que
+// dice el Cambio de un comando de hoja), y deshacer y rehacer la devuelven en
+// el Cambio. Así quien tiene las hojas sabe a cuál cambiar antes de deshacer
+// algo de otra hoja (`hojaSiguienteDeshacer`).
+//
 // Marca de guardado (T15a, D16-A): el comando que estaba arriba de la pila al
 // guardar, o `null` si la pila estaba vacía. El documento está "modificado"
 // si lo de arriba de la pila no es ese comando. Se compara por identidad del
@@ -13,7 +19,7 @@
 // inalcanzable: si no, el documento podría quedar "sin cambios" en falso.
 
 import { Grupo, type Cambio, type Comando } from "./comandos";
-import type { Documento } from "./documento";
+import type { Documento, Hoja } from "./documento";
 
 /**
  * Marca de guardado tomada en un instante (ver `tomarMarca`). Es opaca: solo
@@ -38,11 +44,14 @@ export interface OpcionesHistorial {
 export class Historial {
   private readonly hechos: Comando[] = [];
   private readonly deshechos: Comando[] = [];
+  /** La hoja de cada paso (I4a). Por objeto: sigue valiendo aunque las hojas se reordenen. */
+  private readonly hojaDe = new WeakMap<Comando, Hoja>();
   /**
    * Lo que estaba arriba de la pila en el último guardado. Un historial nuevo
    * arranca sin cambios (null), salvo con `modificado` (NUNCA_GUARDADO).
    */
   private marca: Comando | null | typeof NUNCA_GUARDADO;
+  private _cambios = 0;
 
   constructor(
     readonly documento: Documento,
@@ -69,6 +78,28 @@ export class Historial {
     return this.deshechos.at(-1);
   }
 
+  /** La hoja del paso que desharía `deshacer` (I4a); undefined si no hay o no se dio. */
+  get hojaSiguienteDeshacer(): Hoja | undefined {
+    const c = this.hechos.at(-1);
+    return c && this.hojaDe.get(c);
+  }
+
+  /** La hoja del paso que rehace `rehacer` (I4a). */
+  get hojaSiguienteRehacer(): Hoja | undefined {
+    const c = this.deshechos.at(-1);
+    return c && this.hojaDe.get(c);
+  }
+
+  /**
+   * Sube con cada paso hecho, deshecho o rehecho: si no cambió, el documento
+   * es el mismo (Abrir lo mira mientras se elige el archivo; la copia de
+   * recuperación, para no copiar dos veces lo mismo). Es del documento, no de
+   * un editor: con varias hojas, cambiar de hoja no lo mueve.
+   */
+  get cambios(): number {
+    return this._cambios;
+  }
+
   /** El documento difiere de lo último guardado o abierto. */
   get modificado(): boolean {
     return (this.hechos.at(-1) ?? null) !== this.marca;
@@ -90,12 +121,20 @@ export class Historial {
 
   /**
    * Aplica el comando y lo apila. Borra lo que había para rehacer. Si el
-   * comando tira un error, el historial queda como estaba.
+   * comando tira un error, el historial queda como estaba. `hoja`: la hoja
+   * que toca (la del editor que lo ejecuta); un comando de hoja trae la suya
+   * en el Cambio.
    */
-  ejecutar(comando: Comando): Cambio {
+  ejecutar(comando: Comando, hoja?: Hoja): Cambio {
     const cambio = comando.aplicar(this.documento);
     this.hechos.push(comando);
     this.deshechos.length = 0;
+    this._cambios++;
+    const h = cambio.hoja ?? hoja;
+    if (h) {
+      this.hojaDe.set(comando, h);
+      cambio.hoja = h;
+    }
     return cambio;
   }
 
@@ -104,10 +143,10 @@ export class Historial {
    * Siempre apila un Grupo nuevo: nunca suma al paso de arriba (la marca de
    * guardado depende de eso).
    */
-  agrupar(comandos: readonly Comando[]): Cambio {
+  agrupar(comandos: readonly Comando[], hoja?: Hoja): Cambio {
     const grupo = new Grupo(comandos);
     if (grupo.vacio) return { componentes: [], cables: [] };
-    return this.ejecutar(grupo);
+    return this.ejecutar(grupo, hoja);
   }
 
   /** Deshace el último paso; null si no hay nada para deshacer. */
@@ -116,7 +155,8 @@ export class Historial {
     if (!comando) return null;
     const cambio = comando.deshacer(this.documento);
     this.deshechos.push(this.hechos.pop()!);
-    return cambio;
+    this._cambios++;
+    return this.conHoja(cambio, comando);
   }
 
   /** Rehace el último paso deshecho; null si no hay nada para rehacer. */
@@ -125,6 +165,13 @@ export class Historial {
     if (!comando) return null;
     const cambio = comando.aplicar(this.documento);
     this.hechos.push(this.deshechos.pop()!);
+    this._cambios++;
+    return this.conHoja(cambio, comando);
+  }
+
+  private conHoja(cambio: Cambio, comando: Comando): Cambio {
+    const h = this.hojaDe.get(comando);
+    if (h && !cambio.hoja) cambio.hoja = h;
     return cambio;
   }
 }

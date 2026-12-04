@@ -104,11 +104,16 @@ import {
 import { consultaSinCable, geometriaComponente, problemasComponente, type Conflicto } from "../core/model/trazado";
 import {
   crearDocumento,
+  indiceDeHoja,
+  resolverHoja,
   type Cable,
   type Componente,
   type Documento,
   type Extremo,
+  type Hoja,
+  type RefHoja,
 } from "../core/model/documento";
+import { esComandoDeHojas } from "../core/model/comandosHoja";
 import { normalizarEtiqueta } from "../core/model/etiquetas";
 import type { MotivoSinArrastre } from "../core/model/etiquetado";
 import { Historial, type MarcaGuardado, type OpcionesHistorial } from "../core/model/historial";
@@ -414,6 +419,16 @@ export function documentoNuevo(): Documento {
 
 export class Editor {
   readonly historial: Historial;
+  /** La hoja que edita (I4a); undefined si se pidió un índice que no existe. */
+  readonly hojaEditada: Hoja | undefined;
+  /** La hoja, por objeto si existe; si no, el índice pedido. */
+  private readonly refHoja: RefHoja;
+  /**
+   * Deshacer o rehacer un paso de otra hoja, o de hojas (I4a): lo atiende
+   * quien tiene las hojas (cambia a esa hoja y le pasa el paso a su editor).
+   * Sin esto (un editor suelto), lo hace este editor.
+   */
+  otraHoja: ((accion: "deshacer" | "rehacer") => Cambio | null) | null = null;
   readonly escena = new EscenaEditable();
   /** Vista que muestra la escena; null si no se está mostrando (no hay nada que invalidar). */
   vista: DestinoVista | null = null;
@@ -505,21 +520,28 @@ export class Editor {
 
   constructor(
     readonly documento: Documento = documentoNuevo(),
-    /** Índice de la hoja que se dibuja. */
-    readonly hoja = 0,
+    /**
+     * La hoja que se dibuja: su índice o la hoja misma. Si existe, el editor
+     * la sigue por objeto (I4a): sigue siendo la suya aunque se reordenen.
+     */
+    hoja: RefHoja = 0,
     /**
      * `modificado`: una copia recuperada, con cambios sin guardar y sin nada que deshacer (T23, D7).
      * `r11`: cómo va R11 en reposo (los tests cambian el umbral y quién programa los tramos).
+     * `historial`: el del documento, compartido con los editores de las otras hojas (I4a); sin él, uno propio.
      */
-    opciones: OpcionesHistorial & { r11?: OpcionesR11 } = {},
+    opciones: OpcionesHistorial & { r11?: OpcionesR11; historial?: Historial } = {},
   ) {
-    this.historial = new Historial(documento, opciones);
-    this.etiquetas = new EtiquetasHoja(documento, hoja);
-    this.referencias = new ReferenciasHoja(documento, hoja);
-    const h = documento.hojas[hoja];
+    this.hojaEditada = resolverHoja(documento, hoja);
+    this.refHoja = this.hojaEditada ?? hoja;
+    if (opciones.historial && opciones.historial.documento !== documento) throw new Error("El historial es de otro documento.");
+    this.historial = opciones.historial ?? new Historial(documento, opciones);
+    this.etiquetas = new EtiquetasHoja(documento, this.refHoja);
+    this.referencias = new ReferenciasHoja(documento, this.refHoja);
+    const h = this.hojaEditada;
     this.bornesConCable = new BornesConCable(h?.cables ?? []);
     // Antes de la escena: `aEscena` toma de acá qué componentes llevan contorno.
-    this.avisos = new AvisosHoja(documento, hoja, this.bornesConCable, opciones.r11);
+    this.avisos = new AvisosHoja(documento, this.refHoja, this.bornesConCable, opciones.r11);
     for (const c of this.componentesHoja()) this.escena.agregar(c.id, this.aEscena(c));
     const indice = h ? indexarHoja(h) : { componentes: new Map<string, Componente>(), cables: new Map<string, Cable>() };
     this.indiceHoja = { componentes: new Map(indice.componentes), cables: new Map(indice.cables) };
@@ -579,9 +601,22 @@ export class Editor {
     return this.cable?.enTramo ?? false;
   }
 
-  /** Contador de cambios del documento reflejados (sube con cada comando, deshacer y rehacer). */
+  /**
+   * Contador de cambios del documento (sube con cada comando, deshacer y
+   * rehacer, en cualquier hoja: es el del historial, I4a).
+   */
   get cambios(): number {
-    return this._cambios;
+    return this.historial.cambios;
+  }
+
+  /** Índice de la hoja que se dibuja (I4a: cambia si se reordenan las hojas). */
+  get hoja(): number {
+    return indiceDeHoja(this.documento, this.refHoja);
+  }
+
+  /** La hoja que se dibuja, si sigue en el documento. */
+  private hojaActual(): Hoja | undefined {
+    return resolverHoja(this.documento, this.refHoja);
   }
 
   /**
@@ -753,7 +788,7 @@ export class Editor {
    */
   entrarSimulacion(marcar?: () => void, opciones: OpcionesSimulacion = {}): readonly Aviso[] | null {
     this.cancelarHerramienta();
-    const r = SesionSimulacion.entrar(this.documento.hojas[this.hoja] ?? { nombre: "", componentes: [], cables: [] }, opciones, marcar);
+    const r = SesionSimulacion.entrar(this.hojaActual() ?? { nombre: "", componentes: [], cables: [] }, opciones, marcar);
     if (!r.ok) return r.errores;
     this._simulacion = r.sesion;
     // T33 (I-A): el estado se dibuja y se rehace la escena entera.
@@ -1061,12 +1096,12 @@ export class Editor {
 
   /** Ejecuta el comando y muestra el cambio. Si el comando tira un error, no cambia nada. */
   ejecutar(comando: Comando): Cambio {
-    return this.trasHistorial(this.reflejar(this.historial.ejecutar(comando)));
+    return this.trasHistorial(this.reflejar(this.historial.ejecutar(comando, this.hojaEditada)));
   }
 
   /** Varios comandos en un solo paso de deshacer. */
   agrupar(comandos: readonly Comando[]): Cambio {
-    return this.trasHistorial(this.reflejar(this.historial.agrupar(comandos)));
+    return this.trasHistorial(this.reflejar(this.historial.agrupar(comandos, this.hojaEditada)));
   }
 
   /**
@@ -1076,6 +1111,8 @@ export class Editor {
    * de un gesto.
    */
   deshacer(): Cambio | null {
+    // Un paso de otra hoja o de hojas (I4a): lo atiende quien tiene las hojas.
+    if (this.otraHoja && this.esDeOtraHoja(this.historial.siguienteDeshacer, this.historial.hojaSiguienteDeshacer)) return this.otraHoja("deshacer");
     // Deshacer un Grupo: R6 en toda la hoja (T19, etapa 3b, D1).
     const grupo = this.historial.siguienteDeshacer instanceof Grupo;
     const cambio = this.historial.deshacer();
@@ -1084,9 +1121,16 @@ export class Editor {
 
   /** Rehace el último paso deshecho. Igual que `deshacer` con la selección. */
   rehacer(): Cambio | null {
+    if (this.otraHoja && this.esDeOtraHoja(this.historial.siguienteRehacer, this.historial.hojaSiguienteRehacer)) return this.otraHoja("rehacer");
     const grupo = this.historial.siguienteRehacer instanceof Grupo;
     const cambio = this.historial.rehacer();
     return cambio && this.trasHistorial(this.reflejar(cambio, grupo));
+  }
+
+  /** El paso es un comando de hoja o tocó otra hoja (I4a). */
+  private esDeOtraHoja(comando: Comando | undefined, hoja: Hoja | undefined): boolean {
+    if (!comando) return false;
+    return esComandoDeHojas(comando) || (hoja !== undefined && hoja !== this.hojaEditada);
   }
 
   /**
@@ -1201,7 +1245,7 @@ export class Editor {
       this.alAvisar?.(a === "copiar" ? AVISO_NADA_PARA_COPIAR : a === "cortar" ? AVISO_NADA_PARA_CORTAR : AVISO_NADA_PARA_DUPLICAR);
       return false;
     }
-    const hoja = this.documento.hojas[this.hoja];
+    const hoja = this.hojaActual();
     if (!hoja) return false;
     const r = recortar(hoja, ids);
     if (recorteVacio(r)) {
@@ -1281,7 +1325,7 @@ export class Editor {
    * editor. Si la hoja tiene un cable que no se puede resolver, un rechazo.
    */
   private planear(ids: readonly string[], op: Operacion): ResultadoPlan | PlanFallido {
-    const hoja = this.documento.hojas[this.hoja];
+    const hoja = this.hojaActual();
     try {
       if (hoja) return planearTransformacion(hoja, ids, op, this.entornoPlan());
     } catch {
@@ -1292,7 +1336,7 @@ export class Editor {
 
   /** True si algún componente de `ids` tiene un cable en un borne. Una pasada por los cables. */
   tieneCables(ids: Iterable<string>): boolean {
-    const hoja = this.documento.hojas[this.hoja];
+    const hoja = this.hojaActual();
     return hoja !== undefined && hayCablesEn(hoja, new Set(ids));
   }
 
@@ -1305,7 +1349,7 @@ export class Editor {
 
   /** Prepara el plan de mover `ids`; null si la hoja tiene un cable que no se puede resolver. */
   private preparar(ids: Iterable<string>): Preparacion | null {
-    const hoja = this.documento.hojas[this.hoja];
+    const hoja = this.hojaActual();
     if (!hoja) return null;
     try {
       return prepararTransformacion(hoja, ids, this.entornoPlan());
@@ -1969,11 +2013,11 @@ export class Editor {
   }
 
   private componentesHoja(): readonly Componente[] {
-    return this.documento.hojas[this.hoja]?.componentes ?? [];
+    return this.hojaActual()?.componentes ?? [];
   }
 
   private cablesHoja(): readonly Cable[] {
-    return this.documento.hojas[this.hoja]?.cables ?? [];
+    return this.hojaActual()?.cables ?? [];
   }
 
   /**

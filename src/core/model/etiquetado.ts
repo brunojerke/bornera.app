@@ -192,10 +192,12 @@ export function conEtiquetas(recorte: Recorte, cambios: ReadonlyMap<string, stri
  * Etiquetas para los titulares vacíos de la hoja, en orden (y, x): el menor
  * libre de su prefijo, desde su primer número (el NC desde S0, el NA desde
  * S1: T27). Los seguidores, las fuentes y los titulares sin
- * prefijo quedan como están.
+ * prefijo quedan como están. `usadas`: las etiquetas ocupadas; por defecto,
+ * las de la hoja (con varias hojas, el editor da las de todo el documento:
+ * numeración por documento, I4a).
  */
-export function etiquetarVacios(hoja: ConComponentes): Map<string, string> {
-  const numerador = new Numerador(etiquetasDeTitulares(hoja));
+export function etiquetarVacios(hoja: ConComponentes, usadas: ReadonlySet<string> = etiquetasDeTitulares(hoja)): Map<string, string> {
+  const numerador = new Numerador(usadas);
   const cambios = new Map<string, string>();
   for (const c of enOrden(hoja.componentes.filter((k) => normalizarEtiqueta(k.etiqueta) === ""))) {
     const def = buscarSimbolo(c.tipo);

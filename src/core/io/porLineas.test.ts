@@ -101,8 +101,7 @@ describe("serializarPorLineas: la misma forma canónica", () => {
     const r = deserializar(texto);
     expect(r.ok ? [] : r.errores).toEqual([]);
     if (!r.ok) return;
-    // Con varias hojas, `deserializar` avisa que solo se ve la primera; abre igual.
-    expect(r.avisos.filter((a) => a.donde !== "hojas")).toEqual([]);
+    expect(r.avisos).toEqual([]);
     expect(r.documento).toEqual(doc);
     expect(serializarPorLineas(r.documento)).toBe(texto);
   });

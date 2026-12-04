@@ -235,7 +235,8 @@ export const conMargen = (tope) => tope + Math.max(PISO_MS, TOLERANCIA * tope);
 export function filasS(texto, letra = "S") {
   /** @type {Map<string, number[]>} */
   const filas = new Map();
-  const fila = new RegExp(`^\\| ${letra}\\d+ \\|`);
+  // Con una letra al final, las de I4a (S11a y S11b).
+  const fila = new RegExp(`^\\| ${letra}\\d+[a-z]? \\|`);
   for (const l of texto.split(/\r?\n/)) {
     if (!fila.test(l)) continue;
     const c = l.split("|").slice(1, -1).map((x) => x.trim());
@@ -250,19 +251,21 @@ export function filasS(texto, letra = "S") {
  * número pasa si la mediana de las corridas calientes ≤ tope y el máximo ≤
  * tope + máx(1 ms, 10 %). Las frías se informan y no deciden.
  * Con `omitirFaltantes` (la base de T33, que no tiene S4), una fila que no
- * está en ninguna caliente no sale; si no, tira.
+ * está en ninguna caliente no sale; si no, tira. Con `topes` =
+ * TOPES_S11B_PC, el de S11b (I4a, ajuste 3: la regla de S1).
  * @param {readonly string[]} frias
  * @param {readonly string[]} calientes
  * @param {boolean} [omitirFaltantes]
+ * @param {Record<string, { nombre: string, indice: number, tope: number }[]>} [topes]
  */
-export function juzgarS(frias, calientes, omitirFaltantes = false) {
+export function juzgarS(frias, calientes, omitirFaltantes = false, topes = TOPES_S_PC) {
   const valores = (/** @type {readonly string[]} */ textos, /** @type {string} */ id, /** @type {number} */ i) =>
     textos.map((t) => {
       const f = filasS(t).get(id);
       if (!f) throw new Error(`Falta ${id} en una corrida (¿es de «Probar la fase 5»?).`);
       return f[i] ?? NaN;
     });
-  const presentes = Object.entries(TOPES_S_PC).filter(([id]) => !omitirFaltantes || calientes.some((t) => filasS(t).has(id)));
+  const presentes = Object.entries(topes).filter(([id]) => !omitirFaltantes || calientes.some((t) => filasS(t).has(id)));
   const filas = presentes.flatMap(([id, numeros]) =>
     numeros.map(({ nombre, indice, tope }) => {
       const deciden = valores(calientes, id, indice);
@@ -598,3 +601,44 @@ export const noRegresionS10 = (/** @type {readonly string[]} */ base, /** @type 
 
 /** Todas las corridas traen S10 (desde I2). */
 export const traenS10 = (/** @type {readonly string[]} */ textos) => textos.length > 0 && textos.every((t) => filasS(t).has("S10"));
+
+// ── Cambiar de hoja (I4a; docs/plan-I4a.md §2.7, fijado antes de medir) ────
+
+/**
+ * Tope de S11a en la PC (ms), la primera visita a una hoja de 2000 + cables:
+ * 1000 / K2 = 181,8. Se juzga con la regla de S6 (`juzgarS6`): decide la
+ * mediana de las calientes ≤ 181,8; el máximo ≤ 200,0 aparte (un pico
+ * aislado pide repetir el ABBA una vez).
+ */
+export const TOPES_S11A_PC = { S11a: [{ nombre: "máx.", indice: 0, tope: 181.8 }] };
+
+/**
+ * Tope de S11b en la PC (ms), volver a esa hoja: el de S1 (300 / K2 = 54,5),
+ * con la regla de S1 (ajuste 3 de I4a, `juzgarS`): la mediana de las
+ * calientes ≤ 54,5 y el máximo ≤ 59,95 deciden las dos.
+ */
+export const TOPES_S11B_PC = { S11b: [{ nombre: "máx.", indice: 0, tope: 54.5 }] };
+
+/** S11a en la PC (I4a): la regla de S6 con su tope. */
+export const juzgarS11a = (/** @type {readonly string[]} */ frias, /** @type {readonly string[]} */ calientes) => juzgarS6(frias, calientes, TOPES_S11A_PC);
+
+/** S11b en la PC (I4a): la regla de S1 con su tope. */
+export const juzgarS11b = (/** @type {readonly string[]} */ frias, /** @type {readonly string[]} */ calientes) => juzgarS(frias, calientes, false, TOPES_S11B_PC);
+
+/**
+ * S11b de A contra S1 de B (informa): la mediana de las calientes de cada
+ * uno (el máximo de cada corrida).
+ * @param {readonly string[]} base calientes de B
+ * @param {readonly string[]} head calientes de A
+ */
+export function s11bContraS1(base, head) {
+  const med = (/** @type {readonly string[]} */ textos, /** @type {string} */ id) => mediana(textos.map((t) => filasS(t).get(id)?.[0] ?? NaN));
+  return { s1B: med(base, "S1"), s11bA: med(head, "S11b") };
+}
+
+/** Todas las corridas traen S11a y S11b (desde I4a). */
+export const traenS11 = (/** @type {readonly string[]} */ textos) => textos.length > 0 && textos.every((t) => filasS(t).has("S11a") && filasS(t).has("S11b"));
+
+/** La no regresión de S11a y S11b (cuando la base también las trae, desde I4b): la de S6 con sus topes. */
+export const noRegresionS11 = (/** @type {readonly string[]} */ base, /** @type {readonly string[]} */ head) =>
+  noRegresionS6(base, head, { ...TOPES_S11A_PC, ...TOPES_S11B_PC });

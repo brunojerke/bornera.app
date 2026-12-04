@@ -20,6 +20,32 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - Al final, el banco mide la copia de recuperación con 2000 + 3030 cables (F1 de T23), con la misma medición que «Medir la copia (F1)». En Chrome es informativa: F1 se juzga en WebView2 (`tests/bench/f1-webview2.mjs`).
 - **Escena oficial nueva desde `codosBanco` (2026-11-22).** La escena con cables (2000 + 3030) se tiende entera como W: 0 conexiones aparentes (antes 10 250) y ningún cable entra por el cuerpo (antes 1670). La usan B1–B14, B16, F1–F3 y S5, `npm run bench` (escenarios con cables), F1 de T23 y los `*-node.mjs`. **Un ABBA de un commit desde este contra uno anterior no compara la misma escena: se juzga con el criterio J-A** (`docs/plan-codosBanco.md`): B15 y S1–S4 con la regla de siempre (son el control); las filas con la escena, solo por su tope en A, y A − B informa.
 
+## Pestañas de hojas (fase Interfaz, I4a) — 2026-12-04
+
+**Criterio escrito antes de medir** (`docs/plan-I4a.md` §2.7): ABBA en WebView2, `probar-webview2.mjs --exe=A,B --interfaz --base-interfaz`, 3 bloques, fría + caliente. B1–B16, S1–S10 y P2 con la regla de I3. Filas nuevas: **S11a** (primera visita a una hoja de 2000 + cables, hasta nítido) con la regla de S6, tope 181,8 (máx. 200,0 aparte); **S11b** (volver a esa hoja) con la regla de S1: mediana de las calientes ≤ 54,5 y máx. ≤ 59,95, deciden las dos; contra S1 de B, informa. Memoria D13 con `memoria-hojas.mjs`: si una sube más de 50 %, frenar. Pico aislado: una repetición.
+
+**Cómo se midió:** A `a39afd31…` (árbol de I4a); B `3f85bf0b…` (`01e1b38`, worktree sin editar con el `target` del repo, ya borrado), los dos `tauri build --no-bundle` con `0.1.8-alpha.1` (el Rust no cambia entre los dos). Edge 158, enchufada, «Mejor rendimiento» (`ded574b5…`), sin `msedge`, otra Bornera ni el servidor de desarrollo.
+
+**1.ª (12:36–12:45): no pasa B5 2.º (2,2 → 5,5) ni B6 máx. (7,5 → 9,0).** Todo lo demás pasa. B5 2.º es el máximo de 3 deshacer de «Pegar 500»: en las 24 corridas salta entre ~2, ~4 y ~7–8 ms en los dos exes (A: 3 de 12 en ~7–8; B: 2 de 12, las dos frías) y B5 1.º da 1,9 → 1,9. B6 máx. en las frías: A 8,4, B 8,7. Antecedentes del mismo ruido: T46 y `e904417` (más abajo).
+
+**Repetición (12:46–12:55), por la regla: pasa entera.** B1–B16: nada sube (B5 2.º 2,5 → 3,0; B6 máx. 7,0 → 7,3). S, P1, P2, S6–S11 y F1–F3 pasan.
+
+| Fila (repetición) | B | A | Límite |
+|---|---|---|---|
+| S11a máx. | — | 52,8 (máx. 53,1) | tope 181,8 (máx. 200,0) |
+| S11b máx. | — | 24,9 (máx. 26,3) | tope 54,5 (máx. 59,95) |
+| S1 máx. | 17,8 | 18,4 | tope 54,5 (no regresión informa, R-A) |
+| S6 máx. | 17,5 | 17,4 | 19,3 |
+| S9 cuadro / gesto | 3,3 / 3,6 | 3,3 / 3,5 | 4,3 / 4,6 |
+| S10 cuadro máx. | 1,7 | 1,6 | 2,7 |
+| P2 | 145,5 | 149,9 | 160,1 |
+
+S11b de A contra S1 de B (informa): 24,9 contra 17,8. En la 1.ª, S11a 52,8 y S11b 25,3: las dos corridas dan lo mismo.
+
+**Memoria D13 (12:55–12:58): pasa.** `memoria-hojas.mjs --exe=A`: 2000 + 2943 cables (sin los 87 entre franjas), mediana de 3 aperturas. JS tras GC 11,6 → 12,0 MB (×1,03); privada de los `msedgewebview2` 224,0 → 223,9 MB (×1,00); tope ×1,50.
+
+`npm run bench` no se corrió: I4a no cambia `render/` y B1–B16 dan igual en la repetición.
+
 ## Propiedades: contactos y estado en Simular (fase Interfaz, I3) — 2026-12-04
 
 **Criterio escrito antes de medir** (`docs/plan-I3.md` §5): ABBA en WebView2, `probar-webview2.mjs --exe=A,B --interfaz --base-interfaz`, 3 bloques, fría + caliente, regla vigente. B1–B16: calientes ≤ 1 ms o ±10 %, lentos ±1, B9 mismo escalón. S1–S10 por tope con la regla de S6 y no regresión (mediana de A ≤ la de B + máx(1 ms, 10 %)). Sin filas nuevas; se miran S4, S9, S1 y S10.

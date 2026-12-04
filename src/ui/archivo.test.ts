@@ -5,6 +5,10 @@ import { datos, docCables, docRotados, meta } from "../core/io/prueba-documentos
 import { CambiarEtiqueta, colocar } from "../core/model/comandos";
 import { crearDocumento, generarId, type Documento } from "../core/model/documento";
 import { documentoNuevo, Editor } from "../editor/editor";
+import { DocumentoAbierto } from "../editor/documentoAbierto";
+import { Autoguardado } from "./autoguardado";
+import { abrirCopia } from "./recuperar";
+import { almacenMemoria } from "./respaldo";
 import type { ArchivoElegido, Archivos, Destino } from "./archivos";
 import {
   atajoArchivo,
@@ -152,6 +156,8 @@ function preparar() {
     archivos,
     /** El editor del documento (Abrir y Nuevo lo reemplazan). */
     editor,
+    /** El documento abierto que armó el último Abrir, Nuevo o Recuperar (I4a); null antes. */
+    abierto: null as DocumentoAbierto | null,
     mostrado: { editor, esDocumento: true } as Mostrado | null,
     /** Abrir y Nuevo andan (en Editar y viendo el documento, D17). */
     puedeAbrir: true,
@@ -186,7 +192,9 @@ function preparar() {
     documento: () => p.editor,
     reemplazar: (documento, opciones) => {
       p.reemplazos.push(documento);
-      p.editor = new Editor(documento, 0, opciones);
+      // Como la Ventana (I4a): un documento abierto, en su primera hoja.
+      p.abierto = new DocumentoAbierto(documento, opciones);
+      p.editor = p.abierto.editor;
       p.mostrado = { editor: p.editor, esDocumento: true };
       return p.cuadroInmediato ? Promise.resolve() : new Promise<void>((r) => p.cuadros.push(r));
     },
@@ -1508,5 +1516,116 @@ describe("Qué entra a la lista de recientes (T24, D2-A)", () => {
     p.respuesta = "noGuardar";
     await p.ops.nuevo();
     expect(p.recientes).toEqual([]);
+  });
+});
+
+// ── Varias hojas (I4a) ─────────────────────────────────────────────────────
+// El formato no cambia (versión 1; `nombre` ya era de la hoja): un documento
+// de 3 hojas, con nombres y contenido, sale igual por Guardar y Abrir, por
+// Abrir reciente y por la copia de recuperación. Abre en la primera hoja, sin
+// el aviso viejo «solo se ve la primera».
+
+describe("Tres hojas: guardar, abrir, recientes y copia de recuperación (I4a)", () => {
+  /** Marcha-parada en «Mando», una hoja vacía «Notas» y «Potencia» con dos bobinas y un cable. */
+  function tresHojas(): Documento {
+    const { doc } = marchaParada();
+    doc.hojas[0]!.nombre = "Mando";
+    doc.hojas.push({ nombre: "Notas", componentes: [], cables: [] }, { nombre: "Potencia", componentes: [], cables: [] });
+    const k = colocar(doc, datos("contactor.bobina", 0, 0), 2);
+    k.aplicar(doc);
+    colocar(doc, { ...datos("contactor.bobina", 10, 0), etiqueta: "K9" }, 2).aplicar(doc);
+    return doc;
+  }
+
+  /** Lo abierto: el mismo documento, 3 hojas, en la primera, sin deshacer, y los avisos. */
+  function revisarAbierto(p: ReturnType<typeof preparar>, esperado: Documento) {
+    const da = p.abierto!;
+    expect(da.documento).toEqual(esperado);
+    expect(da.documento.hojas.map((h) => h.nombre)).toEqual(["Mando", "Notas", "Potencia"]);
+    expect(da.indiceActiva).toBe(0);
+    expect(p.editor).toBe(da.editor);
+    expect(da.puedeDeshacer).toBe(false);
+  }
+
+  it("Guardar y Abrir: el mismo documento, sin avisos", async () => {
+    const p = preparar();
+    const doc = tresHojas();
+    p.editor = new DocumentoAbierto(doc).editor;
+    p.mostrado = { editor: p.editor, esDocumento: true };
+    expect(await p.ops.guardar()).toBe(true);
+    const bytes = p.archivos.escritos[0]!.bytes;
+    expect(await abrirEscrito(bytes)).toEqual(doc);
+
+    p.archivos.aAbrir = { bytes, nombre: "Tres.brn", ruta: null };
+    await p.ops.abrir();
+    revisarAbierto(p, doc);
+    expect(p.problemas).toEqual([]);
+    expect(p.avisos.at(-1)).toBe(avisoAbierto(null));
+  });
+
+  it("Guardar como .brn.json (por líneas) y abrir: igual", async () => {
+    const p = preparar();
+    const doc = tresHojas();
+    p.editor = new DocumentoAbierto(doc).editor;
+    p.mostrado = { editor: p.editor, esDocumento: true };
+    p.archivos.eleccion = "Tres.brn.json";
+    expect(await p.ops.guardar(true)).toBe(true);
+    const bytes = p.archivos.escritos[0]!.bytes;
+    expect(new TextDecoder().decode(bytes)).toBe(serializarPorLineas(doc));
+    p.archivos.aAbrir = { bytes, nombre: "Tres.brn.json", ruta: null };
+    await p.ops.abrir();
+    revisarAbierto(p, doc);
+  });
+
+  it("Abrir reciente: igual", async () => {
+    const RUTA = "C:\a\Tres.brn";
+    const p = preparar();
+    const doc = tresHojas();
+    p.archivos.enDisco.set(RUTA, { ...(await archivo(doc, "Tres.brn")), ruta: RUTA });
+    await p.ops.abrirReciente(RUTA);
+    revisarAbierto(p, doc);
+    expect(p.avisos).toEqual([avisoAbierto(null)]);
+  });
+
+  it("la copia de recuperación de un documento editado en varias hojas, y Recuperar: igual, con cambios", async () => {
+    const p = preparar();
+    const doc = tresHojas();
+    const editado = new DocumentoAbierto(doc);
+    // Ediciones en dos hojas y un comando de hoja: la copia es del documento, no de la hoja a la vista.
+    editado.elegir(2);
+    editado.editor.ejecutar(colocar(doc, datos("senalizacion.lampara", 20, 0), 2));
+    editado.renombrar(1, "Señales");
+    editado.elegir(0);
+    expect(editado.modificado).toBe(true);
+    const almacen = almacenMemoria();
+    const ag = new Autoguardado({
+      id: "yo",
+      almacen,
+      editor: () => editado.editor,
+      archivo: () => null,
+      version: "prueba",
+      ocupado: () => false,
+      avisar: () => {},
+      ahora: () => 0,
+      fecha: () => 1000,
+      programar: () => 0,
+      cancelar: () => {},
+      pedirOcio: (cb) => void Promise.resolve().then(() => cb({ didTimeout: false, timeRemaining: () => 50 })),
+    });
+    await ag.copiarYa();
+    expect(ag.estado.hayCopia).toBe(true);
+
+    const copia = await abrirCopia(almacen, "yo");
+    if (!copia.ok) throw new Error(copia.problemas.map((x) => x.mensaje).join("; "));
+    expect(copia.avisos).toEqual([]);
+    const esperado = structuredClone(doc);
+    expect(copia.documento).toEqual(esperado);
+    expect(esperado.hojas.map((h) => h.nombre)).toEqual(["Mando", "Señales", "Potencia"]);
+
+    await p.ops.recuperar(copia.documento, null);
+    expect(p.abierto!.documento).toEqual(esperado);
+    expect(p.abierto!.indiceActiva).toBe(0);
+    expect(p.abierto!.modificado).toBe(true);
+    expect(p.abierto!.puedeDeshacer).toBe(false);
   });
 });

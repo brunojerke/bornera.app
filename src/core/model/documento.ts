@@ -84,6 +84,23 @@ export function crearDocumento(meta: Meta): Documento {
   };
 }
 
+/**
+ * Una hoja del documento: por índice (tests, bancos, comandos) o por objeto
+ * (el Editor de I4a, que la sigue aunque se reordenen las hojas).
+ */
+export type RefHoja = number | Hoja;
+
+/** La hoja de `ref` en `doc`; undefined si el índice no existe o el objeto ya no está. */
+export function resolverHoja(doc: Documento, ref: RefHoja): Hoja | undefined {
+  if (typeof ref === "number") return doc.hojas[ref];
+  return doc.hojas.includes(ref) ? ref : undefined;
+}
+
+/** El índice de `ref` en `doc`; -1 si el objeto ya no está. */
+export function indiceDeHoja(doc: Documento, ref: RefHoja): number {
+  return typeof ref === "number" ? ref : doc.hojas.indexOf(ref);
+}
+
 /** Busca un componente por id en todas las hojas. */
 export function buscarComponente(doc: Documento, id: string): Componente | undefined {
   for (const hoja of doc.hojas) {

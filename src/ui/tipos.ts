@@ -12,3 +12,9 @@ export type Modo = "editar" | "simular";
  * cables ("cables") o la escena vacía.
  */
 export type EscenaDesarrollo = "documento" | "simbolos" | CantidadBanco | "cables" | "vacia";
+
+/** Las hojas del documento para las pestañas (I4a): sus nombres, en orden, y cuál está a la vista. */
+export interface EstadoHojas {
+  nombres: readonly string[];
+  activa: number;
+}

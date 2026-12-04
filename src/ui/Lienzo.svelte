@@ -1,7 +1,9 @@
 <script lang="ts">
   // Lienzo central: un <canvas> que ocupa todo el espacio libre.
-  // El dibujo lo hace la Vista (src/render); la navegación y el Editor (el
-  // documento con su historial) viven en src/editor.
+  // El dibujo lo hace la Vista (src/render); la navegación, el documento
+  // abierto (su historial y un Editor por hoja visitada, I4a) viven en
+  // src/editor. Cada hoja guarda su vista (esquina y zoom, en unidades de
+  // grilla): volver a una hoja la deja como estaba; la primera visita encuadra.
   // No hay bucle: solo se redibuja cuando algo cambia.
   import { untrack } from "svelte";
   import { Vista, PASO_ZOOM } from "../render/vista";
@@ -15,7 +17,9 @@
   import { MedidorRendimiento, type Resumen } from "../render/rendimiento";
   import { ESCENA_PRUEBA } from "../render/escenaPrueba";
   import { Editor, SIN_SELECCION, type DiagnosticoArrastre, type ResumenSeleccion } from "../editor/editor";
-  import { textoNoSimula } from "../editor/simulacion";
+  import { DocumentoAbierto, type ResumenHoja } from "../editor/documentoAbierto";
+  import type { Hoja } from "../core/model/documento";
+  import { textoNoSimula, textoSimulandoSolo } from "../editor/simulacion";
   import { relojDeVentana } from "./relojParpadeo";
   import { PedidoEstado, relojCuadroDe } from "./estadoPanel";
   import type { EstadoComponente } from "../editor/estadoComponente";
@@ -29,7 +33,7 @@
   import * as comandos from "../core/model/comandos";
   import * as cables from "../core/model/cables";
   import Rendimiento from "./Rendimiento.svelte";
-  import type { EscenaDesarrollo, Modo } from "./tipos";
+  import type { EscenaDesarrollo, EstadoHojas, Modo } from "./tipos";
 
   let {
     zoom = $bindable(1),
@@ -46,6 +50,7 @@
     sesion = $bindable(null),
     estadoComponente = $bindable(null),
     activo = $bindable(null),
+    hojas = $bindable(null),
     propiedadesAbierto = false,
     modo = "editar",
     escena = "documento",
@@ -98,6 +103,8 @@
     estadoComponente?: EstadoComponente | null;
     /** Editor de lo que se muestra (null en las escenas que no se editan). Solo lectura desde afuera. */
     activo?: Editor | null;
+    /** Las hojas del documento para las pestañas (I4a); null en las escenas del banco. Solo lectura desde afuera. */
+    hojas?: EstadoHojas | null;
     /** El panel de propiedades está desplegado (I3): solo así se calcula `estadoComponente`. */
     propiedadesAbierto?: boolean;
     /** Modo de trabajo: en Simular, los atajos de edición no actúan. */
@@ -127,14 +134,16 @@
   let canvas: HTMLCanvasElement;
   let vista: Vista | null = null;
 
-  // El editor del documento: cambiar a una escena de prueba y volver no pierde
-  // el documento ni su historial. Abrir y Nuevo lo reemplazan por otro
+  // El documento abierto (I4a): cambiar a una escena de prueba y volver no
+  // pierde el documento ni su historial. Abrir y Nuevo lo reemplazan por otro
   // (`reemplazarDocumento`, D19-A). Las escenas del banco (100, 500, 2000) se
   // abren en un editor aparte, que se descarta al salir: así se puede
   // seleccionar con 2000 símbolos sin tocar el documento.
-  let editorDocumento = new Editor();
+  let documentoAbierto = new DocumentoAbierto();
+  /** La vista de cada hoja visitada (I4a): esquina y zoom, en unidades de grilla. */
+  let vistas = new WeakMap<Hoja, { x: number; y: number; zoom: number }>();
   /** El editor de lo que se muestra; null en las escenas que no se editan. */
-  let editor: Editor | null = editorDocumento;
+  let editor: Editor | null = documentoAbierto.editor;
   let herramientas: Herramientas | null = null;
   /** El estado del componente del panel (I3, ajuste 1): solo desplegado, una vez por cuadro. */
   const pedidoEstado = new PedidoEstado(
@@ -144,7 +153,7 @@
   );
 
   function editorPara(e: EscenaDesarrollo): Editor | null {
-    if (e === "documento") return editorDocumento;
+    if (e === "documento") return documentoAbierto.editor;
     if (typeof e === "number") return new Editor(documentoBanco(e));
     if (e === "cables") return new Editor(documentoBancoCables(SIMBOLOS_BANCO_CABLES));
     return null;
@@ -167,10 +176,11 @@
     pista = null;
     onseleccion?.(ed?.resumenSeleccion() ?? SIN_SELECCION);
     pedidoEstado.avisar();
+    leerHojas();
     const historial = () => {
       puedeDeshacer = ed?.puedeDeshacer ?? false;
       puedeRehacer = ed?.puedeRehacer ?? false;
-      if (ed === editorDocumento) {
+      if (ed && ed.documento === documentoAbierto.documento) {
         modificado = ed.modificado;
         tituloDocumento = ed.documento.meta.titulo;
         oncambiodocumento?.();
@@ -180,7 +190,8 @@
     cuentaAvisos = ed?.avisos.cuenta ?? null;
     const leerSesion = () => {
       const s = ed?.simulacion ?? null;
-      estadoSimulacion = s?.textoEstado() ?? null;
+      // Hasta I4b se simula la hoja a la vista: si otra tiene componentes, la barra lo dice (I4a, ajuste 5).
+      estadoSimulacion = s ? (s.textoEstado() ?? textoSoloHoja(ed)) : null;
       sesion = s && { pausada: s.pausada, detenida: s.detenida, pendiente: s.pendiente };
     };
     leerSesion();
@@ -236,8 +247,13 @@
   // editor nuevo, y no se retiene el documento viejo.
   if (import.meta.env.DEV) {
     (globalThis as Record<string, unknown>).bornera = {
+      /** El editor de la hoja a la vista del documento (I4a). */
       get editor() {
-        return editorDocumento;
+        return documentoAbierto.editor;
+      },
+      /** El documento abierto: hojas, historial y editores (I4a). */
+      get documento() {
+        return documentoAbierto;
       },
       comandos,
       cables,
@@ -259,7 +275,7 @@
     if (!v || !ed) throw new Error("No hay una escena editable a la vista.");
     ed.cancelarHerramienta();
     const { combinaciones, extras } = await probarArrastre(v, ed, op);
-    const hoja = ed.documento.hojas[0];
+    const hoja = ed.hojaEditada;
     const derivaciones = hoja?.cables.filter((w) => w.desde.tipo === "cable" || w.hasta.tipo === "cable").length ?? 0;
     const nCables = ed.escena.cantidadCables;
     return tablaDiagnostico(
@@ -371,26 +387,122 @@
     cambio();
   }
 
-  /** El editor del documento, aunque se esté viendo una escena del banco (lo guarda el cierre, D14-A). */
+  /**
+   * El editor de la hoja a la vista del documento, aunque se esté viendo una
+   * escena del banco (lo guarda el cierre, D14-A). Comparte el historial con
+   * los de las otras hojas: su marca y sus cambios son del documento (I4a).
+   */
   export function editorDelDocumento(): Editor {
-    return editorDocumento;
+    return documentoAbierto.editor;
+  }
+
+  // ── Hojas (I4a) ──────────────────────────────────────────────────────────
+
+  /** Lee las hojas para las pestañas; null fuera del documento. */
+  function leerHojas() {
+    hojas =
+      untrack(() => escena) === "documento"
+        ? { nombres: documentoAbierto.documento.hojas.map((h) => h.nombre), activa: documentoAbierto.indiceActiva }
+        : null;
+  }
+
+  /** Se cuelga de los avisos del documento abierto. */
+  function conectarDocumento(da: DocumentoAbierto) {
+    da.alCambiarActiva = (ed) => mostrarHoja(ed);
+    da.alCambiarHojas = leerHojas;
+    // Un comando de hoja: los botones de deshacer, la marca de cambios y la copia de recuperación.
+    da.alCambiarHistorial = () => {
+      if (editor && editor.documento === da.documento) editor.alCambiarHistorial?.();
+    };
+  }
+  conectarDocumento(documentoAbierto);
+
+  /** Guarda la vista de la hoja que se está viendo (si es del documento). */
+  function guardarVista() {
+    const v = vista;
+    const h = editor?.hojaEditada;
+    if (!v || !h || editor?.documento !== documentoAbierto.documento) return;
+    vistas.set(h, { x: v.camara.x, y: v.camara.y, zoom: v.camara.zoom });
+  }
+
+  /** La hoja a la vista del documento cambió: se ve con su vista guardada, o encuadrada la primera vez. */
+  function mostrarHoja(ed: Editor) {
+    leerHojas();
+    const v = vista;
+    if (!v || untrack(() => escena) !== "documento") return;
+    guardarVista();
+    v.contenido = ed.escena;
+    conectarEditor(v, ed);
+    const g = ed.hojaEditada && vistas.get(ed.hojaEditada);
+    if (g) {
+      v.camara.x = g.x;
+      v.camara.y = g.y;
+      v.camara.zoom = g.zoom;
+      cambio();
+    } else encuadrar();
+  }
+
+  /** Pestañas y Ctrl+AvPág / Ctrl+RePág: pone a la vista la hoja `i` (solo en Editar). */
+  export function elegirHoja(i: number): boolean {
+    return modo === "editar" && escena === "documento" && documentoAbierto.elegir(i);
+  }
+
+  /** «+»: agrega una hoja al final y la pone a la vista. */
+  export function agregarHoja(): boolean {
+    return modo === "editar" && escena === "documento" && documentoAbierto.agregar() !== null;
+  }
+
+  /** Renombra la hoja `i`: por qué no se puede, o null si se renombró (o quedó igual). */
+  export function renombrarHoja(i: number, nombre: string): string | null {
+    if (modo !== "editar" || escena !== "documento") return "En Simular no se cambian las hojas";
+    return documentoAbierto.renombrar(i, nombre);
+  }
+
+  /** Borra la hoja `i` (quien llama ya preguntó, si hacía falta). */
+  export function borrarHoja(i: number): boolean {
+    return modo === "editar" && escena === "documento" && documentoAbierto.borrar(i);
+  }
+
+  /** Lleva la hoja `desde` a `hasta`. */
+  export function moverHoja(desde: number, hasta: number): boolean {
+    return modo === "editar" && escena === "documento" && documentoAbierto.mover(desde, hasta);
+  }
+
+  /** Nombre y contenido de la hoja `i` (para preguntar antes de borrarla); null si no existe. */
+  export function resumenHoja(i: number): ResumenHoja | null {
+    return documentoAbierto.resumen()[i] ?? null;
+  }
+
+  /**
+   * En Simular (I4a, hasta I4b): «Simulando solo la hoja N» si otra hoja del
+   * documento de `ed` tiene componentes; null si no hace falta decirlo.
+   */
+  function textoSoloHoja(ed: Editor | null): string | null {
+    if (!ed || ed.documento !== documentoAbierto.documento) return null;
+    return textoSimulandoSolo(ed.documento, ed.hoja);
   }
 
   /** Quienes esperan el próximo cuadro dibujado (ver `reemplazarDocumento`). */
   let esperasCuadro: (() => void)[] = [];
 
   /**
-   * Abrir y Nuevo (D19-A): el documento pasa a ser el de `ed`, con su
-   * historial. Si se está viendo el documento, se conecta (lo que desconecta
-   * al editor anterior) y se dibuja encuadrado. La promesa se cumple con el
+   * Abrir y Nuevo (D19-A): el documento pasa a ser `da`, con su historial,
+   * en su primera hoja. Si se está viendo el documento, se conecta su editor
+   * (lo que desconecta al anterior), se sueltan los editores del documento
+   * anterior y se dibuja encuadrado. La promesa se cumple con el
    * primer cuadro dibujado después del cambio ("Abierto en N ms").
    */
-  export function reemplazarDocumento(ed: Editor): Promise<void> {
-    editorDocumento = ed;
+  export function reemplazarDocumento(da: DocumentoAbierto): Promise<void> {
+    const anterior = documentoAbierto;
+    documentoAbierto = da;
+    vistas = new WeakMap();
+    conectarDocumento(da);
+    const ed = da.editor;
     const v = vista;
     if (!v || escena !== "documento") {
       // No debería pasar: Abrir y Nuevo no andan en el banco. Al volver al
       // documento, `editorPara` ya da el editor nuevo.
+      anterior.soltar();
       modificado = ed.modificado;
       tituloDocumento = ed.documento.meta.titulo;
       oncambiodocumento?.();
@@ -399,6 +511,7 @@
     const cuadro = new Promise<void>((r) => esperasCuadro.push(r));
     v.contenido = ed.escena;
     conectarEditor(v, ed);
+    anterior.soltar();
     encuadrar();
     return cuadro;
   }

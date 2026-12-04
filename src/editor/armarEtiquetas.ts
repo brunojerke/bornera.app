@@ -13,7 +13,7 @@
 // Historial suelto (armarEtiquetas.test.ts).
 
 import { CambiarEtiquetas } from "../core/model/comandos";
-import type { Documento } from "../core/model/documento";
+import { indiceDeHoja, resolverHoja, type Documento, type RefHoja } from "../core/model/documento";
 import {
   conEtiquetas,
   etiquetarLote,
@@ -46,7 +46,7 @@ export class EtiquetasHoja {
 
   constructor(
     private readonly doc: Documento,
-    private readonly hoja = 0,
+    private readonly hoja: RefHoja = 0,
   ) {}
 
   /** Cuántas veces se juntaron las etiquetas (para el test de que mover el mouse no las recalcula). */
@@ -59,11 +59,16 @@ export class EtiquetasHoja {
     this.usadasEnMemoria = null;
   }
 
-  /** Las etiquetas normalizadas y no vacías de los titulares de la hoja, en memoria. */
+  /**
+   * Las etiquetas normalizadas y no vacías de los titulares de todas las
+   * hojas, en memoria: la numeración es por documento (I4a). Con una hoja,
+   * las de la hoja.
+   */
   get usadas(): ReadonlySet<string> {
     if (!this.usadasEnMemoria) {
-      const h = this.doc.hojas[this.hoja];
-      this.usadasEnMemoria = h ? etiquetasDeTitulares(h) : new Set();
+      const usadas = new Set<string>();
+      for (const h of this.doc.hojas) for (const e of etiquetasDeTitulares(h)) usadas.add(e);
+      this.usadasEnMemoria = usadas;
       this._calculos++;
     }
     return this.usadasEnMemoria;
@@ -88,14 +93,14 @@ export class EtiquetasHoja {
   pegado(recorte: Recorte, dx: number, dy: number): PegadoEtiquetado {
     const cambios = etiquetarLote(this.usadas, recorte.componentes);
     const r = cambios.size === 0 ? recorte : conEtiquetas(recorte, cambios);
-    return { comando: pegar(this.doc, r, dx, dy, this.hoja), cambios };
+    return { comando: pegar(this.doc, r, dx, dy, indiceDeHoja(this.doc, this.hoja)), cambios };
   }
 
   /** "Etiquetar los vacíos": un CambiarEtiquetas con los titulares vacíos, o null si no hay ninguno. */
   vacios(): CambiarEtiquetas | null {
-    const h = this.doc.hojas[this.hoja];
+    const h = resolverHoja(this.doc, this.hoja);
     if (!h) return null;
-    const cambios = etiquetarVacios(h);
+    const cambios = etiquetarVacios(h, this.usadas);
     return cambios.size === 0 ? null : new CambiarEtiquetas(cambios);
   }
 
@@ -105,7 +110,7 @@ export class EtiquetasHoja {
    * solo CambiarEtiquetas. Tira si el componente no está en la hoja.
    */
   renombrar(id: string, etiqueta: string): Renombrado {
-    const h = this.doc.hojas[this.hoja];
+    const h = resolverHoja(this.doc, this.hoja);
     if (!h) throw new Error(`No existe el componente "${id}".`);
     const plan = planRenombrarBobina(h, id, etiqueta);
     return { comando: plan.cambios.size === 0 ? null : new CambiarEtiquetas(plan.cambios), plan };

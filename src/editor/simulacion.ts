@@ -29,7 +29,7 @@
 //
 // Sin DOM ni reloj: se prueba en Node.
 
-import type { Hoja } from "../core/model/documento";
+import type { Documento, Hoja } from "../core/model/documento";
 import { listaY, type Aviso } from "../core/model/validaciones";
 import {
   accionDe,
@@ -83,6 +83,15 @@ export function textoNoSimula(errores: readonly Aviso[]): string {
   const etiquetas = [...new Set(errores.flatMap((a) => (a.regla === "R4" ? [a.etiqueta] : [])))];
   if (etiquetas.length === 0) return `No se puede simular: ${errores.length === 1 ? "hay un error" : `hay ${errores.length} errores`}`;
   return `No se puede simular: ${listaY(etiquetas)} ${etiquetas.length === 1 ? "está repetida" : "están repetidas"}`;
+}
+
+/**
+ * Hasta I4b se simula solo la hoja a la vista (I4a, ajuste 5): «Simulando
+ * solo la hoja N» (N contada desde 1) si otra hoja de `doc` tiene
+ * componentes; null si no hace falta decirlo.
+ */
+export function textoSimulandoSolo(doc: Pick<Documento, "hojas">, indice: number): string | null {
+  return doc.hojas.some((h, i) => i !== indice && h.componentes.length > 0) ? `Simulando solo la hoja ${indice + 1}` : null;
 }
 
 export class SesionSimulacion {

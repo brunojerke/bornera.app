@@ -6,7 +6,7 @@
   import Lienzo from "./Lienzo.svelte";
   import PanelPropiedades from "./PanelPropiedades.svelte";
   import BarraEstado from "./BarraEstado.svelte";
-  import type { EscenaDesarrollo, Modo } from "./tipos";
+  import type { EscenaDesarrollo, EstadoHojas, Modo } from "./tipos";
   import { esAtajoBanco, siguienteEscenaBanco } from "./escenas";
   import type { Punto } from "../render/camara";
   import { OPCIONES_OPTIMIZADAS, type OpcionesCapas } from "../render/capas";
@@ -15,7 +15,12 @@
   import type { EstadoComponente } from "../editor/estadoComponente";
   import { atajoSimulacion, botonesSimulacion, esAtajoModo, f5CambiaModo, otroModo, type EstadoSesion } from "./modo";
   import { hayModal } from "../editor/punteros";
-  import { Editor } from "../editor/editor";
+  import type { Editor } from "../editor/editor";
+  import { DocumentoAbierto } from "../editor/documentoAbierto";
+  import PestanasHojas from "./PestanasHojas.svelte";
+  import DialogoBorrarHoja from "./DialogoBorrarHoja.svelte";
+  import { atajoHoja, hojaVecina } from "./hojas";
+  import { esCampoEditable } from "../editor/navegacion";
   import { onMount, tick, untrack } from "svelte";
   import { invoke, isTauri } from "@tauri-apps/api/core";
   import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -123,6 +128,49 @@
   /** Editor de lo que muestra el lienzo: a él van las ediciones del panel. */
   let editorActivo = $state.raw<Editor | null>(null);
 
+  // ── Hojas (I4a) ──────────────────────────────────────────────────────────
+  /** Las pestañas: nombres y la hoja a la vista; null en las escenas del banco. */
+  let hojas = $state.raw<EstadoHojas | null>(null);
+  /** El diálogo de borrar una hoja con componentes; null si no hay. */
+  let borrandoHoja = $state.raw<{ indice: number; nombre: string; componentes: number; cables: number } | null>(null);
+
+  /** Antes de cambiar de hoja: lo que se esté escribiendo en el panel o en una pestaña queda (o se descarta). */
+  function soltarCampos() {
+    panel?.confirmar();
+    const activo = document.activeElement;
+    if (esCampoEditable(activo)) (activo as HTMLElement).blur();
+  }
+
+  function elegirHoja(i: number) {
+    soltarCampos();
+    lienzo.elegirHoja(i);
+  }
+
+  function agregarHoja() {
+    soltarCampos();
+    lienzo.agregarHoja();
+  }
+
+  function moverHoja(desde: number, hasta: number) {
+    panel?.confirmar();
+    lienzo.moverHoja(desde, hasta);
+  }
+
+  /** Borrar: una hoja sin componentes se borra sin preguntar; con componentes, el diálogo (las dos se deshacen). */
+  function pedirBorrarHoja(i: number) {
+    const r = lienzo.resumenHoja(i);
+    if (!r || modo !== "editar") return;
+    panel?.confirmar();
+    if (r.componentes === 0) lienzo.borrarHoja(i);
+    else borrandoHoja = { indice: i, nombre: r.nombre.trim() === "" ? "(sin nombre)" : r.nombre, componentes: r.componentes, cables: r.cables };
+  }
+
+  function responderBorrarHoja(borrar: boolean) {
+    const b = borrandoHoja;
+    borrandoHoja = null;
+    if (b && borrar) lienzo.borrarHoja(b.indice);
+  }
+
   /** Los avisos dicen el tiempo: en desarrollo y en las prereleases (D20). */
   const MEDIR = import.meta.env.DEV || ES_PRERELEASE;
 
@@ -147,7 +195,7 @@
     // Abrir y Nuevo: solo en Editar y viendo el documento (D17).
     reemplazable: () => (puedeAbrir ? editorActivo : null),
     documento: () => lienzo.editorDelDocumento(),
-    reemplazar: (documento, opciones) => lienzo.reemplazarDocumento(new Editor(documento, 0, opciones)),
+    reemplazar: (documento, opciones) => lienzo.reemplazarDocumento(new DocumentoAbierto(documento, opciones)),
     preguntarSinGuardar: (nombre) =>
       new Promise((responder) => {
         sinGuardar?.responder("cancelar");
@@ -612,6 +660,16 @@
       if (atajoArchivoActua({ repetida: e.repeat, modal: hayModal(), gesto: lienzo?.enGesto() ?? false })) accionArchivo(archivo);
       return;
     }
+    // Ctrl+AvPág y Ctrl+RePág (I4a): la hoja siguiente o la anterior, sin dar la
+    // vuelta. Solo en Editar, viendo el documento, sin diálogo ni gesto. La
+    // tecla es siempre nuestra (el navegador cambiaría de pestaña).
+    const sentido = atajoHoja(e);
+    if (sentido) {
+      e.preventDefault();
+      const i = hojaVecina(hojas, sentido);
+      if (i !== null && modo === "editar" && !hayModal() && !(lienzo?.enGesto() ?? false)) elegirHoja(i);
+      return;
+    }
     // D15-C: en la app compilada, Ctrl+R, Ctrl+F5 y Mayús+F5 no recargan (se
     // perdería el documento). En desarrollo quedan para recargar.
     if (!import.meta.env.DEV && esTeclaRecarga(e)) {
@@ -703,33 +761,49 @@
       cableDesactivado={modo === "simular" || editorActivo === null}
       oncable={() => lienzo.alternarCable()}
     />
-    <Lienzo
-      bind:this={lienzo}
-      bind:zoom
-      bind:cursor
-      bind:colocando
-      bind:cableActivo
-      bind:pista
-      bind:puedeDeshacer
-      bind:puedeRehacer
-      bind:modificado
-      bind:tituloDocumento
-      bind:cuentaAvisos
-      bind:estadoSimulacion
-      bind:sesion
-      bind:estadoComponente
-      bind:activo={editorActivo}
-      {propiedadesAbierto}
-      {modo}
-      {escena}
-      {rendimiento}
-      {opciones}
-      {diagnostico}
-      onseleccion={alCambiarSeleccion}
-      onaviso={avisar}
-      onquitaraviso={quitarAviso}
-      oncambiodocumento={() => autoguardado?.alCambiar()}
-    />
+    <div class="columna">
+      <Lienzo
+        bind:this={lienzo}
+        bind:hojas
+        bind:zoom
+        bind:cursor
+        bind:colocando
+        bind:cableActivo
+        bind:pista
+        bind:puedeDeshacer
+        bind:puedeRehacer
+        bind:modificado
+        bind:tituloDocumento
+        bind:cuentaAvisos
+        bind:estadoSimulacion
+        bind:sesion
+        bind:estadoComponente
+        bind:activo={editorActivo}
+        {propiedadesAbierto}
+        {modo}
+        {escena}
+        {rendimiento}
+        {opciones}
+        {diagnostico}
+        onseleccion={alCambiarSeleccion}
+        onaviso={avisar}
+        onquitaraviso={quitarAviso}
+        oncambiodocumento={() => autoguardado?.alCambiar()}
+      />
+      {#if hojas}
+        <PestanasHojas
+          nombres={hojas.nombres}
+          activa={hojas.activa}
+          bloqueado={modo === "simular"}
+          onelegir={elegirHoja}
+          onagregar={agregarHoja}
+          onrenombrar={(i, nombre) => lienzo.renombrarHoja(i, nombre)}
+          onborrar={pedirBorrarHoja}
+          onmover={moverHoja}
+          onaviso={avisar}
+        />
+      {/if}
+    </div>
     <PanelPropiedades
       bind:this={panel}
       bind:abierto={propiedadesAbierto}
@@ -773,6 +847,15 @@
   <DialogoSinGuardar nombre={sinGuardar.nombre} onresponder={responderSinGuardar} />
 {/if}
 
+{#if borrandoHoja}
+  <DialogoBorrarHoja
+    nombre={borrandoHoja.nombre}
+    componentes={borrandoHoja.componentes}
+    cables={borrandoHoja.cables}
+    onresponder={responderBorrarHoja}
+  />
+{/if}
+
 {#if avisoProbar}
   <DialogoProbar titulo={avisoProbar.titulo} nombre={avisoProbar.nombre} onresponder={responderProbar} />
 {/if}
@@ -781,11 +864,22 @@
   .ventana {
     display: grid;
     grid-template-rows: auto 1fr auto;
+    /* Una columna que no crece con lo que tiene adentro (I4a: muchas pestañas no empujan el panel). */
+    grid-template-columns: minmax(0, 1fr);
     height: 100vh;
   }
 
   .centro {
     display: flex;
+    min-height: 0;
+  }
+
+  /* El lienzo y, abajo, las pestañas de las hojas (I4a). */
+  .columna {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
     min-height: 0;
   }
 </style>

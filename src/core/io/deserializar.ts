@@ -527,13 +527,11 @@ export function deserializarCon(texto: string, formato: FormatoLectura): Resulta
   revisarContadores(documento, ids, problemasContadores);
   if (problemasContadores.hay) return rechazo(problemasContadores);
 
-  // El formato viejo (T22) y las varias hojas (D18) van primero entre los
-  // avisos, así no quedan escondidos en "y N más".
+  // El formato viejo (T22) va primero entre los avisos, así no queda
+  // escondido en "y N más". Varias hojas abren sin aviso desde I4a (se ven
+  // todas, con pestañas); las etapas 5 a 9 miran todas.
   const avisos = new Problemas();
   if (version < formato.version) avisos.agregar("version", `El archivo es del formato ${version}: al guardarlo pasa al formato ${formato.version}`);
-  // Varias hojas: abre, las conserva y avisa. Las etapas 5 a 9 miran todas.
-  const n = documento.hojas.length;
-  if (n > 1) avisos.agregar("hojas", `Tiene ${n} hojas: solo se ve la primera`);
 
   // 7. Símbolos.
   const problemasSimbolos = new Problemas();

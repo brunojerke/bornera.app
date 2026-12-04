@@ -49,6 +49,15 @@ export interface Cambio {
    * lugar de recalcularse.
    */
   hojaEntera?: (x: number, y: number) => { x: number; y: number };
+  /**
+   * La hoja que tocó (I4a). La ponen los comandos de hoja y el Historial
+   * (con la hoja que le dio quien ejecutó el comando); un comando suelto, sin
+   * historial, puede no traerla. Es el objeto, no el índice: sigue valiendo
+   * aunque las hojas se reordenen.
+   */
+  hoja?: Hoja;
+  /** Cambió la lista de hojas (agregar, renombrar, borrar o mover una, I4a): las pestañas se rearman. */
+  hojas?: true;
 }
 
 /** Cambio que toca solo esos componentes. */
@@ -61,15 +70,29 @@ export interface Comando {
   deshacer(doc: Documento): Cambio;
 }
 
-/** Une varios cambios en uno, sin ids repetidos. */
+/**
+ * Une varios cambios en uno, sin ids repetidos. La hoja queda si todos los
+ * que la traen tocaron la misma (I4a); `hojas`, si alguno la trae.
+ */
 export function unirCambios(cambios: readonly Cambio[]): Cambio {
   const comps = new Set<string>();
   const cables = new Set<string>();
+  let hoja: Hoja | undefined;
+  let variasHojas = false;
+  let hojas = false;
   for (const c of cambios) {
     for (const id of c.componentes) comps.add(id);
     for (const id of c.cables) cables.add(id);
+    if (c.hoja) {
+      if (hoja && hoja !== c.hoja) variasHojas = true;
+      hoja = c.hoja;
+    }
+    if (c.hojas) hojas = true;
   }
-  return { componentes: [...comps], cables: [...cables] };
+  const unido: Cambio = { componentes: [...comps], cables: [...cables] };
+  if (hoja && !variasHojas) unido.hoja = hoja;
+  if (hojas) unido.hojas = true;
+  return unido;
 }
 
 /** Copia de un componente que no comparte nada con el original. */

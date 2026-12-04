@@ -47,7 +47,7 @@
 
 import { aparentesDeCable, aparentesDeComponente, avisosR11De, cercanos, type Aparente } from "../core/model/aparentes";
 import type { IndiceHoja } from "../core/model/cables";
-import type { Cable, Componente, Documento, Extremo, Hoja } from "../core/model/documento";
+import { resolverHoja, type Cable, type Componente, type Documento, type Extremo, type Hoja, type RefHoja } from "../core/model/documento";
 import type { ConsultaTrazado } from "../core/model/trazado";
 import { normalizarEtiqueta } from "../core/model/etiquetas";
 import { nombreDeFuente } from "../core/model/redes";
@@ -366,7 +366,7 @@ export class AvisosHoja {
 
   constructor(
     private readonly doc: Documento,
-    private readonly hoja: number,
+    private readonly hoja: RefHoja,
     private readonly bornesConCable: BornesConCable,
     opciones: OpcionesR11 = {},
   ) {
@@ -728,7 +728,7 @@ export class AvisosHoja {
   }
 
   private hojaActual(): Hoja | undefined {
-    return this.doc.hojas[this.hoja];
+    return resolverHoja(this.doc, this.hoja);
   }
 
   /** Mismo tipo y misma etiqueta que en el último cálculo. */

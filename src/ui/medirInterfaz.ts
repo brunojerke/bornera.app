@@ -8,13 +8,21 @@
 
 //
 // S10 (I2; docs/plan-I2.md §7): el parpadeo de un disparo en la escena de S6.
+//
+// S11a y S11b (I4a; docs/plan-I4a.md §2.7): cambiar a una hoja de 2000 +
+// cables, la primera vez y al volver, como lo hacen las pestañas.
 
+import type { Documento } from "../core/model/documento";
+import { documentoBancoCables } from "../editor/banco";
 import { bancoMando } from "../editor/bancoMando";
 import { bancoPotencia } from "../editor/bancoPotencia";
-import { Editor } from "../editor/editor";
+import { DocumentoAbierto } from "../editor/documentoAbierto";
+import { Editor, type DestinoVista } from "../editor/editor";
+import { Camara } from "../render/camara";
+import { Capas } from "../render/capas";
 import { PASO_PARPADEO_MS, PASOS_PARPADEO, RelojSimulado } from "../editor/parpadeo";
 import type { MuestraS4 } from "./fase5";
-import { DISPAROS_S10, PASOS_S9, type EscenaS9, type MuestrasS10 } from "./faseInterfaz";
+import { DISPAROS_S10, PASOS_S9, VUELTAS_S11, type EscenaS9, type MuestrasS10, type MuestrasS11 } from "./faseInterfaz";
 import { cajaBobinas, esperarR11, lienzoAl31 } from "./medirMando";
 
 const respirar = () => new Promise((r) => setTimeout(r, 0));
@@ -119,5 +127,124 @@ export async function medirS10(ancho: number, alto: number, disparos: number = D
   if (ed.parpadeando || reloj.pendientes !== 0) throw new Error("S10: quedó el parpadeo vivo al terminar.");
   hastaNitido("S10 (fin)"); // hasta que no quede ningún cuadro pendiente (falla si no llega)
   soltar();
+  return m;
+}
+
+/** Cuadros como máximo hasta nítido en S11 (como en medirMando). */
+const CUADROS_MAX_S11 = 500;
+
+/**
+ * S11a y S11b: un documento de 2 hojas (la 1.ª vacía, la 2.ª el banco de
+ * 2000 + cables) en un lienzo fuera de pantalla, con lo que hace el Lienzo al
+ * cambiar de hoja (I4a): la escena de la hoja nueva, sus capas invalidadas y
+ * su cámara (encuadrada la primera vez; la guardada al volver).
+ *
+ * S11a es la primera visita, desde `elegir` hasta nítido: arma su editor
+ * (D13: uno por hoja visitada). S11b es volver a ella desde la 1.ª. Entre una
+ * y otra, R11 en reposo termina (no se mide). Cada vuelta, con un documento
+ * abierto nuevo; la primera no se mide.
+ */
+export async function medirS11(ancho: number, alto: number, vueltas: number = VUELTAS_S11): Promise<MuestrasS11> {
+  const plantilla = documentoBancoCables(2000);
+  plantilla.hojas.unshift({ nombre: "Hoja 1", componentes: [], cables: [] });
+  plantilla.hojas[1]!.nombre = "Hoja 2";
+  const grande = plantilla.hojas[1]!;
+  const m: MuestrasS11 = { a: [], b: [], armar: [], cuadros: [0, 0], componentes: grande.componentes.length, cables: grande.cables.length };
+
+  const lienzo = document.createElement("canvas");
+  lienzo.width = ancho;
+  lienzo.height = alto;
+  const ctx = lienzo.getContext("2d", { alpha: false });
+  if (!ctx) throw new Error("Sin Canvas 2D.");
+  const capas = new Capas(ctx);
+  const camara = new Camara();
+  const vista: DestinoVista = {
+    invalidarRegion: (k) => void capas.invalidarRegion(k),
+    invalidar: () => {},
+    invalidarEstado: (cajas) => {
+      capas.descartarOtrosNiveles();
+      for (const k of cajas) capas.invalidarRegion(k);
+    },
+  };
+  const hastaNitido = (que: string): number => {
+    for (let cuadros = 1; ; cuadros++) {
+      const med = capas.dibujar(camara, ancho, alto, 1);
+      ctx.getImageData(0, 0, 1, 1); // fuerza el rasterizado, como el banco
+      if (!med.pendiente) return cuadros;
+      if (cuadros >= CUADROS_MAX_S11) throw new Error(`${que}: no quedó nítido en ${CUADROS_MAX_S11} cuadros.`);
+    }
+  };
+
+  try {
+    for (let i = 0; i <= vueltas; i++) {
+      await respirar();
+      const doc: Documento = structuredClone(plantilla);
+      const da = new DocumentoAbierto(doc);
+      // Lo que hace el Lienzo (mostrarHoja): guarda la cámara de la que se va y muestra la nueva.
+      const camaras = new Map<Editor, { x: number; y: number; zoom: number }>();
+      let actual: Editor | null = null;
+      let armado = 0;
+      const mostrar = (ed: Editor) => {
+        if (actual) {
+          camaras.set(actual, { x: camara.x, y: camara.y, zoom: camara.zoom });
+          actual.vista = null;
+        }
+        actual = ed;
+        ed.vista = vista;
+        capas.contenido = ed.escena;
+        capas.dinamico = ed.dibujarDinamico;
+        capas.invalidarEstatica();
+        const g = camaras.get(ed);
+        if (g) {
+          camara.x = g.x;
+          camara.y = g.y;
+          camara.zoom = g.zoom;
+        } else {
+          const caja = ed.escena.caja;
+          if (caja) camara.encuadrar(caja, ancho, alto);
+          else {
+            camara.zoom = 1;
+            camara.centrar(0, 0, ancho, alto);
+          }
+        }
+      };
+      da.alCambiarActiva = mostrar;
+      mostrar(da.editor);
+      hastaNitido("S11 (Hoja 1)");
+
+      await respirar();
+      const t0 = performance.now();
+      if (!da.elegir(1)) throw new Error("S11a: no cambió de hoja.");
+      armado = performance.now() - t0;
+      const ca = hastaNitido("S11a");
+      const a = performance.now() - t0;
+      await esperarR11(da.editor);
+
+      da.elegir(0);
+      hastaNitido("S11 (vuelta a la Hoja 1)");
+      await respirar();
+      const t1 = performance.now();
+      da.elegir(1);
+      const cb = hastaNitido("S11b");
+      const b = performance.now() - t1;
+      if (da.armados !== 2) throw new Error(`S11: ${da.armados} editores en vez de 2 (D13).`);
+
+      if (i > 0) {
+        m.a.push(a);
+        m.b.push(b);
+        m.armar.push(armado);
+        m.cuadros = [Math.max(m.cuadros[0], ca), Math.max(m.cuadros[1], cb)];
+      }
+      da.soltar();
+      capas.contenido = null;
+      capas.dinamico = null;
+      capas.liberarCache();
+    }
+  } finally {
+    capas.liberarCache();
+    capas.contenido = null;
+    lienzo.width = 0;
+    lienzo.height = 0;
+  }
   return m;
 }

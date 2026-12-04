@@ -97,11 +97,11 @@ describe("una migración 1 → 2 inyectada", () => {
     expect(r).toEqual({ ok: true, documento: { ...doc, version: 2 }, avisos: [avisoFormato(1, 2)] });
   });
 
-  it("el aviso de formato va primero, antes del de varias hojas", () => {
+  it("con varias hojas, el único aviso es el de formato (I4a: varias hojas no avisan)", () => {
     const doc = docCables();
     doc.hojas.push({ nombre: "Hoja 2", componentes: [], cables: [] });
     const r = deserializarCon(serializar(doc), F2);
-    expect(r.ok && r.avisos).toEqual([avisoFormato(1, 2), { donde: "hojas", mensaje: "Tiene 2 hojas: solo se ve la primera" }]);
+    expect(r.ok && r.avisos).toEqual([avisoFormato(1, 2)]);
   });
 
   it("migrar no cambia lo que recibe", () => {

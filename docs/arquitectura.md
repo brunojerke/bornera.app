@@ -90,7 +90,7 @@ Todo el programa gira alrededor de un único **Documento**: el editor lo modific
 
 **Entidades principales:**
 
-- **Documento:** formato y versión, metadatos (título, autor, fecha), `contadores` de ids (solo suben: un id borrado no se vuelve a dar) y la lista de hojas. El editor trabaja en la primera; un archivo con varias hojas abre, las conserva y avisa.
+- **Documento:** formato y versión, metadatos (título, autor, fecha), `contadores` de ids (solo suben: un id borrado no se vuelve a dar) y la lista de hojas (cada una con su `nombre`). Desde I4a (2026-12-04) el editor trabaja en la hoja activa, que se elige con las pestañas; un archivo con varias hojas abre sin aviso, en la Hoja 1. La vista de cada hoja y cuál es la activa no se guardan en el `.brn`. En la app, `DocumentoAbierto` (`src/editor/documentoAbierto.ts`) tiene el documento, un solo historial y un `Editor` por hoja visitada (D13).
 - **Definición de símbolo:** se escribe una sola vez por tipo. Contiene el dibujo en coordenadas locales (líneas, arcos, círculos, texto), la posición y el nombre de cada borne, el tipo de comportamiento (contacto NA, bobina, carga, fuente…) y su subgrupo en la paleta (desde T38; no va al `.brn`).
 - **Instancia de componente:** id, tipo de símbolo, posición en la grilla, rotación (0/90/180/270), espejado, etiqueta (K1, S2, H1) y parámetros (tensión, color de lámpara).
 - **Cable:** id, extremos `desde` y `hasta` y los codos intermedios (tramos horizontales o verticales, en enteros). Cada extremo está en un borne, sobre otro cable (una T) o libre.
@@ -100,7 +100,7 @@ Todo el programa gira alrededor de un único **Documento**: el editor lo modific
 
 - Todas las coordenadas van en **unidades de grilla** (enteros), no en píxeles. Así el zoom y el PDF no cambian nada del modelo.
 - Los contactos se vinculan a su bobina **por etiqueta**: todo lo que se llame K1 sigue a la bobina K1.
-- Ningún cambio se aplica directo: todo pasa por un **comando** (colocar, mover, rotar, espejar, borrar, cablear, cambiar un extremo, pegar, cambiar una etiqueta o varias de una vez, y varios juntos en un grupo). Eso da deshacer/rehacer gratis y evita estados corruptos.
+- Ningún cambio se aplica directo: todo pasa por un **comando** (colocar, mover, rotar, espejar, borrar, cablear, cambiar un extremo, pegar, cambiar una etiqueta o varias de una vez, agregar, renombrar, borrar y mover una hoja, y varios juntos en un grupo). Eso da deshacer/rehacer gratis y evita estados corruptos.
 - El núcleo del modelo no depende del navegador: se puede probar entero con tests sin abrir la interfaz.
 
 ## Motor de simulación
@@ -151,9 +151,9 @@ La interfaz tiene que ser cómoda en una pantalla de 1024×600: lienzo grande, p
 
 - **Arriba:** barra de herramientas (nuevo, abrir, guardar, exportar PDF, deshacer/rehacer, zoom) y el botón grande **Editar / Simular**.
 - **Izquierda:** paleta de componentes en dos grupos plegables, Mando (alimentación, entradas, contactos, bobinas, señalización) y Potencia (protección, maniobra, cargas, fuentes), cada uno con sus subgrupos también plegables (T38). Cada símbolo es una miniatura dibujada con el mismo Renderer del lienzo, con el nombre en el tooltip; buscador que despliega lo que encuentra. Plegable.
-- **Centro:** lienzo con grilla.
+- **Centro:** lienzo con grilla. Debajo, siempre, la tira de pestañas de hojas (I4a, `src/ui/PestanasHojas.svelte`, 24 px): «+» agrega «Hoja N» (el menor N libre); doble clic o F2 renombra (vacío o repetido no entra); el menú de la pestaña mueve a izquierda o derecha y borra; también se reordena arrastrando. Borrar pregunta con un diálogo propio solo si la hoja tiene componentes, y se deshace. Con desborde aparecen ◀ ▶ y el menú ▾ con todas; la activa queda siempre a la vista. Ctrl+AvPág y Ctrl+RePág cambian de hoja, sin dar la vuelta. Cada hoja tiene su zoom y desplazamiento (se encuadra en su primera visita). En Simular las pestañas no cambian.
 - **Derecha:** propiedades del elemento seleccionado (etiqueta, tensión, rotación). Plegable; se abre solo al seleccionar. Sin selección muestra el botón "Etiquetar los vacíos" (T17). Desde I3 (2026-12-04): una bobina lista sus contactos (las filas de sus referencias, o «Sin contactos asociados»); en Simular el clic acciona y además selecciona, el panel no se abre solo y muestra el estado del componente en solo lectura (con tensión, accionado, cada polo, protección, motor). Ese estado se calcula solo con el panel desplegado y como máximo una vez por cuadro (`src/ui/estadoPanel.ts`); no se guarda en el `.brn`. Para los parámetros de la 6c queda una sección oculta (`docs/plan-I3.md`).
-- **Abajo:** barra de estado (coordenadas, zoom, avisos de simulación).
+- **Abajo:** barra de estado (coordenadas, zoom, avisos de simulación). Desde I4a se simula la hoja activa; si otra hoja tiene componentes, la barra dice «Simulando solo la hoja N» (las redes entre hojas quedan para I4b).
 
 **Funciones del editor:**
 
@@ -162,9 +162,9 @@ La interfaz tiene que ser cómoda en una pantalla de 1024×600: lienzo grande, p
 - Herramienta cable (W): clic en un borne, codos en ángulo recto automáticos, clic en el destino. Los bornes libres se resaltan al pasar el mouse.
 - Al mover un componente, los cables conectados lo siguen.
 - Copiar, cortar, pegar y duplicar (Ctrl+D; también Ctrl+Insert, Mayús+Insert y Mayús+Supr). Hecho en T16 (fase 3b), con portapapeles interno.
-- Deshacer/rehacer ilimitado (Ctrl+Z / Ctrl+Y).
+- Deshacer/rehacer ilimitado (Ctrl+Z / Ctrl+Y). Desde I4a, un historial por documento que cubre también las operaciones de hojas; si el paso es de otra hoja, deshacer o rehacer la pone a la vista.
 - Zoom con la rueda centrado en el mouse; desplazamiento con botón del medio o espacio + arrastrar; "encuadrar todo" (F).
-- Etiquetado automático: el segundo contactor que se coloca es K2, el tercer pulsador S3, etc. Hecho en T17 (fase 3b, 2026-11-14): se numera al colocar con el menor libre (K bobina, S pulsadores, H lámpara; `prefijoEtiqueta` en la definición); al pegar y duplicar se renumera solo lo que choca con la hoja, la bobina junto con sus contactos; "Etiquetar los vacíos" y el renombrado de bobina, que arrastra a sus contactos, son un paso de deshacer cada uno. Fase y Neutro quedan fuera. Lo escrito a mano se respeta y, si repite otra etiqueta, el panel lo avisa con una nota. Plan en `docs/archivo/plan-T17.md`. **Desde T27 (fase 4, 2026-11-18):**
+- Etiquetado automático: el segundo contactor que se coloca es K2, el tercer pulsador S3, etc. Hecho en T17 (fase 3b, 2026-11-14): se numera al colocar con el menor libre (K bobina, S pulsadores, H lámpara; `prefijoEtiqueta` en la definición); al pegar y duplicar se renumera solo lo que choca con la hoja (desde I4a, con el documento: la numeración mira todas las hojas), la bobina junto con sus contactos; "Etiquetar los vacíos" y el renombrado de bobina, que arrastra a sus contactos, son un paso de deshacer cada uno. Fase y Neutro quedan fuera. Lo escrito a mano se respeta y, si repite otra etiqueta, el panel lo avisa con una nota. Plan en `docs/archivo/plan-T17.md`. **Desde T27 (fase 4, 2026-11-18):**
   - El pulsador NC se numera desde S0 (`primerNumero: 0` en la definición) y el NA desde S1: parada S0, marcha S1.
   - Comparten los números de la S. Cada uno recibe el menor libre desde su primer número, así que un NC y un NA nunca reciben el mismo.
   - K y H siguen desde 1.

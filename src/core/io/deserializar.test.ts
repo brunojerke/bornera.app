@@ -528,10 +528,10 @@ describe("varias hojas (D18)", () => {
     return doc;
   }
 
-  it("abre con aviso, conserva las dos hojas y las vuelve a guardar", () => {
+  it("abre sin aviso (I4a: se ven todas), conserva las dos hojas y las vuelve a guardar", () => {
     const texto = serializar(dosHojas());
     const r = abre(texto);
-    expect(r).toEqual({ ok: true, documento: dosHojas(), avisos: [{ donde: "hojas", mensaje: "Tiene 2 hojas: solo se ve la primera" }] });
+    expect(r).toEqual({ ok: true, documento: dosHojas(), avisos: [] });
     expect(serializar(r.documento)).toBe(texto);
   });
 

@@ -39,11 +39,8 @@ const CORPUS: Record<string, Congelado> = {
   "marcha-parada.brn.json": { largo: 1931, sha256: "ad854b34cfb9fb5d3ca99ad118bee45bbe1f985e19292401d590b942b53b0aab", avisos: [] },
   "marcha-parada-dos-n.brn.json": { largo: 2026, sha256: "ce387c60e3b1dcc1ac82573aa2f1c1d5da2f2a22f5824a9a475e2979cb119bf3", avisos: [] },
   "inversion.brn.json": { largo: 3759, sha256: "dbbab15b281bda512dfb42efe106cd251d776ef1d4decb0d1c51d27cd4af105c", avisos: [] },
-  "varias-hojas.brn.json": {
-    largo: 1209,
-    sha256: "9a0e315cc765fddb834d87a7ed0eeb40dca40310280b7e787449f91723f5fc9f",
-    avisos: [{ donde: "hojas", mensaje: "Tiene 3 hojas: solo se ve la primera" }],
-  },
+  // Desde I4a abre sin aviso (antes: «Tiene 3 hojas: solo se ve la primera»).
+  "varias-hojas.brn.json": { largo: 1209, sha256: "9a0e315cc765fddb834d87a7ed0eeb40dca40310280b7e787449f91723f5fc9f", avisos: [] },
   "simbolo-desconocido.brn.json": {
     largo: 547,
     sha256: "ffd30452b351aed6037733a4461221cdbc09b7e95bf9053c044bf2a928d1987b",

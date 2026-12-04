@@ -14,7 +14,7 @@
 // No depende de la vista ni del editor. Un documento nuevo es un editor
 // nuevo, con su propio caché.
 
-import type { Componente, Documento } from "../core/model/documento";
+import { indiceDeHoja, resolverHoja, type Componente, type Documento, type RefHoja } from "../core/model/documento";
 import { referenciasCruzadas, textoFila, type FilaReferencia } from "../core/model/referencias";
 import { buscarSimbolo, esBobina, sigueABobina } from "../core/symbols";
 
@@ -31,7 +31,7 @@ export class ReferenciasHoja {
 
   constructor(
     private readonly doc: Documento,
-    private readonly hoja = 0,
+    private readonly hoja: RefHoja = 0,
   ) {
     this.calcular();
   }
@@ -89,7 +89,7 @@ export class ReferenciasHoja {
   /** Recorre la hoja: las listas (núcleo) y los relevantes. */
   private calcular(): void {
     this._calculos++;
-    const h = this.doc.hojas[this.hoja];
+    const h = resolverHoja(this.doc, this.hoja);
     this.relevantes = new Set();
     this.lineasPorBobina = new Map();
     this.filasPorBobina = new Map();
@@ -97,7 +97,7 @@ export class ReferenciasHoja {
     for (const c of h.componentes) if (esRelevante(c)) this.relevantes.add(c.id);
     // Dos bobinas con la misma etiqueta comparten el arreglo de filas: también las líneas.
     const armadas = new Map<readonly unknown[], readonly string[]>();
-    for (const [id, filas] of referenciasCruzadas(h, this.hoja)) {
+    for (const [id, filas] of referenciasCruzadas(h, indiceDeHoja(this.doc, this.hoja))) {
       let lineas = armadas.get(filas);
       if (!lineas) armadas.set(filas, (lineas = filas.map(textoFila)));
       this.lineasPorBobina.set(id, lineas);

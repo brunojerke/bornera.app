@@ -81,7 +81,7 @@ function documentos(m) {
     { nombre: "marcha-parada", doc: m.marchaParada.marchaParada().doc, avisos: [] },
     { nombre: "marcha-parada-dos-n", doc: m.marchaParada.marchaParada({ dosNeutros: true }).doc, avisos: [] },
     { nombre: "inversion", doc: m.inversion.inversion().doc, avisos: [] },
-    { nombre: "varias-hojas", doc: variasHojas(), avisos: [{ donde: "hojas", mensaje: "Tiene 3 hojas: solo se ve la primera" }] },
+    { nombre: "varias-hojas", doc: variasHojas(), avisos: [] },
     {
       nombre: "simbolo-desconocido",
       doc: desconocido.doc,
