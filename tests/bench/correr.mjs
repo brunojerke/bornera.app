@@ -286,7 +286,11 @@ async function main() {
   const vencido = new Promise((_, rechazar) => {
     reloj = setTimeout(() => rechazar(new Error("El banco no terminó a tiempo.")), LIMITE_MS);
   });
+  // En Windows, el Edge que se lanza puede terminar enseguida con código 0 y
+  // dejar trabajando a otro proceso: eso no es un cierre. Si el otro se cae, lo
+  // corta LIMITE_MS.
   const terminoAntes = salida.then(([codigo]) => {
+    if (codigo === 0) return new Promise(() => {});
     throw new Error(`El navegador se cerró antes de terminar (código ${codigo}).`);
   });
 
