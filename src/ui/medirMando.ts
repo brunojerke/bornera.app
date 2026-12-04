@@ -47,6 +47,9 @@ export async function esperarR11(ed: Editor): Promise<void> {
  * Un lienzo fuera de pantalla con las capas de `ed`, al 31 % y centrado en
  * `centro` (por defecto, la escena entera). El Editor invalida sobre estas
  * capas (T33): lo que dibuja F5 o un pulsar llega igual que a la Vista.
+ * `soltar()` (I2, S10) suelta los mosaicos, el caché de textos, la escena y
+ * el lienzo enseguida, sin esperar al GC: lo que queda no pesa en lo que se
+ * mide después.
  */
 export function lienzoAl31(ed: Editor, ancho: number, alto: number, centro: Caja | null = ed.escena.caja) {
   const lienzo = document.createElement("canvas");
@@ -81,7 +84,14 @@ export function lienzoAl31(ed: Editor, ancho: number, alto: number, centro: Caja
       if (cuadros >= CUADROS_MAX) throw new Error(`${que}: no quedó nítido en ${CUADROS_MAX} cuadros.`);
     }
   };
-  return { capas, camara, hastaNitido };
+  const soltar = (): void => {
+    capas.liberarCache();
+    capas.contenido = null;
+    capas.dinamico = null;
+    lienzo.width = 0;
+    lienzo.height = 0;
+  };
+  return { capas, camara, hastaNitido, soltar };
 }
 
 /** Entra a Simular por F5 (`Editor.entrarSimulacion`, S-A), con el tiempo de cada parte: inicio, R4, netlist y fin. */
