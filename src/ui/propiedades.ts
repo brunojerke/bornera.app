@@ -3,13 +3,17 @@
 /**
  * True si el panel tiene que abrirse solo: la selección pasó de vacía a tener
  * algo y el usuario no lo plegó a mano. Si lo plegó, queda plegado hasta que
- * lo vuelva a abrir él (el panel le quita lugar al lienzo en 1024×600).
+ * lo vuelva a abrir él (el panel le quita lugar al lienzo en 1024×600). En
+ * Simular nunca se abre solo (ajuste 2 de la fase Interfaz, I3): el clic
+ * acciona y selecciona, y el panel plegado no le quita lugar al lienzo.
  */
-export function abrirAlSeleccionar(antes: number, despues: number, plegadoPorUsuario: boolean): boolean {
-  return antes === 0 && despues > 0 && !plegadoPorUsuario;
+export function abrirAlSeleccionar(antes: number, despues: number, plegadoPorUsuario: boolean, simulando = false): boolean {
+  return !simulando && antes === 0 && despues > 0 && !plegadoPorUsuario;
 }
 
 import type { ExtremoResumen, NotaRenombre } from "../editor/editor";
+import type { EstadoComponente } from "../editor/estadoComponente";
+import { textoUbicacion, type FilaReferencia } from "../core/model/referencias";
 import { textoAviso, type Aviso } from "../core/model/validaciones";
 
 /** Cuánto dura un aviso en la barra de estado, en ms. */
@@ -139,4 +143,52 @@ export const ETIQUETAR_VACIOS = "Etiquetar los vacíos";
 /** Mientras se escribe en una fuente: a qué red pasa al confirmar. */
 export function textoCambioRed(de: string, a: string): string {
   return de === "" ? `Al confirmar pasa a la red ${a}` : `Al confirmar pasa de la red ${de} a la red ${a}`;
+}
+
+/** Una bobina sin contactos (I3, ajuste 3), o sin etiqueta. */
+export const SIN_CONTACTOS = "Sin contactos asociados";
+
+/** Un contacto de la bobina (I3): «NA 13-14 · (10, 11)»; «NA 1-2, 3-4, 5-6 · (30, 4)» en los principales. */
+export function textoContacto(f: FilaReferencia): string {
+  const polos = f.polos.map(([a, b]) => `${a}-${b}`).join(", ");
+  return `${f.clase} ${polos} · ${textoUbicacion(f.ubicacion)}`;
+}
+
+/** Sin estado propio en la simulación (una fuente). */
+export const SIN_ESTADO = "Sin estado en la simulación";
+
+/** Una línea de la sección Estado: rótulo y valor. */
+export interface LineaEstado {
+  rotulo: string;
+  valor: string;
+}
+
+const SENTIDO: Record<number, string> = { 1: "Gira (horario)", [-1]: "Gira (antihorario)", 0: "Quieto" };
+const PROTECCION: Record<string, string> = { cerrada: "Cerrada", abierta: "Abierta", disparada: "Disparada" };
+
+/**
+ * Las líneas de la sección Estado (I3), en orden: carga (bobina o lámpara),
+ * contacto y sus polos, protección y lo fundido, válvula, motor y relé.
+ */
+export function lineasEstado(e: EstadoComponente): LineaEstado[] {
+  if (!e.simulado) return [{ rotulo: "Estado", valor: SIN_ESTADO }];
+  const l: LineaEstado[] = [];
+  if (e.carga) {
+    const c = e.carga;
+    if (c.bobina) l.push({ rotulo: "Bobina", valor: c.encendida ? "Con tensión" : "Sin tensión" });
+    else l.push({ rotulo: "Carga", valor: c.encendida ? "Encendida" : "Apagada" });
+    if (c.espera) l.push({ rotulo: "Paso", valor: c.espera === "entra" ? "Espera el Paso (entra)" : "Espera el Paso (cae)" });
+  }
+  if (e.contacto) {
+    l.push({ rotulo: "Contacto", valor: e.contacto.accionado ? "Accionado" : "En reposo" });
+    for (const p of e.contacto.polos) l.push({ rotulo: `${p.bornes[0]}-${p.bornes[1]}`, valor: p.cerrado ? "Cerrado" : "Abierto" });
+  }
+  if (e.proteccion) {
+    l.push({ rotulo: "Protección", valor: PROTECCION[e.proteccion.estado]! });
+    for (const [a, b] of e.proteccion.fundidos) l.push({ rotulo: `${a}-${b}`, valor: "Fundido" });
+  }
+  if (e.valvula) l.push({ rotulo: "Válvula", valor: e.valvula.accionada ? "Accionada (14)" : "En reposo (12)" });
+  if (e.motor) l.push({ rotulo: "Motor", valor: SENTIDO[e.motor.giro]! });
+  if (e.rele) l.push({ rotulo: "Fases", valor: e.rele.fases ? "Correctas" : "Incorrectas o faltan" });
+  return l;
 }

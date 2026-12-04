@@ -15,7 +15,7 @@
 // nuevo, con su propio caché.
 
 import type { Componente, Documento } from "../core/model/documento";
-import { referenciasCruzadas, textoFila } from "../core/model/referencias";
+import { referenciasCruzadas, textoFila, type FilaReferencia } from "../core/model/referencias";
 import { buscarSimbolo, esBobina, sigueABobina } from "../core/symbols";
 
 const SIN_CAMBIOS: ReadonlySet<string> = new Set();
@@ -23,6 +23,8 @@ const SIN_CAMBIOS: ReadonlySet<string> = new Set();
 export class ReferenciasHoja {
   /** Id de bobina → sus líneas. Solo las bobinas con lista. */
   private lineasPorBobina = new Map<string, readonly string[]>();
+  /** Id de bobina → sus filas (I3: el panel de propiedades). Las mismas bobinas que `lineasPorBobina`. */
+  private filasPorBobina = new Map<string, readonly FilaReferencia[]>();
   /** Ids de las bobinas y los seguidores de la hoja en el último cálculo, con o sin etiqueta. */
   private relevantes = new Set<string>();
   private _calculos = 0;
@@ -42,6 +44,11 @@ export class ReferenciasHoja {
   /** Las líneas de la lista de `idBobina`, o undefined si no tiene lista. */
   lineas(idBobina: string): readonly string[] | undefined {
     return this.lineasPorBobina.get(idBobina);
+  }
+
+  /** Las filas de la lista de `idBobina` (I3), o undefined si no tiene lista. */
+  filas(idBobina: string): readonly FilaReferencia[] | undefined {
+    return this.filasPorBobina.get(idBobina);
   }
 
   /** Las bobinas con lista y sus líneas (para los tests). */
@@ -85,6 +92,7 @@ export class ReferenciasHoja {
     const h = this.doc.hojas[this.hoja];
     this.relevantes = new Set();
     this.lineasPorBobina = new Map();
+    this.filasPorBobina = new Map();
     if (!h) return;
     for (const c of h.componentes) if (esRelevante(c)) this.relevantes.add(c.id);
     // Dos bobinas con la misma etiqueta comparten el arreglo de filas: también las líneas.
@@ -93,6 +101,7 @@ export class ReferenciasHoja {
       let lineas = armadas.get(filas);
       if (!lineas) armadas.set(filas, (lineas = filas.map(textoFila)));
       this.lineasPorBobina.set(id, lineas);
+      this.filasPorBobina.set(id, filas);
     }
   }
 }

@@ -142,6 +142,9 @@ async function probar(p, comprobar) {
   // ── 2. Salir ──
   await tecla(F5);
   await esperar(80);
+  // Desde I3 (D8 A) el clic en S0 lo dejó seleccionado: se deselecciona para comparar solo el dibujo del estado.
+  await p.evaluar("bornera.editor.seleccionarIds([])");
+  await esperar(80);
   const d = await distintos("editar");
   comprobar("F5 vuelve a Editar: el lienzo queda igual que antes de entrar", d === 0, `${d} píxeles distintos`);
   await p.captura("t33-salir");

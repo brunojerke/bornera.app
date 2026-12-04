@@ -12,6 +12,10 @@ import {
   textoRenombre,
   textoRepetida,
   textoRotacion,
+  textoContacto,
+  lineasEstado,
+  SIN_CONTACTOS,
+  SIN_ESTADO,
 } from "./propiedades";
 
 describe("abrirAlSeleccionar", () => {
@@ -22,6 +26,12 @@ describe("abrirAlSeleccionar", () => {
 
   it("no se abre si el usuario lo plegó", () => {
     expect(abrirAlSeleccionar(0, 1, true)).toBe(false);
+  });
+
+  it("I3 (ajuste 2 de la fase): en Simular nunca se abre solo", () => {
+    expect(abrirAlSeleccionar(0, 1, false, true)).toBe(false);
+    expect(abrirAlSeleccionar(0, 1, true, true)).toBe(false);
+    expect(abrirAlSeleccionar(0, 1, false, false)).toBe(true);
   });
 
   it("no hace nada al cambiar una selección que ya había, ni al deseleccionar", () => {
@@ -129,5 +139,58 @@ describe("validaciones en la barra y el panel (T19)", () => {
     expect(notasAvisos([{ regla: "R4", severidad: "aviso", id: "c1", etiqueta: "S1", otro: "Pulsador NA" }])).toEqual([
       { texto: "Otro pulsador NA ya se llama S1.", error: false },
     ]);
+  });
+});
+
+describe("contactos y estado (I3)", () => {
+  const fila = (clase: "NA" | "NC", polos: [string, string][], x: number, y: number) => ({
+    contacto: "c1",
+    clase,
+    bornes: polos.flat(),
+    polos,
+    ubicacion: { hoja: 0, x, y },
+  });
+
+  it("un contacto: clase, polos y posición", () => {
+    expect(textoContacto(fila("NA", [["13", "14"]], 10, 11))).toBe("NA 13-14 · (10, 11)");
+    expect(textoContacto(fila("NC", [["21", "22"]], -4, 0))).toBe("NC 21-22 · (-4, 0)");
+    expect(
+      textoContacto(
+        fila(
+          "NA",
+          [
+            ["1", "2"],
+            ["3", "4"],
+            ["5", "6"],
+          ],
+          30,
+          4,
+        ),
+      ),
+    ).toBe("NA 1-2, 3-4, 5-6 · (30, 4)");
+    expect(SIN_CONTACTOS).toBe("Sin contactos asociados");
+  });
+
+  it("líneas de estado de cada clase", () => {
+    expect(lineasEstado({ simulado: false })).toEqual([{ rotulo: "Estado", valor: SIN_ESTADO }]);
+    expect(lineasEstado({ simulado: true, carga: { bobina: true, encendida: true, espera: null } })).toEqual([{ rotulo: "Bobina", valor: "Con tensión" }]);
+    expect(lineasEstado({ simulado: true, carga: { bobina: true, encendida: true, espera: "entra" } })).toEqual([
+      { rotulo: "Bobina", valor: "Con tensión" },
+      { rotulo: "Paso", valor: "Espera el Paso (entra)" },
+    ]);
+    expect(lineasEstado({ simulado: true, carga: { bobina: false, encendida: false, espera: null } })).toEqual([{ rotulo: "Carga", valor: "Apagada" }]);
+    expect(lineasEstado({ simulado: true, contacto: { accionado: true, polos: [{ bornes: ["21", "22"], cerrado: false }] } })).toEqual([
+      { rotulo: "Contacto", valor: "Accionado" },
+      { rotulo: "21-22", valor: "Abierto" },
+    ]);
+    expect(lineasEstado({ simulado: true, proteccion: { estado: "cerrada", fundidos: [["3", "4"]] } })).toEqual([
+      { rotulo: "Protección", valor: "Cerrada" },
+      { rotulo: "3-4", valor: "Fundido" },
+    ]);
+    expect(lineasEstado({ simulado: true, proteccion: { estado: "disparada", fundidos: [] } })).toEqual([{ rotulo: "Protección", valor: "Disparada" }]);
+    expect(lineasEstado({ simulado: true, motor: { giro: -1 } })).toEqual([{ rotulo: "Motor", valor: "Gira (antihorario)" }]);
+    expect(lineasEstado({ simulado: true, motor: { giro: 0 } })).toEqual([{ rotulo: "Motor", valor: "Quieto" }]);
+    expect(lineasEstado({ simulado: true, valvula: { accionada: true } })).toEqual([{ rotulo: "Válvula", valor: "Accionada (14)" }]);
+    expect(lineasEstado({ simulado: true, rele: { fases: false } })).toEqual([{ rotulo: "Fases", valor: "Incorrectas o faltan" }]);
   });
 });

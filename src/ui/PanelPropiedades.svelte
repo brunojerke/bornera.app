@@ -26,6 +26,12 @@
   // lienzo, F5 o cambiar de escena confirman (un paso de deshacer), y Esc
   // cancela. Se confirma sobre el editor y el componente con los que se
   // empezó, aunque la selección haya cambiado.
+  //
+  // Secciones (I3, docs/plan-I3.md), con un solo componente: la general (lo
+  // de arriba, sin título), Contactos en una bobina (sus contactos, como la
+  // lista bajo la bobina, o «Sin contactos asociados») y Estado en Simular
+  // (solo lectura; lo calcula el lienzo una vez por cuadro y solo con el
+  // panel desplegado). Parámetros, para la 6c, queda oculta (D-I3-1 A).
   import PanelRightClose from "@lucide/svelte/icons/panel-right-close";
   import PanelRightOpen from "@lucide/svelte/icons/panel-right-open";
   import MousePointer2 from "@lucide/svelte/icons/mouse-pointer-2";
@@ -48,7 +54,11 @@
     notasAvisos,
     textoRenombre,
     textoRotacion,
+    textoContacto,
+    lineasEstado,
+    SIN_CONTACTOS,
   } from "./propiedades";
+  import type { EstadoComponente } from "../editor/estadoComponente";
   import type { Aviso } from "../core/model/validaciones";
 
   let {
@@ -56,6 +66,7 @@
     seleccion = SIN_SELECCION,
     editor = null,
     soloLectura = false,
+    estado = null,
     onalternar,
   }: {
     abierto?: boolean;
@@ -64,6 +75,8 @@
     editor?: Editor | null;
     /** En Simular: nada se edita. */
     soloLectura?: boolean;
+    /** En Simular (I3): el estado del único componente seleccionado; null si no hay. */
+    estado?: EstadoComponente | null;
     /** El usuario lo abrió o lo plegó con el botón. */
     onalternar?: (abierto: boolean) => void;
   } = $props();
@@ -299,6 +312,35 @@
         {#if soloLectura}
           <p class="nota">Solo lectura en Simular</p>
         {/if}
+
+        {#if c.contactos !== null}
+          <section class="seccion" aria-label="Contactos">
+            <h3 class="titulo">Contactos</h3>
+            {#if c.contactos.length === 0}
+              <p class="nota">{SIN_CONTACTOS}</p>
+            {:else}
+              <ul class="lista">
+                {#each c.contactos as f (f.contacto)}
+                  <li class="valor">{textoContacto(f)}</li>
+                {/each}
+              </ul>
+            {/if}
+          </section>
+        {/if}
+
+        {#if soloLectura && estado}
+          <section class="seccion" aria-label="Estado">
+            <h3 class="titulo">Estado</h3>
+            {#each lineasEstado(estado) as l, i (i)}
+              <div class="fila estado">
+                <span class="rotulo">{l.rotulo}</span>
+                <span class="valor">{l.valor}</span>
+              </div>
+            {/each}
+          </section>
+        {/if}
+
+        <!-- Parámetros (6c): oculta hasta que la definición del símbolo los traiga (D-I3-1 A). Va acá, como otra «seccion». -->
       </div>
     {:else if seleccion.cantidad > 1}
       {@const v = seleccion.varios}
@@ -551,6 +593,40 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .seccion {
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid var(--borde);
+  }
+
+  .titulo {
+    margin: 0 0 4px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--texto-suave);
+  }
+
+  .lista {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .lista li {
+    display: block;
+    line-height: 22px;
+  }
+
+  .fila.estado {
+    min-height: 22px;
+  }
+
+  .fila.estado .rotulo {
+    width: 80px;
   }
 
   .valor.varias {

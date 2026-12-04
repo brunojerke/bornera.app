@@ -1,7 +1,9 @@
 // Modo Simular: las herramientas de edición no reciben el puntero. Clic,
-// rectángulo y arrastre no cambian la selección ni el documento; la rueda y
-// el botón del medio siguen moviendo la vista. Desde T32 el clic sobre un
-// pulsador lo aprieta (t32-simular.mjs); sobre una bobina no hace nada.
+// rectángulo y arrastre no cambian el documento; la rueda y el botón del
+// medio siguen moviendo la vista. Desde T32 el clic sobre un pulsador lo
+// aprieta (t32-simular.mjs). Desde I3 (D8 A) el clic además selecciona lo que
+// toca, una bobina también, y en vacío deselecciona (D-I3-2 A); el rectángulo
+// no selecciona y arrastrar no mueve nada.
 
 import { esperar } from "./cdp.mjs";
 
@@ -23,11 +25,12 @@ export default async function (p, comprobar) {
   const doc = await documento();
 
   await p.clic(await p.punto(0, 0));
-  comprobar("un clic sobre un componente no lo selecciona", (await seleccion()) === "[]", await seleccion());
+  const k1 = await p.evaluar("bornera.editor.documento.hojas[0].componentes[0].id");
+  comprobar("un clic sobre un componente lo selecciona (I3, D8 A)", (await seleccion()) === JSON.stringify([k1]), await seleccion());
   await p.arrastrar(await p.punto(-6, -6), await p.punto(6, 6));
   comprobar("el rectángulo no selecciona", (await seleccion()) === "[]", await seleccion());
   await p.arrastrar(await p.punto(0, 0), await p.punto(5, 3));
-  comprobar("arrastrar no mueve nada", (await documento()) === doc && (await seleccion()) === "[]");
+  comprobar("arrastrar no mueve nada (solo selecciona lo tocado)", (await documento()) === doc && (await seleccion()) === JSON.stringify([k1]), await seleccion());
   await p.tecla("w", "KeyW", 87);
   await p.clic(await p.punto(0, -2));
   await p.clic(await p.punto(0, -6));

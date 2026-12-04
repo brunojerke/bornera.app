@@ -12,6 +12,7 @@
   import { OPCIONES_OPTIMIZADAS, type OpcionesCapas } from "../render/capas";
   import { SIN_SELECCION, type DiagnosticoArrastre, type ResumenSeleccion } from "../editor/editor";
   import { abrirAlSeleccionar, DURACION_AVISO_MS } from "./propiedades";
+  import type { EstadoComponente } from "../editor/estadoComponente";
   import { atajoSimulacion, botonesSimulacion, esAtajoModo, f5CambiaModo, otroModo, type EstadoSesion } from "./modo";
   import { hayModal } from "../editor/punteros";
   import { Editor } from "../editor/editor";
@@ -65,6 +66,8 @@
   let modo = $state<Modo>("editar");
   let paletaAbierta = $state(true);
   let propiedadesAbierto = $state(false);
+  /** En Simular (I3), el estado del componente del panel; lo da el lienzo. */
+  let estadoComponente = $state<EstadoComponente | null>(null);
   /** El usuario plegó el panel con el botón: no se vuelve a abrir solo. */
   let propiedadesPlegadoPorUsuario = false;
   let seleccion = $state<ResumenSeleccion>(SIN_SELECCION);
@@ -529,7 +532,7 @@
   }
 
   function alCambiarSeleccion(r: ResumenSeleccion) {
-    if (abrirAlSeleccionar(seleccion.cantidad, r.cantidad, propiedadesPlegadoPorUsuario)) propiedadesAbierto = true;
+    if (abrirAlSeleccionar(seleccion.cantidad, r.cantidad, propiedadesPlegadoPorUsuario, modo === "simular")) propiedadesAbierto = true;
     seleccion = r;
   }
 
@@ -714,7 +717,9 @@
       bind:cuentaAvisos
       bind:estadoSimulacion
       bind:sesion
+      bind:estadoComponente
       bind:activo={editorActivo}
+      {propiedadesAbierto}
       {modo}
       {escena}
       {rendimiento}
@@ -731,6 +736,7 @@
       {seleccion}
       editor={editorActivo}
       soloLectura={modo === "simular"}
+      estado={modo === "simular" ? estadoComponente : null}
       onalternar={(abierto) => (propiedadesPlegadoPorUsuario = !abierto)}
     />
   </main>

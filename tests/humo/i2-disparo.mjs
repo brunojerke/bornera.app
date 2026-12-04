@@ -154,6 +154,8 @@ async function probar(p, comprobar) {
   // ── 2. Guardamotor, diferencial, fusible y corto, a los dos tamaños ──
   const gm = await p.evaluar(`(() => { const { editor: ed, comandos: c } = bornera;
     const k = c.colocar(ed.documento, { tipo: "proteccion.guardamotor", x: -40, y: 0, rot: 90, espejado: false, etiqueta: "Q9", params: {} }); ed.ejecutar(k); return k.id; })()`);
+  // Desde I3 (D8 A) el clic de la sección 1 dejó F2 seleccionado, y su recuadro pisa el contorno.
+  await p.evaluar("bornera.editor.seleccionarIds([])");
   await tecla(F5);
   await esperar(80);
   await simulado();

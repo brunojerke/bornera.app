@@ -20,6 +20,23 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - Al final, el banco mide la copia de recuperación con 2000 + 3030 cables (F1 de T23), con la misma medición que «Medir la copia (F1)». En Chrome es informativa: F1 se juzga en WebView2 (`tests/bench/f1-webview2.mjs`).
 - **Escena oficial nueva desde `codosBanco` (2026-11-22).** La escena con cables (2000 + 3030) se tiende entera como W: 0 conexiones aparentes (antes 10 250) y ningún cable entra por el cuerpo (antes 1670). La usan B1–B14, B16, F1–F3 y S5, `npm run bench` (escenarios con cables), F1 de T23 y los `*-node.mjs`. **Un ABBA de un commit desde este contra uno anterior no compara la misma escena: se juzga con el criterio J-A** (`docs/plan-codosBanco.md`): B15 y S1–S4 con la regla de siempre (son el control); las filas con la escena, solo por su tope en A, y A − B informa.
 
+## Propiedades: contactos y estado en Simular (fase Interfaz, I3) — 2026-12-04
+
+**Criterio escrito antes de medir** (`docs/plan-I3.md` §5): ABBA en WebView2, `probar-webview2.mjs --exe=A,B --interfaz --base-interfaz`, 3 bloques, fría + caliente, regla vigente. B1–B16: calientes ≤ 1 ms o ±10 %, lentos ±1, B9 mismo escalón. S1–S10 por tope con la regla de S6 y no regresión (mediana de A ≤ la de B + máx(1 ms, 10 %)). Sin filas nuevas; se miran S4, S9, S1 y S10.
+
+**Cómo se midió:** A `5e668b42…` (árbol de I3); B `b2b699c7…` (`600a211`, worktree sin editar, ya borrado), los dos `tauri build --no-bundle` con `0.1.8-alpha.1`. Edge 158, enchufada, «Mejor rendimiento» (`ded574b5…`), sin `msedge` ni otra Bornera. 10:56–11:04.
+
+**Resultado: pasa a la primera.** B1–B16: nada sube. S, P1, P2, S6–S10 y F1–F3 pasan.
+
+| Fila | B | A | Límite |
+|---|---|---|---|
+| S1 máx. | 18,1 | 18,0 | tope 54,5 |
+| S4 cuadro / gesto | 2,3 / 2,6 | 2,1 / 2,3 | tope 6,0 / 18,2 |
+| S6 máx. | 17,1 | 17,3 | 18,9 |
+| S9 cuadro / gesto | 3,3 / 3,5 | 3,1 / 3,3 | 4,3 / 4,5 |
+| S10 cuadro máx. | 1,6 | 1,6 | 2,6 |
+| P2 | 140,7 | 143,5 | 154,8 |
+
 ## Contorno de lo disparado (fase Interfaz, I2) — 2026-12-03 y 2026-12-04
 
 **Criterio escrito antes de medir** (`docs/plan-I2.md` §7): ABBA en WebView2, `probar-webview2.mjs --exe=A,B --interfaz --base-interfaz`, 3 bloques, fría + caliente, regla vigente. S9 con no regresión; S10 (parpadeo de un disparo, escena de potencia 2000 al 31 %) solo por tope: mediana de las calientes ≤ 6,0 ms y máx. ≤ 7,0 aparte (netbook 33, en C1).

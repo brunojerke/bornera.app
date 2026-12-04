@@ -401,6 +401,8 @@ describe("Editor: selección", () => {
           { regla: "R7", severidad: "aviso", id: a.id, borne: "A2" },
         ],
         renombre: null,
+        // Una bobina sin contactos (I3): la lista vacía.
+        contactos: [],
       },
       varios: null,
     });

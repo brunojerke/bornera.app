@@ -152,7 +152,7 @@ La interfaz tiene que ser cómoda en una pantalla de 1024×600: lienzo grande, p
 - **Arriba:** barra de herramientas (nuevo, abrir, guardar, exportar PDF, deshacer/rehacer, zoom) y el botón grande **Editar / Simular**.
 - **Izquierda:** paleta de componentes en dos grupos plegables, Mando (alimentación, entradas, contactos, bobinas, señalización) y Potencia (protección, maniobra, cargas, fuentes), cada uno con sus subgrupos también plegables (T38). Cada símbolo es una miniatura dibujada con el mismo Renderer del lienzo, con el nombre en el tooltip; buscador que despliega lo que encuentra. Plegable.
 - **Centro:** lienzo con grilla.
-- **Derecha:** propiedades del elemento seleccionado (etiqueta, tensión, rotación). Plegable; se abre solo al seleccionar. Sin selección muestra el botón "Etiquetar los vacíos" (T17).
+- **Derecha:** propiedades del elemento seleccionado (etiqueta, tensión, rotación). Plegable; se abre solo al seleccionar. Sin selección muestra el botón "Etiquetar los vacíos" (T17). Desde I3 (2026-12-04): una bobina lista sus contactos (las filas de sus referencias, o «Sin contactos asociados»); en Simular el clic acciona y además selecciona, el panel no se abre solo y muestra el estado del componente en solo lectura (con tensión, accionado, cada polo, protección, motor). Ese estado se calcula solo con el panel desplegado y como máximo una vez por cuadro (`src/ui/estadoPanel.ts`); no se guarda en el `.brn`. Para los parámetros de la 6c queda una sección oculta (`docs/plan-I3.md`).
 - **Abajo:** barra de estado (coordenadas, zoom, avisos de simulación).
 
 **Funciones del editor:**

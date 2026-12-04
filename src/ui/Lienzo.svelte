@@ -17,6 +17,8 @@
   import { Editor, SIN_SELECCION, type DiagnosticoArrastre, type ResumenSeleccion } from "../editor/editor";
   import { textoNoSimula } from "../editor/simulacion";
   import { relojDeVentana } from "./relojParpadeo";
+  import { PedidoEstado, relojCuadroDe } from "./estadoPanel";
+  import type { EstadoComponente } from "../editor/estadoComponente";
   import type { EstadoSesion } from "./modo";
   import { probarArrastre, type OpcionesDiagnostico } from "./diagnosticoArrastre";
   import { ARRASTRADOS_DIAGNOSTICO, DURACION_DIAGNOSTICO_MS, tablaDiagnostico } from "./diagnostico";
@@ -42,7 +44,9 @@
     cuentaAvisos = $bindable(null),
     estadoSimulacion = $bindable(null),
     sesion = $bindable(null),
+    estadoComponente = $bindable(null),
     activo = $bindable(null),
+    propiedadesAbierto = false,
     modo = "editar",
     escena = "documento",
     rendimiento = false,
@@ -86,8 +90,16 @@
     estadoSimulacion?: string | null;
     /** La sesión de Simular, para los botones (I1b); null en Editar o sin editor. Solo lectura desde afuera. */
     sesion?: EstadoSesion | null;
+    /**
+     * En Simular (I3), el estado del único componente seleccionado para el
+     * panel de propiedades; null en Editar, sin un único seleccionado o con el
+     * panel plegado. Solo lectura desde afuera.
+     */
+    estadoComponente?: EstadoComponente | null;
     /** Editor de lo que se muestra (null en las escenas que no se editan). Solo lectura desde afuera. */
     activo?: Editor | null;
+    /** El panel de propiedades está desplegado (I3): solo así se calcula `estadoComponente`. */
+    propiedadesAbierto?: boolean;
     /** Modo de trabajo: en Simular, los atajos de edición no actúan. */
     modo?: Modo;
     /** Qué se dibuja: el documento o una escena de prueba. */
@@ -124,6 +136,12 @@
   /** El editor de lo que se muestra; null en las escenas que no se editan. */
   let editor: Editor | null = editorDocumento;
   let herramientas: Herramientas | null = null;
+  /** El estado del componente del panel (I3, ajuste 1): solo desplegado, una vez por cuadro. */
+  const pedidoEstado = new PedidoEstado(
+    relojCuadroDe(window),
+    () => editor?.estadoSeleccionado() ?? null,
+    (e) => (estadoComponente = e),
+  );
 
   function editorPara(e: EscenaDesarrollo): Editor | null {
     if (e === "documento") return editorDocumento;
@@ -148,6 +166,7 @@
     cableActivo = false;
     pista = null;
     onseleccion?.(ed?.resumenSeleccion() ?? SIN_SELECCION);
+    pedidoEstado.avisar();
     const historial = () => {
       puedeDeshacer = ed?.puedeDeshacer ?? false;
       puedeRehacer = ed?.puedeRehacer ?? false;
@@ -172,6 +191,7 @@
     // Simular (T32): el texto fijo de la barra y los avisos nuevos de cada operación (AV-A).
     ed.alCambiarSimulacion = () => {
       leerSesion();
+      pedidoEstado.avisar();
       const nuevos = ed.simulacion?.textoNuevos() ?? null;
       if (nuevos) {
         ultimoAvisoSim = nuevos;
@@ -190,7 +210,10 @@
       cableActivo = ed.cable !== null;
     };
     ed.alCambiarPista = (p) => (pista = p);
-    ed.alCambiarSeleccion = () => onseleccion?.(ed.resumenSeleccion());
+    ed.alCambiarSeleccion = () => {
+      onseleccion?.(ed.resumenSeleccion());
+      pedidoEstado.avisar();
+    };
     ed.alCambiarHistorial = historial;
     ed.alAvisar = (t) => onaviso?.(t);
     // Después de la navegación: lo que ella consume llega con defaultPrevented.
@@ -440,6 +463,7 @@
       herramientas = null;
       desconectar();
       editor?.desconectar();
+      pedidoEstado.soltar();
       v.destruir();
       vista = null;
       clearTimeout(temporizador);
@@ -468,6 +492,12 @@
   // cambiar el documento: un cable en curso se descarta.
   $effect(() => {
     if (modo === "simular") untrack(() => editor?.cancelarHerramienta());
+  });
+
+  // I3 (ajuste 1): el estado del panel se pide solo con el panel desplegado.
+  $effect(() => {
+    const abierto = propiedadesAbierto;
+    untrack(() => (pedidoEstado.abierto = abierto));
   });
 
   $effect(() => {

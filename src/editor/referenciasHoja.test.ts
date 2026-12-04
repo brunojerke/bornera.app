@@ -76,6 +76,21 @@ describe("ReferenciasHoja en el editor (T18)", () => {
     expect(editor.referencias.calculos).toBe(1);
   });
 
+  it("I3: las filas de una bobina dan las mismas líneas, sin calcular de más", () => {
+    const mp = marchaParada({ ramaNC: true });
+    const { editor, poner } = armar(mp.doc);
+    const filas = editor.referencias.filas(mp.comp.k1Bobina)!;
+    expect(filas.map((f) => f.clase)).toEqual(["NA", "NC"]);
+    expect(filas.map(textoFila)).toEqual(editor.referencias.lineas(mp.comp.k1Bobina));
+    expect(editor.referencias.filas(mp.comp.h1)).toBeUndefined();
+    // Una bobina nueva sin contactos no tiene filas; un contacto suyo se las da.
+    const k9 = poner(BOBINA, 40, 4, "K9");
+    expect(editor.referencias.filas(k9)).toBeUndefined();
+    poner(AUXILIAR, 44, 4, "K9");
+    expect(editor.referencias.filas(k9)!.map(textoFila)).toEqual(["NA 13-14 (44, 4)"]);
+    expect(editor.referencias.calculos).toBe(3);
+  });
+
   it("no recalcula al mover el mouse ni durante el arrastre de un contacto; sí al soltar", () => {
     const { editor, poner } = armar();
     const k1 = poner(BOBINA, 0, 0, "K1");

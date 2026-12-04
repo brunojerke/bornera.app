@@ -113,7 +113,7 @@ import { normalizarEtiqueta } from "../core/model/etiquetas";
 import type { MotivoSinArrastre } from "../core/model/etiquetado";
 import { Historial, type MarcaGuardado, type OpcionesHistorial } from "../core/model/historial";
 import { problemasPegado, recortar, recorteVacio, type Recorte } from "../core/model/portapapeles";
-import { bornesColocados, buscarSimbolo, nombraRed, zonaDeClic, type DefinicionSimbolo } from "../core/symbols";
+import { bornesColocados, buscarSimbolo, esBobina, nombraRed, zonaDeClic, type DefinicionSimbolo } from "../core/symbols";
 import type { Toque } from "../core/sim/motor";
 import type { Caja } from "../render/camara";
 import type { InfoDinamico } from "../render/capas";
@@ -141,6 +141,8 @@ import { HerramientaSeleccionar, radioExtremo, TOLERANCIA_PX, type ExtremoAgarra
 import type { OpcionesSimulacion } from "../core/sim/motor";
 import { SesionSimulacion } from "./simulacion";
 import { aplicarDibujo, dibujoDe, type DibujoSimulacion } from "./dibujoSimulacion";
+import { estadoDe, indiceEstado, type EstadoComponente, type IndiceEstado } from "./estadoComponente";
+import type { FilaReferencia } from "../core/model/referencias";
 import { Parpadeo, type RelojParpadeo } from "./parpadeo";
 import { objetivoEn, radioBorne, type Objetivo } from "./objetivo";
 import type { Herramienta, Resultado } from "./herramientas/tipos";
@@ -165,6 +167,8 @@ export const SIMBOLO_DESCONOCIDO: DefinicionSimbolo = {
 };
 
 const SIN_DISPAROS: readonly string[] = [];
+/** Una bobina sin contactos (I3): la misma lista vacía en cada resumen. */
+const SIN_FILAS: readonly FilaReferencia[] = [];
 
 /** Lo que el editor necesita de la vista (la Vista real, o un falso en los tests). */
 export interface DestinoVista {
@@ -220,6 +224,11 @@ export interface ResumenSeleccion {
     avisos: readonly Aviso[];
     /** Lo que hizo el último renombrado de este componente desde el panel; null si no hay. */
     renombre: NotaRenombre | null;
+    /**
+     * En una bobina (I3): sus contactos, las filas de sus referencias (T18);
+     * vacío si no tiene ninguno. En lo que no es bobina, null.
+     */
+    contactos: readonly FilaReferencia[] | null;
   } | null;
   /**
    * Con varios: la etiqueta y la rotación de los componentes, si todos tienen
@@ -477,6 +486,8 @@ export class Editor {
   private _simulacion: SesionSimulacion | null = null;
   /** Lo que la escena dibuja de la simulación (T33); null en Editar. */
   private dibujoSim: DibujoSimulacion | null = null;
+  /** Dónde está cada componente en la netlist de la sesión (I3); se arma la primera vez que se pide un estado. */
+  private indiceSim: IndiceEstado | null = null;
   /** Las protecciones con el contorno de lo disparado (I2); en Editar, ninguna. */
   private _disparados: readonly string[] = SIN_DISPAROS;
   private readonly parpadeo = new Parpadeo(() => this.vista?.invalidar());
@@ -684,8 +695,25 @@ export class Editor {
         otrasEnRed: esFuente ? this.otrasEnRed(c) : 0,
         avisos: this.avisos.de(c.id),
         renombre: nota && nota.id === c.id ? nota.nota : null,
+        contactos: esBobina(def) ? (this.referencias.filas(c.id) ?? SIN_FILAS) : null,
       },
     };
+  }
+
+  /**
+   * El estado en Simular del único componente seleccionado (I3), para el
+   * panel; null en Editar o sin un único componente seleccionado. No recorre
+   * la hoja: el índice de la netlist se arma una vez por sesión. Quien lo
+   * pide lo junta en un cuadro (`PedidoEstado`), nunca por iteración del motor.
+   */
+  estadoSeleccionado(): EstadoComponente | null {
+    const s = this._simulacion;
+    if (!s || this._seleccion.size !== 1) return null;
+    const [id] = this._seleccion;
+    if (!this.escena.obtener(id!)) return null; // un cable
+    const sim = s.sim;
+    if (this.indiceSim?.netlist !== sim.netlist) this.indiceSim = indiceEstado(sim.netlist);
+    return estadoDe(sim, this.indiceSim, id!);
   }
 
   /** Un extremo para el panel: en un borne, la etiqueta del componente (o su id, si no tiene). */
@@ -743,6 +771,7 @@ export class Editor {
   salirSimulacion(): void {
     if (!this._simulacion) return;
     this._simulacion = null;
+    this.indiceSim = null;
     this.parpadeo.cortar();
     this._disparados = SIN_DISPAROS;
     // T33 (I-A): vuelve el dibujo de Editar, en la escena entera.
@@ -862,8 +891,12 @@ export class Editor {
    */
   presionarSimulacion(x: number, y: number, escala: number, mayus: boolean): boolean {
     const s = this._simulacion;
+    if (!s) return false;
+    // D8 A (I3): el clic además selecciona lo que toca, sea clicable o no; en vacío, deselecciona (D-I3-2 A).
+    const tocado = this.escena.componenteEnPunto(x, y, TOLERANCIA_PX / escala);
+    this.seleccionarIds(tocado === null ? [] : [tocado]);
     const id = this.clicableEn(x, y, escala);
-    if (!s || id === null) return false;
+    if (id === null) return false;
     const hecho = s.esPulsable(id) ? s.presionar(id, mayus) : s.tocar(id, this.toqueEn(id, x, y, TOLERANCIA_PX / escala));
     if (!hecho) return false;
     this.actualizarDibujoSim();
