@@ -54,7 +54,7 @@ async function probar(p, comprobar) {
       const k = ["K1", "K2"].map((e) => s.tension[s.netlist.bobinas.findIndex((b) => b.etiqueta === e)]);
       const conflicto = ed.documento.hojas[0].cables.filter((c) => ed.escena.claseDeCable(c.id) === ${CLASE_CORTO}).length;
       const q = ed.escena.obtener("${ids.q1}");
-      return JSON.stringify([g, k, s.protecciones.get("${ids.q1}") ?? null, !(q?.accionado ?? false), q?.marcado ?? false, ses.detenida, conflicto,
+      return JSON.stringify([g, k, s.protecciones.get("${ids.q1}") ?? null, !(q?.accionado ?? false), ed.disparados.includes("${ids.q1}"), ses.detenida, conflicto,
         s.avisos.filter((a) => a.tipo === "disparo_corto").length]); })()`);
   /** Un punto de la hoja sobre `id` (el primero que elige el clic). */
   const sobre = async (id) => {

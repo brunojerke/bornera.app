@@ -258,6 +258,7 @@ export class Vista {
       neutro: leer("--sim-neutro", antes.neutro ?? antes.simbolo),
       encendida: leer("--sim-encendida", antes.encendida ?? antes.borne),
       espera: leer("--sim-espera", antes.espera ?? antes.borne),
+      disparo: leer("--sim-disparo", antes.disparo ?? antes.borne),
     };
   }
 }

@@ -47,12 +47,12 @@ async function probar(p, comprobar) {
   const aviso = () => p.evaluar(`document.querySelector(".avisos").textContent.trim()`);
   const idDe = (etiqueta, tipo) =>
     p.evaluar(`bornera.editor.documento.hojas[0].componentes.find((x) => x.etiqueta === ${JSON.stringify(etiqueta)} && x.tipo === ${JSON.stringify(tipo)})?.id ?? null`);
-  /** [giro de M1, tensión de K1, estado de `id`, fundidos de `id`, marcado en la escena]. */
+  /** [giro de M1, tensión de K1, estado de `id`, fundidos de `id`, con contorno de disparo (I2)]. */
   const estado = (id, m1) =>
     p.evaluar(`(() => { const s = bornera.simulacion()?.sim; if (!s) return "null";
       const g = s.giros[s.netlist.motores.findIndex((m) => m.comp === "${m1}")];
       const k = s.tension[s.netlist.bobinas.findIndex((b) => b.etiqueta === "K1")];
-      return JSON.stringify([g, k, s.protecciones.get("${id}") ?? null, [...(s.fundidos.get("${id}") ?? [])].sort(), bornera.editor.escena.obtener("${id}")?.marcado ?? null]); })()`);
+      return JSON.stringify([g, k, s.protecciones.get("${id}") ?? null, [...(s.fundidos.get("${id}") ?? [])].sort(), bornera.editor.disparados.includes("${id}") || null]); })()`);
   /** Un punto de la hoja sobre `id` (el primero que elige el clic). */
   const sobre = async (id) => {
     const g = await p.evaluar(`(() => { const ed = bornera.activo(); const c = ed.documento.hojas[0].componentes.find((x) => x.id === "${id}");
@@ -136,6 +136,7 @@ async function probar(p, comprobar) {
   await foto("f2-cerrado", f2);
   await clic(ids.f2);
   comprobar("clic en F2: «F2 disparó (sobrecarga)», K1 cae, M1 quieto, F2 con contorno", (await aviso()).includes("F2 disparó (sobrecarga)") && (await estado(ids.f2, ids.m1)) === "[0,false,\"disparada\",[],true]", `${await estado(ids.f2, ids.m1)} «${await aviso()}»`);
+  await p.esperarA("!bornera.editor.parpadeando", 2000); // I2: termina de parpadear
   await foto("f2-disparado", f2);
   const nc = await distintos("f2-cerrado", "f2-disparado");
   comprobar("el contorno de F2 se ve", nc > 20, `${nc} píxeles`);

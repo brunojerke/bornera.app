@@ -32,6 +32,8 @@
   --sim-encendida: #facc15;
   /* En Pausa (I1b): el contorno de las bobinas que esperan el Paso. Reservado: lo disparado (I2) no puede ser verde. */
   --sim-espera: #15803d;
+  /* El contorno, de trazo lleno, de lo disparado o fundido (I2, D-I2-1 A). */
+  --sim-disparo: #6d28d9;
 
   --alto-barra: 40px;
   --alto-estado: 24px;
@@ -69,6 +71,7 @@
     --sim-neutro: #38bdf8;
     --sim-encendida: #ca8a04;
     --sim-espera: #4ade80;
+    --sim-disparo: #a78bfa;
   }
 }
 

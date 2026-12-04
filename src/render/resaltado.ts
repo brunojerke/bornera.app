@@ -10,7 +10,7 @@
 
 import type { Caja } from "./camara";
 import type { InfoDinamico } from "./capas";
-import { grosorLinea } from "./escena";
+import { grosorLinea, MARGEN_CONTORNO } from "./escena";
 import { anotarTramos, type CableEscena, type EscenaEditable, type ModoRectangulo } from "./escenaEditable";
 import type { Renderer } from "./renderer";
 
@@ -110,6 +110,40 @@ export function dibujarSeleccion(
     r.rectangulos(recuadros, n);
   }
   return n + t;
+}
+
+/** Grosor del contorno de lo disparado, en veces el grosor de línea. */
+export const GROSOR_DISPARO = 2;
+
+/**
+ * Contorno de trazo lleno, en `--sim-disparo`, sobre el cuerpo de cada
+ * protección disparada o fundida visible (I2, D12 A). Va en la capa dinámica
+ * (D-I2-2 A): apagarlo o prenderlo es un cuadro, sin rehacer mosaicos.
+ * `oculta` dice los que el parpadeo tiene apagados. Devuelve cuántos dibujó.
+ */
+export function dibujarDisparos(r: Renderer, info: InfoDinamico, escena: EscenaEditable, ids: readonly string[], oculta: (id: string) => boolean): number {
+  const v = info.visible;
+  let n = 0;
+  for (const id of ids) {
+    const c = escena.obtener(id);
+    if (!c || oculta(id)) continue;
+    // El mismo rectángulo que los contornos a rayas (`dibujarContornos`).
+    const girado = c.rotacion === 90 || c.rotacion === 270;
+    const mx = (girado ? c.def.tamano.alto : c.def.tamano.ancho) / 2 + MARGEN_CONTORNO;
+    const my = (girado ? c.def.tamano.ancho : c.def.tamano.alto) / 2 + MARGEN_CONTORNO;
+    if (c.x - mx > v.x + v.ancho || c.x + mx < v.x || c.y - my > v.y + v.alto || c.y + my < v.y) continue;
+    const j = n * 4;
+    recuadros[j] = c.x - mx;
+    recuadros[j + 1] = c.y - my;
+    recuadros[j + 2] = 2 * mx;
+    recuadros[j + 3] = 2 * my;
+    n++;
+  }
+  if (n === 0) return 0;
+  const color = info.colores.disparo ?? info.colores.borne;
+  r.estilo({ trazo: color, relleno: color, grosor: GROSOR_DISPARO * grosorLinea(info.escala) });
+  r.rectangulos(recuadros, n);
+  return n;
 }
 
 /** Radio del anillo de un borne sin conectar o de un extremo suelto (T19), en unidades. */

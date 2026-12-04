@@ -137,7 +137,7 @@ async function probar(p, comprobar, url) {
   const estado51 = () =>
     p.evaluar(`(() => { const s = bornera.simulacion()?.sim; if (!s) return "null"; const ed = bornera.editor;
       return JSON.stringify([s.giros[0], s.encendidas[s.netlist.cargas.findIndex((c) => c.comp === "${ids.h}")], s.protecciones.get("${ids.f}") ?? null,
-        ed.escena.obtener("${ids.f}")?.marcado ?? false, ed.escena.obtener("${ids.na}")?.accionado ?? false]); })()`);
+        ed.disparados.includes("${ids.f}"), ed.escena.obtener("${ids.na}")?.accionado ?? false]); })()`);
   await entrarOSalir();
   comprobar("F5: M1 gira, H1 apagada, F4 rearmado (D-6b-11)", (await modo()) === "simular" && (await estado51()) === "[1,false,null,false,false]", await estado51());
   await clic(ids.f);

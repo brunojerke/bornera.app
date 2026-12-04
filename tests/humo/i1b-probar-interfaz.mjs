@@ -1,7 +1,7 @@
 // I1b: «Probar la fase Interfaz» del menú de desarrollo (docs/plan-I1b.md §4),
 // en `npm run dev` a 1024×600: está después de «Probar la fase 6b», la tabla
-// trae lo de la 6b en el mismo orden y al final S9, y la hoja queda igual.
-// Las líneas con «·» son lo medido (headless, por software): S9 no se juzga acá.
+// trae lo de la 6b en el mismo orden y al final S9 y S10 (I2), y la hoja queda
+// igual. Las líneas con «·» son lo medido (headless, por software): no se juzgan acá.
 
 import { isDeepStrictEqual } from "node:util";
 import { esperar } from "./cdp.mjs";
@@ -61,8 +61,8 @@ export default async function (p, comprobar) {
     .split(/\r?\n/)
     .filter((l) => /^\| [BFSP]\d+ \|/.test(l))
     .map((l) => l.split("|")[1].trim());
-  const esperadas = [...Array.from({ length: 16 }, (_, i) => `B${i + 1}`), "F1", "F2", "F3", "S1", "S2", "S3", "S4", "S5", "S6", "P1", "P2", "S7", "S8", "S9"];
-  comprobar("las filas, en el orden de «Probar la fase 6b» y al final S9", isDeepStrictEqual([...new Set(filas)], esperadas), JSON.stringify([...new Set(filas)]));
+  const esperadas = [...Array.from({ length: 16 }, (_, i) => `B${i + 1}`), "F1", "F2", "F3", "S1", "S2", "S3", "S4", "S5", "S6", "P1", "P2", "S7", "S8", "S9", "S10"];
+  comprobar("las filas, en el orden de «Probar la fase 6b» y al final S9 y S10", isDeepStrictEqual([...new Set(filas)], esperadas), JSON.stringify([...new Set(filas)]));
   const s9 = celdas(texto, "S").find((c) => c[0] === "S9") ?? [];
   comprobar(
     "S9 con el tope de la netbook (≤ 33 / 100 ms), 40 Pasos, lo medido y sin K",
@@ -71,6 +71,14 @@ export default async function (p, comprobar) {
   );
   comprobar("las notas de la 6b siguen y la de S9 trae la escena", texto.includes("S8, disparo por corto: 191 candidatas") && texto.includes("S9: escena de mando de 2000 componentes + 2200 cables"));
   info(`S9: ${s9[4]} (${s9[5]})`);
+  const s10 = celdas(texto, "S").find((c) => c[0] === "S10") ?? [];
+  comprobar(
+    "S10 con el tope de la netbook (máx. ≤ 33 ms), 5 disparos de 6 cuadros, lo medido y sin K",
+    s10[2] === "mediana / máx. de 30 cuadros" && s10[3] === "máx. ≤ 33 ms" && /^\d+,\d \/ \d+,\d ms$/.test(s10[4] ?? "") && ["pasa", "no pasa"].includes(s10[5]) && s10[6] === "—",
+    JSON.stringify(s10),
+  );
+  comprobar("la nota de S10 trae la escena de potencia", texto.includes("S10: escena de potencia de 2000 componentes"));
+  info(`S10: ${s10[4]} (${s10[5]})`);
 
   // ── La hoja quedó igual ────────────────────────────────────────────────
   comprobar(

@@ -16,6 +16,7 @@
   import { ESCENA_PRUEBA } from "../render/escenaPrueba";
   import { Editor, SIN_SELECCION, type DiagnosticoArrastre, type ResumenSeleccion } from "../editor/editor";
   import { textoNoSimula } from "../editor/simulacion";
+  import { relojDeVentana } from "./relojParpadeo";
   import type { EstadoSesion } from "./modo";
   import { probarArrastre, type OpcionesDiagnostico } from "./diagnosticoArrastre";
   import { ARRASTRADOS_DIAGNOSTICO, DURACION_DIAGNOSTICO_MS, tablaDiagnostico } from "./diagnostico";
@@ -137,15 +138,7 @@
     herramientas = null;
     if (editor && editor !== ed) {
       // No pasa (Abrir, Nuevo y las escenas no andan en Simular), pero una sesión no sigue en un editor que no se ve.
-      editor.salirSimulacion();
-      editor.alCambiarSimulacion = null;
-      editor.vista = null;
-      editor.alCambiarHerramienta = null;
-      editor.alCambiarSeleccion = null;
-      editor.alCambiarHistorial = null;
-      editor.alCambiarAvisos = null;
-      editor.alAvisar = null;
-      editor.alCambiarPista = null;
+      editor.desconectar();
     }
     editor = ed;
     activo = ed;
@@ -191,6 +184,7 @@
       herramientas?.refrescar();
     };
     ed.vista = v;
+    ed.relojParpadeo = relojDeVentana(window);
     ed.alCambiarHerramienta = () => {
       colocando = ed.colocar?.def.tipo ?? null;
       cableActivo = ed.cable !== null;
@@ -445,7 +439,7 @@
       herramientas?.desconectar();
       herramientas = null;
       desconectar();
-      if (editor) editor.vista = null;
+      editor?.desconectar();
       v.destruir();
       vista = null;
       clearTimeout(temporizador);

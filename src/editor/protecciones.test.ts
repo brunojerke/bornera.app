@@ -54,21 +54,21 @@ describe("Editor (T44): el clic en Simular reconoce la zona, girada y espejada",
     const T = enHoja(z.x + z.ancho / 2, z.y + z.alto / 2, 0, t);
     expect(ed.sobrePulsador(T.x, T.y, ESCALA)).toBe(true);
     expect(ed.presionarSimulacion(T.x, T.y, ESCALA, false)).toBe(true);
-    expect([ed.simulacion!.sim.protecciones.get(dif), ed.escena.obtener(dif)?.marcado, ed.simulacion!.textoNuevos()]).toEqual(["disparada", true, "Q1 disparó (prueba)"]);
+    expect([ed.simulacion!.sim.protecciones.get(dif), ed.contornoDisparo(dif), ed.simulacion!.textoNuevos()]).toEqual(["disparada", true, "Q1 disparó (prueba)"]);
     // Soltar el botón después de un clic en una protección no hace nada (no hay mantenido).
     expect(ed.soltarSimulacion()).toBe(false);
     // El «T» otra vez no hace nada; la palanca (la cuchilla del polo 3-4) rearma y cierra.
     expect(ed.presionarSimulacion(T.x, T.y, ESCALA, false)).toBe(false);
     const palanca = enHoja(1, -1, 0, t);
     expect(ed.presionarSimulacion(palanca.x, palanca.y, ESCALA, false)).toBe(true);
-    expect([ed.simulacion!.sim.protecciones.size, ed.escena.obtener(dif)?.marcado, ed.simulacion!.borraAviso]).toEqual([0, undefined, true]);
+    expect([ed.simulacion!.sim.protecciones.size, ed.contornoDisparo(dif), ed.simulacion!.borraAviso]).toEqual([0, false, true]);
     // Fusible: cada polo por su eje.
     for (const [i, lx] of [-2, 0, 2].entries()) {
       const p = enHoja(lx + 0.2, 0.6, 20, t);
       expect(ed.presionarSimulacion(p.x, p.y, ESCALA, false), `polo ${i}`).toBe(true);
       expect([...ed.simulacion!.sim.fundidos.get(fus)!].sort()).toEqual([0, 1, 2].slice(0, i + 1));
     }
-    expect([ed.escena.obtener(fus)?.marcado, ed.simulacion!.textoNuevos()]).toEqual([true, "F1 fundido en 5-6"]);
+    expect([ed.contornoDisparo(fus), ed.simulacion!.textoNuevos()]).toEqual([true, "F1 fundido en 5-6"]);
   });
 });
 
@@ -84,7 +84,7 @@ describe("Editor (T44): pulsadores, Editar, documento e historial", () => {
     expect(ed.presionarSimulacion(f2.x, f2.y, ESCALA, false)).toBe(true);
     expect([ed.simulacion!.mantenido, ed.simulacion!.sim.giros, ed.simulacion!.textoNuevos()]).toEqual([null, [0], "F2 disparó (sobrecarga)"]);
     // Térmico disparado: 95-96 se ve accionado (abierto) y F2 con contorno.
-    expect([ed.escena.obtener(comp.f2Contacto)?.accionado, ed.escena.obtener(comp.f2)?.marcado]).toEqual([true, true]);
+    expect([ed.escena.obtener(comp.f2Contacto)?.accionado, ed.contornoDisparo(comp.f2)]).toEqual([true, true]);
   });
 
   it("abierta: dibujo abierto, sin contorno ni aviso", () => {
@@ -93,7 +93,7 @@ describe("Editor (T44): pulsadores, Editar, documento e historial", () => {
     ed.entrarSimulacion();
     expect(ed.escena.obtener(comp.q1)?.accionado).toBe(true);
     expect(ed.tocarProteccion(comp.q1)).toBe(true);
-    expect([ed.escena.obtener(comp.q1)?.accionado, ed.escena.obtener(comp.q1)?.marcado, ed.simulacion!.textoNuevos(), ed.simulacion!.borraAviso]).toEqual([undefined, undefined, null, false]);
+    expect([ed.escena.obtener(comp.q1)?.accionado, ed.contornoDisparo(comp.q1), ed.simulacion!.textoNuevos(), ed.simulacion!.borraAviso]).toEqual([undefined, false, null, false]);
   });
 
   it("en Editar el clic en una protección la selecciona y no la toca", () => {
@@ -119,12 +119,12 @@ describe("Editor (T44): pulsadores, Editar, documento e historial", () => {
     expect([ed.simulacion!.sim.protecciones.size, ed.simulacion!.sim.fundidos.size]).toEqual([2, 1]);
     expect([serializar(ed.documento), [ed.puedeDeshacer, ed.puedeRehacer, ed.modificado]]).toEqual([antes, historial]);
     ed.salirSimulacion();
-    expect([ed.escena.obtener(comp.f2)?.marcado, ed.escena.obtener(comp.q1)?.accionado]).toEqual([undefined, undefined]);
+    expect([ed.contornoDisparo(comp.f2), ed.escena.obtener(comp.q1)?.accionado]).toEqual([false, undefined]);
     // Deshacer saca la lámpara: lo último del historial es la edición, no el estado.
     ed.deshacer();
     expect(ed.documento.hojas[0]!.componentes.some((c) => c.etiqueta === "H9")).toBe(false);
     ed.entrarSimulacion();
-    expect([ed.simulacion!.sim.protecciones.size, ed.simulacion!.sim.fundidos.size, ed.escena.obtener(comp.f2)?.marcado, ed.escena.obtener(comp.q1)?.accionado]).toEqual([0, 0, undefined, true]);
+    expect([ed.simulacion!.sim.protecciones.size, ed.simulacion!.sim.fundidos.size, ed.contornoDisparo(comp.f2), ed.escena.obtener(comp.q1)?.accionado]).toEqual([0, 0, false, true]);
   });
 });
 
@@ -139,12 +139,12 @@ describe("Editor (T45): corto con disparo en inversion-corto", () => {
     }
     const s = ed.simulacion!;
     expect([s.sim.protecciones.get(comp.q1), s.textoNuevos(), s.textoEstado(), s.borraAviso]).toEqual(["disparada", "Q1 disparó: cortocircuito entre L1 y L3", null, false]);
-    expect([ed.escena.obtener(comp.q1)?.accionado, ed.escena.obtener(comp.q1)?.marcado, s.sim.giros]).toEqual([undefined, true, [0]]);
+    expect([ed.escena.obtener(comp.q1)?.accionado, ed.contornoDisparo(comp.q1), s.sim.giros]).toEqual([undefined, true, [0]]);
     const clases = ed.documento.hojas[0]!.cables.map((c) => ed.escena.claseDeCable(c.id));
     expect([clases.filter((k) => k === CLASE_CORTO).length, clases.filter((k) => k === CLASE_FASE).length > 0]).toEqual([0, true]);
     // Rearmar con los dos apretados: vuelve a disparar, con aviso nuevo (no pide borrarlo).
     expect(ed.tocarProteccion(comp.q1)).toBe(true);
-    expect([s.sim.protecciones.get(comp.q1), s.textoNuevos(), s.borraAviso, ed.escena.obtener(comp.q1)?.marcado]).toEqual(["disparada", "Q1 disparó: cortocircuito entre L1 y L3", false, true]);
+    expect([s.sim.protecciones.get(comp.q1), s.textoNuevos(), s.borraAviso, ed.contornoDisparo(comp.q1)]).toEqual(["disparada", "Q1 disparó: cortocircuito entre L1 y L3", false, true]);
   });
 
   it("el disparo no va al .brn ni al historial; deshacer no lo toca; salir y entrar deja Q1 cerrado", () => {
@@ -164,7 +164,7 @@ describe("Editor (T45): corto con disparo en inversion-corto", () => {
     ed.deshacer();
     expect(ed.documento.hojas[0]!.componentes.some((c) => c.etiqueta === "H9")).toBe(false);
     ed.entrarSimulacion();
-    expect([ed.simulacion!.sim.protecciones.size, ed.escena.obtener(comp.q1)?.marcado, ed.escena.obtener(comp.q1)?.accionado]).toEqual([0, undefined, true]);
+    expect([ed.simulacion!.sim.protecciones.size, ed.contornoDisparo(comp.q1), ed.escena.obtener(comp.q1)?.accionado]).toEqual([0, false, true]);
   });
 });
 
@@ -208,11 +208,11 @@ describe("Editor (T46): el relé de sobrecorriente, como el térmico", () => {
       ] as const) {
         const p = enHoja(lx, ly, 0, t);
         expect(ed.presionarSimulacion(p.x, p.y, ESCALA, false), `${lx},${ly}`).toBe(true);
-        expect([s.sim.protecciones.get(f), ed.escena.obtener(f)?.marcado, s.textoNuevos()]).toEqual(["disparada", true, "F4 disparó (sobrecorriente)"]);
+        expect([s.sim.protecciones.get(f), ed.contornoDisparo(f), s.textoNuevos()]).toEqual(["disparada", true, "F4 disparó (sobrecorriente)"]);
         // El 11-14 se ve accionado (cerrado) mientras está disparado.
         expect(ed.escena.obtener(na)?.accionado).toBe(true);
         expect(ed.presionarSimulacion(p.x, p.y, ESCALA, false)).toBe(true);
-        expect([s.sim.protecciones.size, ed.escena.obtener(f)?.marcado, s.borraAviso]).toEqual([0, undefined, true]);
+        expect([s.sim.protecciones.size, ed.contornoDisparo(f), s.borraAviso]).toEqual([0, false, true]);
       }
       // Un clic en su 11-14 lo dispara y otro lo rearma.
       ed.tocarProteccion(na);

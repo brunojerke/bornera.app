@@ -583,3 +583,18 @@ export const juzgarS9 = (/** @type {readonly string[]} */ frias, /** @type {read
 
 /** La no regresión de S9 (con `--base-interfaz`, desde I2): la de S6 con sus topes. */
 export const noRegresionS9 = (/** @type {readonly string[]} */ base, /** @type {readonly string[]} */ head) => noRegresionS6(base, head, TOPES_S9_PC);
+
+/**
+ * Tope de S10 en la PC (I2; docs/plan-I2.md §7, fijado antes de medir): el de
+ * la netbook (33 / K2), «mediana / máx.» de los cuadros del parpadeo.
+ */
+export const TOPES_S10_PC = { S10: [{ nombre: "cuadro máx.", indice: 1, tope: 6.0 }] };
+
+/** S10 en la PC (I2): la regla de S6 con su tope. */
+export const juzgarS10 = (/** @type {readonly string[]} */ frias, /** @type {readonly string[]} */ calientes) => juzgarS6(frias, calientes, TOPES_S10_PC);
+
+/** La no regresión de S10 (cuando la base también la trae, desde I3): la de S6 con su tope. */
+export const noRegresionS10 = (/** @type {readonly string[]} */ base, /** @type {readonly string[]} */ head) => noRegresionS6(base, head, TOPES_S10_PC);
+
+/** Todas las corridas traen S10 (desde I2). */
+export const traenS10 = (/** @type {readonly string[]} */ textos) => textos.length > 0 && textos.every((t) => filasS(t).has("S10"));

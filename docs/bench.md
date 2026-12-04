@@ -20,6 +20,30 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - Al final, el banco mide la copia de recuperación con 2000 + 3030 cables (F1 de T23), con la misma medición que «Medir la copia (F1)». En Chrome es informativa: F1 se juzga en WebView2 (`tests/bench/f1-webview2.mjs`).
 - **Escena oficial nueva desde `codosBanco` (2026-11-22).** La escena con cables (2000 + 3030) se tiende entera como W: 0 conexiones aparentes (antes 10 250) y ningún cable entra por el cuerpo (antes 1670). La usan B1–B14, B16, F1–F3 y S5, `npm run bench` (escenarios con cables), F1 de T23 y los `*-node.mjs`. **Un ABBA de un commit desde este contra uno anterior no compara la misma escena: se juzga con el criterio J-A** (`docs/plan-codosBanco.md`): B15 y S1–S4 con la regla de siempre (son el control); las filas con la escena, solo por su tope en A, y A − B informa.
 
+## Contorno de lo disparado (fase Interfaz, I2) — 2026-12-03 y 2026-12-04
+
+**Criterio escrito antes de medir** (`docs/plan-I2.md` §7): ABBA en WebView2, `probar-webview2.mjs --exe=A,B --interfaz --base-interfaz`, 3 bloques, fría + caliente, regla vigente. S9 con no regresión; S10 (parpadeo de un disparo, escena de potencia 2000 al 31 %) solo por tope: mediana de las calientes ≤ 6,0 ms y máx. ≤ 7,0 aparte (netbook 33, en C1).
+
+**Cómo se midió:** B = `5cd8845` de un worktree sin editar (`e99b2b86…`), el mismo exe en las tres tandas. Edge 158, enchufada, «Mejor rendimiento», 0 `msedge`, sin otra Bornera.
+
+**Resultado: ABBA no pasa en 3 tandas, cada vez en una fila distinta, en frío igual; causa supuesta: ruido de la PC.** Es el mismo criterio que T46. Lo decidió Bruno después de revisar el diff: en Editar, I2 solo suma una comparación por cuadro (`editor.ts:1814`, `_disparados.length > 0`, falsa en Editar). No busca disparados, no recorre componentes ni pide capas (`plan-I2.md` §15). En las frías nada sube (en la 1.ª, B2 2.º, que solo informa).
+
+Antes: La 3.ª es una **medición cambiada después del fallo: S10 dejaba estado vivo** (hipótesis). S10 ahora suelta mosaicos, escena y lienzo al terminar (`01c7afc`). Al final de S10 no quedaba ningún reloj ni cuadro pendiente, y el heap JS después del GC era igual que en B (`plan-I2.md` §13).
+
+| Fila (calientes) | 1.ª (21:48–21:56): B → A | 2.ª (07:33–07:41): B → A | 3.ª, con `soltar()` (09:48–09:57): B → A |
+|---|---|---|---|
+| B11 máx. | 8,9 → **10,4** (sube) | 8,8 → 9,3 | 10,3 → 8,9 |
+| B11 cuadros (informa) | 36 → 37 | 36 → 37 | 36,5 → 36 |
+| B16 por gesto | 9,75 → 9,75 | 8,7 → **9,9** (sube) | 8,7 → 9,3 |
+| B1 2.º | igual | igual | 51,9 → **57,1** (sube) |
+| B8 máx. | igual | igual | 3,5 → **4,7** (sube) |
+| B2 2.º (informa) | igual | igual | 10,5 → 11,7 |
+| S10 mediana / máx. (A) | 0,8 / 0,9 | 1,6 / 1,7 | 1,6 / 1,7 |
+| S9 cuadro / gesto (A) | 3,5 / 3,7 | 3,5 / 3,8 | 3,4 / 3,6 |
+| S6, S7, S8, P1, P2, F, S1–S5 | pasan | pasan | pasan |
+
+`npm run bench` completo al cerrar (2026-12-04, Edge 158, PC): 0 cuadros lentos en todas las escenas; F1 3,3 ms (≤ 9); 0 `msedge` después.
+
 ## Botones de Play, Pausa, Paso y Detener (fase Interfaz, I1b) — 2026-12-03
 
 **Criterio escrito antes de medir** (`docs/plan-I1b.md` §4): ABBA en WebView2, `probar-webview2.mjs --exe=A,B --interfaz`, 3 bloques, fría + caliente, regla vigente. S9 solo por tope.

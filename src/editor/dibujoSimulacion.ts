@@ -7,9 +7,11 @@
 // - Componentes: el contacto accionado (NA que conduce, NC que no), la
 //   electroválvula en 14 (T40) con la válvula corrida y sin relleno, la carga
 //   encendida (lámpara o bobina con tensión), el motor trifásico que gira
-//   (T43, con su sentido), la protección disparada o con un polo fundido
-//   (T44, D-6b-10 A: contorno en `--conflicto`, como lo que oscila) y, con la
-//   simulación detenida por oscilación, las bobinas que oscilan (M-A).
+//   (T43, con su sentido) y, con la simulación detenida por oscilación, las
+//   bobinas que oscilan (M-A).
+// - La protección disparada o con un polo fundido (T44) no es estado de la
+//   escena: desde I2 (D12 A) su contorno va en la capa dinámica (`disparados`,
+//   `dibujarDisparos`) y parpadea al disparar (`parpadeo.ts`).
 // - En Pausa (I1b, D-I1b-1 C): las bobinas y los relés de fases que esperan el
 //   Paso, con contorno a rayas en `--sim-espera`. Nunca junto con lo que
 //   oscila: detenida, no espera ninguna.
@@ -43,6 +45,8 @@ export interface DibujoSimulacion {
   readonly componentes: ReadonlyMap<string, EstadoDibujo>;
   /** Cables de cada red (los de la netlist). */
   readonly cables: readonly (readonly string[])[];
+  /** Las protecciones disparadas o con un polo fundido (I2). */
+  readonly disparados: readonly string[];
 }
 
 /** El dibujo de `sim`. */
@@ -80,10 +84,11 @@ export function dibujoDe(sim: Simulacion): DibujoSimulacion {
     const g = sim.giros[i];
     if (g === 1 || g === -1) estado(m.comp).giro = g;
   });
-  // Protecciones (T44, D-6b-10 A): la abierta ya se ve abierta (sus polos no conducen); la disparada y
-  // la de un polo fundido llevan además el contorno en `--conflicto`.
-  for (const [comp, e] of sim.protecciones) if (e === "disparada") estado(comp).marcado = true;
-  for (const comp of sim.fundidos.keys()) estado(comp).marcado = true;
+  // Protecciones (T44): la abierta ya se ve abierta (sus polos no conducen); la disparada y la de un polo
+  // fundido llevan además su contorno (I2).
+  const disparados: string[] = [];
+  for (const [comp, e] of sim.protecciones) if (e === "disparada") disparados.push(comp);
+  disparados.push(...sim.fundidos.keys());
   if (d?.tipo === "oscila") {
     const oscilan = new Set(d.etiquetas);
     for (const b of n.bobinas) if (oscilan.has(b.etiqueta)) for (const k of b.cargas) estado(n.cargas[k]!.comp).marcado = true;
@@ -92,7 +97,7 @@ export function dibujoDe(sim: Simulacion): DibujoSimulacion {
     if (g >= n.bobinas.length) estado(n.relesFases[g - n.bobinas.length]!.comp).espera = true;
     else for (const k of n.bobinas[g]!.cargas) estado(n.cargas[k]!.comp).espera = true;
   }
-  return { clases, componentes, cables: n.redes.map((r) => r.cables) };
+  return { clases, componentes, cables: n.redes.map((r) => r.cables), disparados };
 }
 
 /**

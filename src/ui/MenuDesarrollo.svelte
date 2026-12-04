@@ -46,7 +46,7 @@
     onprobarfase6?: () => void;
     /** «Probar la fase 6b»: lo de la fase 6 más S7 y S8, sin tocar la hoja (T47). */
     onprobarfase6b?: () => void;
-    /** «Probar la fase Interfaz»: lo de la fase 6b más S9, sin tocar la hoja (I1b). */
+    /** «Probar la fase Interfaz»: lo de la fase 6b más S9 y S10, sin tocar la hoja (I1b). */
     onprobarinterfaz?: () => void;
     /** «Medir la copia (F1)»: la parte síncrona de la copia de recuperación con 2000 + cables (T23). */
     onmedircopia?: () => void;

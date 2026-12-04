@@ -45,7 +45,9 @@
 //                   (I1b): lo de --base-fase6b y además S9 de A por tope, con
 //                   la regla de S6 (6,0 / 18,2)
 //   --base-interfaz las dos corren «Probar la fase Interfaz» (para I2): se
-//                   suma la no regresión de S9
+//                   suma la no regresión de S9. Desde I2, si A trae S10 se
+//                   juzga por tope con la regla de S6 (6,0), y su no regresión
+//                   solo si B también la trae
 //   --bloques=N     bloques ABBA (por defecto 3: 6 aperturas por exe)
 //   --corridas=N    corridas por apertura (por defecto 2: fría y caliente)
 //   --puerto=N      puerto de depuración (por defecto 9333)
@@ -56,7 +58,7 @@
 // toca la hoja ni hace copias de recuperación. No agrega dependencias.
 
 import { existsSync, writeFileSync } from "node:fs";
-import { AVISO_S1_PC_MS, cadenaS4, candidatasS8, cierreS, compararB, desgloseS1, desgloseS6, filasB, filasF, filasS, friasFuera, juzgarF, juzgarP1, juzgarP2, juzgarS, juzgarS6, mediana, metricas, noRegresionP1, noRegresionS, noRegresionS6, noRegresionS7S8, noRegresionS9, paredS5, juzgarS7S8, juzgarS9 } from "./compararB.mjs";
+import { AVISO_S1_PC_MS, cadenaS4, candidatasS8, cierreS, compararB, desgloseS1, desgloseS6, filasB, filasF, filasS, friasFuera, juzgarF, juzgarP1, juzgarP2, juzgarS, juzgarS6, mediana, metricas, noRegresionP1, noRegresionS, noRegresionS6, noRegresionS7S8, noRegresionS9, paredS5, juzgarS7S8, juzgarS9, juzgarS10, noRegresionS10, traenS10 } from "./compararB.mjs";
 import { valoresK } from "./factores.mjs";
 import { argumentos, cerrarResultado, conLaApp, esperar, textoResultado, tocarMenu, unDecimal } from "./webview2.mjs";
 
@@ -174,6 +176,9 @@ async function main() {
   const candidatas = fase6b ? de("A", false).map(candidatasS8) : null;
   const s9 = interfaz ? juzgarS9(deFrias.A, de("A", false)) : null;
   const regresionS9 = baseInterfaz ? noRegresionS9(de("B", false), de("A", false)) : null;
+  // S10 (I2): solo si A la trae.
+  const s10 = interfaz && traenS10(de("A", false)) ? juzgarS10(deFrias.A, de("A", false)) : null;
+  const regresionS10 = s10 && baseInterfaz && traenS10(de("B", false)) ? noRegresionS10(de("B", false), de("A", false)) : null;
   if (s && !bandera("json")) {
     for (const x of s.filas) console.log(`S ${x.id} ${x.nombre}: tope ${fmt(x.tope)} (máx. ${fmt(x.margen)}) · mediana ${fmt(x.mediana)} · máx. ${fmt(x.maximo)} · ${x.pasa ? "pasa" : "NO pasa"} · frías ${x.informan.map(fmt).join(", ")}`);
     const s1 = s.filas.find((x) => x.id === "S1");
@@ -235,8 +240,16 @@ async function main() {
     if (regresionS9) for (const x of regresionS9.filas) console.log(`No regresión S9 ${x.nombre}: B ${fmt(x.base)} · A ${fmt(x.head)} · límite ${fmt(x.limite)} · ${x.pasa ? "pasa" : "NO pasa"}`);
     else console.log("No regresión S9: sin base (B corre «Probar la fase 6b», sin S9).");
   }
+  if (s10 && !bandera("json")) {
+    for (const x of s10.filas) {
+      const juicio = x.estado === "repetir" ? `REPETIR el ABBA una vez (pico aislado: ${x.sobreMargen.map(fmt).join(", ")})` : x.estado === "pasa" ? "pasa" : "NO pasa";
+      console.log(`S10 ${x.nombre} (I2, regla de S6): tope ${fmt(x.tope)} (mediana) · máx. ≤ ${fmt(x.margen)} aparte · mediana ${fmt(x.mediana)} · máx. ${fmt(x.maximo)} · ${juicio} · calientes ${x.deciden.map(fmt).join(", ")} · frías ${x.informan.map(fmt).join(", ")}`);
+    }
+    if (regresionS10) for (const x of regresionS10.filas) console.log(`No regresión S10 ${x.nombre}: B ${fmt(x.base)} · A ${fmt(x.head)} · límite ${fmt(x.limite)} · ${x.pasa ? "pasa" : "NO pasa"}`);
+    else console.log("No regresión S10: sin base (B no tiene S10).");
+  } else if (interfaz && !bandera("json")) console.log("S10: A no la trae (antes de I2).");
   if (bandera("json")) {
-    console.log(JSON.stringify({ exes, items, inicio, calientes, frias, fuera, f, s, sB, regresion, cierre, s6, regresionS6, p1, regresionP1, p2, s7s8, regresionS7S8, candidatas, s9, regresionS9, aperturas }, null, 2));
+    console.log(JSON.stringify({ exes, items, inicio, calientes, frias, fuera, f, s, sB, regresion, cierre, s6, regresionS6, p1, regresionP1, p2, s7s8, regresionS7S8, candidatas, s9, regresionS9, s10, regresionS10, aperturas }, null, 2));
     return;
   }
   console.log(`\nA = ${exes[0]}\nB = ${exes[1]}`);

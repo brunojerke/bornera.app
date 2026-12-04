@@ -47,6 +47,13 @@ De `docs/plan-fase6b.md` (ajuste 5 de Bruno, 2026-11-28):
 - **Qué:** la EV de la biblioteca 2 es 5/2 sin vías numeradas (D-T40-5 A). La 3/2 va como símbolo propio, no como variante de la 5/2.
 - **Cuándo:** sin fecha (T40, ajuste 4).
 
+## Finales de carrera
+- **Hoy:** NA y NC, accionados con clic.
+- **Fases** (Bruno, 2026-12-04):
+  - **6c:** símbolo conmutado, NA y NC en uno, accionado con clic.
+  - **Fluídica:** accionado por la posición del vástago del cilindro (ver «Fluídica»).
+  - **Automatización industrial:** accionado por una máquina (carro, puerta, cinta).
+
 ## Herramientas: instrumentos en la paleta
 - **Qué:** voltímetro, amperímetro, multímetro, vatímetro, frecuencímetro, osciloscopio y telurímetro, en un apartado «Herramientas» de la paleta, aparte de los componentes. Ver «Instrumentos y analógicos».
 - **Cuándo:** en la fase de instrumentos (`docs/plan-biblioteca2.md`, sección 0).
@@ -80,7 +87,7 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
 - **Cuándo:** después de 6c (desde el 2026-11-28; antes, después de 6b).
 
 ## Fluídica (fase propia)
-- **Qué** (Bruno, 2026-12-03): neumática y electroneumática. Tubos como dominio aparte de los cables (aire sí o no por vía). Símbolos ISO 1219: cilindro de simple y doble efecto, válvulas 3/2 y 5/2, fuente de aire, escape, regulador. El vástago tarda en moverse, así que necesita el reloj de Temporizadores. Acople con lo que ya existe: la bobina de la EV mueve la válvula y el vástago acciona el final de carrera.
+- **Qué** (Bruno, 2026-12-03): neumática y electroneumática. Tubos como dominio aparte de los cables (aire sí o no por vía). Símbolos ISO 1219: cilindro de simple y doble efecto, válvulas 3/2 y 5/2, fuente de aire, escape, regulador. El vástago tarda en moverse, así que necesita el reloj de Temporizadores. Acople con lo que ya existe: la bobina de la EV mueve la válvula y el vástago acciona el final de carrera (ver «Finales de carrera»).
 - **Más adelante:** hidráulica con caudal y presión reales.
 - **Cuándo:** después de Temporizadores, junto a Automatización industrial o antes.
 

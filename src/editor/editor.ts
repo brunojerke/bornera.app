@@ -122,7 +122,7 @@ import { grosorLinea, type ComponenteEscena } from "../render/escena";
 import { anotarTramos, EscenaEditable, type CableEscena } from "../render/escenaEditable";
 import type { Renderer } from "../render/renderer";
 import { dibujarCablesArrastre, dibujarCableEnCurso, dibujarCruces, dibujarMarcasCable, type DibujoCableEnCurso } from "../render/cableEnCurso";
-import { dibujarAnillos, dibujarRectangulo, dibujarSeleccion } from "../render/resaltado";
+import { dibujarAnillos, dibujarDisparos, dibujarRectangulo, dibujarSeleccion } from "../render/resaltado";
 import { dibujarMarcasBornes, dibujarSimbolo } from "../render/simbolo";
 import { esDePortapapeles, type Accion, type AccionPortapapeles } from "./atajos";
 import { armarDibujoPegado, dibujarPegado, type DibujoPegado } from "./dibujoPegar";
@@ -141,6 +141,7 @@ import { HerramientaSeleccionar, radioExtremo, TOLERANCIA_PX, type ExtremoAgarra
 import type { OpcionesSimulacion } from "../core/sim/motor";
 import { SesionSimulacion } from "./simulacion";
 import { aplicarDibujo, dibujoDe, type DibujoSimulacion } from "./dibujoSimulacion";
+import { Parpadeo, type RelojParpadeo } from "./parpadeo";
 import { objetivoEn, radioBorne, type Objetivo } from "./objetivo";
 import type { Herramienta, Resultado } from "./herramientas/tipos";
 
@@ -162,6 +163,8 @@ export const SIMBOLO_DESCONOCIDO: DefinicionSimbolo = {
   ],
   bornes: [],
 };
+
+const SIN_DISPAROS: readonly string[] = [];
 
 /** Lo que el editor necesita de la vista (la Vista real, o un falso en los tests). */
 export interface DestinoVista {
@@ -474,8 +477,14 @@ export class Editor {
   private _simulacion: SesionSimulacion | null = null;
   /** Lo que la escena dibuja de la simulación (T33); null en Editar. */
   private dibujoSim: DibujoSimulacion | null = null;
+  /** Las protecciones con el contorno de lo disparado (I2); en Editar, ninguna. */
+  private _disparados: readonly string[] = SIN_DISPAROS;
+  private readonly parpadeo = new Parpadeo(() => this.vista?.invalidar());
+  /** El reloj del parpadeo (I2); sin él (los bancos), el contorno queda fijo. */
+  relojParpadeo: RelojParpadeo | null = null;
   /** Se avisa cuando cambia la simulación: entrar, salir, pulsar o soltar (para la barra de estado). */
   alCambiarSimulacion: (() => void) | null = null;
+  private readonly ocultaParpadeo = (id: string) => this.parpadeo.oculta(id);
   /** Anillos de la selección única (R7, R8 y R11): x, y seguidos, y de qué cambio y selección son. */
   private anillos: { clave: string; puntos: number[] } = { clave: "", puntos: [] };
   /** La nota del último renombrado, con el id del componente; se borra con el próximo cambio o selección. */
@@ -725,6 +734,7 @@ export class Editor {
     this.dibujoSim = d;
     this.escena.simulando = true;
     this.invalidarEscenaEntera();
+    this.anotarDisparos(r.sesion, d.disparados); // D-I2-4 A: lo que dispara al entrar también parpadea
     this.alCambiarSimulacion?.();
     return null;
   }
@@ -733,12 +743,62 @@ export class Editor {
   salirSimulacion(): void {
     if (!this._simulacion) return;
     this._simulacion = null;
+    this.parpadeo.cortar();
+    this._disparados = SIN_DISPAROS;
     // T33 (I-A): vuelve el dibujo de Editar, en la escena entera.
     this.escena.limpiarEstado();
     this.escena.simulando = false;
     this.dibujoSim = null;
     this.invalidarEscenaEntera();
     this.alCambiarSimulacion?.();
+  }
+
+  /**
+   * El editor deja de mostrarse (Abrir, Nuevo, otra escena o cerrar el
+   * lienzo): termina la simulación y el parpadeo, y suelta la vista, el reloj
+   * y los avisos a la interfaz.
+   */
+  desconectar(): void {
+    this.salirSimulacion();
+    this.alCambiarSimulacion = null;
+    this.relojParpadeo = null;
+    this.vista = null;
+    this.alCambiarHerramienta = null;
+    this.alCambiarSeleccion = null;
+    this.alCambiarHistorial = null;
+    this.alCambiarAvisos = null;
+    this.alAvisar = null;
+    this.alCambiarPista = null;
+  }
+
+  /** Las protecciones con el contorno de lo disparado (I2). */
+  get disparados(): readonly string[] {
+    return this._disparados;
+  }
+
+  /** El contorno de lo disparado de `id` se ve en este momento (el parpadeo puede tenerlo apagado). */
+  contornoDisparo(id: string): boolean {
+    return this._disparados.includes(id) && !this.parpadeo.oculta(id);
+  }
+
+  /** Hay un parpadeo en curso (I2). */
+  get parpadeando(): boolean {
+    return this.parpadeo.activo;
+  }
+
+  /**
+   * Los contornos de lo disparado después de una operación (I2): lo rearmado
+   * deja de parpadear y lo que disparó en ella empieza. Sale de los avisos,
+   * no de comparar estados: lo que se rearma y vuelve a disparar en el mismo
+   * clic, o el segundo polo de un fusible, también parpadea.
+   */
+  private anotarDisparos(s: SesionSimulacion, disparados: readonly string[]): void {
+    if (disparados.length === 0 && this._disparados.length === 0) return;
+    this._disparados = disparados;
+    this.parpadeo.conservar(disparados);
+    const nuevos = s.nuevos.flatMap((a) => ((a.tipo === "disparo" || a.tipo === "disparo_corto" || a.tipo === "fundido") && disparados.includes(a.comp) ? [a.comp] : []));
+    if (nuevos.length > 0 && this.relojParpadeo) this.parpadeo.empezar(nuevos, this.relojParpadeo);
+    this.vista?.invalidar();
   }
 
   /** Rehace la escena entera por un cambio de estado de la simulación (I-A). */
@@ -763,6 +823,7 @@ export class Editor {
     const cajas = aplicarDibujo(this.escena, this.dibujoSim, d);
     this.dibujoSim = d;
     this.invalidarEstado(cajas);
+    this.anotarDisparos(s, d.disparados);
   }
 
   /**
@@ -1746,9 +1807,11 @@ export class Editor {
   /**
    * Capa dinámica: lo que se arrastra (con los colores de siempre), y con el
    * color de acento el resaltado de la selección, el rectángulo de selección
-   * y la vista previa de Colocar. No toca la capa estática.
+   * y la vista previa de Colocar; en Simular, el contorno de lo disparado
+   * (I2). No toca la capa estática.
    */
   readonly dibujarDinamico = (r: Renderer, info: InfoDinamico): void => {
+    if (this._disparados.length > 0 && nivelDetalle(info.escala).bornes) dibujarDisparos(r, info, this.escena, this._disparados, this.ocultaParpadeo);
     const ae = this.arrastre;
     const a = ae && this.seleccionar.arrastre;
     const rc = this.reconexion;

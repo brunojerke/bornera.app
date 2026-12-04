@@ -1,6 +1,7 @@
 // «Probar la fase Interfaz» del menú de desarrollo (I1b; docs/plan-I1b.md §4):
 // lo de «Probar la fase 6b» (B1–B16, F1–F3, S1–S8, P1 y P2, con el mismo texto
-// y en el mismo orden) y después S9 (un Paso con dibujo). No toca la hoja ni
+// y en el mismo orden) y después S9 (un Paso con dibujo) y S10 (I2: el
+// parpadeo de un disparo). No toca la hoja ni
 // su copia de recuperación, los recientes, el título ni «modificado».
 //
 // El juicio de la PC lo hace `tests/bench/probar-webview2.mjs --interfaz`.
@@ -10,15 +11,15 @@ import { filasS, notasS } from "./fase5";
 import { SIMBOLOS } from "../core/symbols";
 import { filasFase6, notasFase6, type MuestrasFase6 } from "./fase6";
 import { filasFase6b, notasFase6b } from "./fase6b";
-import { filasInterfaz, notasInterfaz } from "./faseInterfaz";
+import { filasInterfaz, filasS10, notasInterfaz, notasS10 } from "./faseInterfaz";
 import { medirFase6b } from "./medirFase6b";
-import { medirS9 } from "./medirInterfaz";
+import { medirS10, medirS9 } from "./medirInterfaz";
 import { medirMiniaturas } from "./medirMiniaturas";
 import { medirMando } from "./medirMando";
 import { medirPotencia } from "./medirPotencia";
 import { medirFase4 } from "./probarFase4";
 
-/** Corre B1–B16, F1–F3, S1–S6, P1, P2, S7, S8 y S9, y devuelve la tabla para copiar. */
+/** Corre B1–B16, F1–F3, S1–S6, P1, P2, S7, S8, S9 y S10, y devuelve la tabla para copiar. */
 export async function probarInterfaz(progreso: (paso: string) => void = () => {}): Promise<string> {
   const inicio = performance.now();
   const f4 = await medirFase4(progreso);
@@ -29,10 +30,12 @@ export async function probarInterfaz(progreso: (paso: string) => void = () => {}
   const b6 = await medirFase6b(progreso);
   progreso("S9: un Paso con dibujo");
   const { s9, escena } = await medirS9(f4.ancho, f4.alto);
+  progreso("S10: el parpadeo de un disparo");
+  const s10 = await medirS10(f4.ancho, f4.alto);
   const segundos = Math.round((performance.now() - inicio) / 1000);
   return textoFase4(
-    [...f4.filas, ...filasS(mando.muestras), ...filasFase6(muestras, SIMBOLOS.length), ...filasFase6b(b6.muestras, b6.escena), ...filasInterfaz(s9, escena)],
+    [...f4.filas, ...filasS(mando.muestras), ...filasFase6(muestras, SIMBOLOS.length), ...filasFase6b(b6.muestras, b6.escena), ...filasInterfaz(s9, escena), ...filasS10(s10)],
     `Probar la fase Interfaz · ${f4.condiciones} · ${segundos} s`,
-    [...f4.notas, ...notasS(mando.muestras, mando.escena), ...notasFase6(muestras, potencia.escena), ...notasFase6b(b6.muestras, b6.escena), ...notasInterfaz(s9, escena), ""],
+    [...f4.notas, ...notasS(mando.muestras, mando.escena), ...notasFase6(muestras, potencia.escena), ...notasFase6b(b6.muestras, b6.escena), ...notasInterfaz(s9, escena), ...notasS10(s10), ""],
   );
 }

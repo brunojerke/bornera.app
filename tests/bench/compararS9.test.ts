@@ -14,7 +14,7 @@ const texto = (cuadro: number, gesto: number) => {
 
 describe("S9 en la PC", () => {
   it("los topes son los de la netbook / K2 (5,5), con un decimal", () => {
-    expect(K_INTERFAZ).toEqual({ S9: "K2" });
+    expect(K_INTERFAZ).toEqual({ S9: "K2", S10: "K2" });
     expect(TOPES_S9_PC.S9.map((x) => x.tope)).toEqual(TOPES_INTERFAZ_NETBOOK.S9.map((x) => Math.round((x / 5.5) * 10) / 10));
     expect(TOPES_S9_PC.S9.map((x) => conMargen(x.tope))[0]).toBeCloseTo(7);
   });

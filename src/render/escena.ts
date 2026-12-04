@@ -31,6 +31,8 @@ export interface ColoresContenido {
   encendida?: string;
   /** En Simular en Pausa (I1b): el contorno de las bobinas que esperan el Paso. Opcional: sin él, el de los bornes. */
   espera?: string;
+  /** En Simular (I2): el contorno de lo disparado o fundido. Opcional: sin él, el de los bornes. */
+  disparo?: string;
 }
 
 /** Lo que el contenido necesita saber del cuadro que se está dibujando. */

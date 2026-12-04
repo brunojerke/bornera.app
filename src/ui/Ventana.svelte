@@ -486,7 +486,7 @@
   const probarFase6 = () => probarFase("Probar la fase 6", correrFase6);
   /** «Probar la fase 6b» (T47): lo de la fase 6 más S7 y S8 (solo el motor, escena de potencia 2000). */
   const probarFase6b = () => probarFase("Probar la fase 6b", correrFase6b);
-  /** «Probar la fase Interfaz» (I1b): lo de la fase 6b más S9 (un Paso con dibujo en la cadena de 100). */
+  /** «Probar la fase Interfaz» (I1b): lo de la fase 6b más S9 (un Paso con dibujo en la cadena de 100) y S10 (el parpadeo de un disparo, I2). */
   const probarInterfaz = () => probarFase("Probar la fase Interfaz", correrInterfaz);
 
   async function probarFase(titulo: string, correr: (progreso: (t: string) => void) => Promise<string>) {

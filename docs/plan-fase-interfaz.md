@@ -30,11 +30,17 @@ Una por sesión. Todas menos I0: humo `iN-*.mjs`, `npm test`, check y ABBA contr
 | I0 (Bruno) **hecha** | P2 en la netbook, 3 aperturas, exe de D4: son las de la C3 de la 6b con `v0.1.7-alpha.1`, **1226,2 / 1247,9 / 876,6** (mediana 1226,2; `docs/bench.md`). No se repite | variación entre aperturas | — | P2 informa |
 | I1a **SIM** (xhigh) **cerrada el 2026-12-03** (`plan-I1a.md`) | `motor.ts` y `simulacion.ts`: pausa y paso, sin botones. Versión `0.1.8-alpha.1`, sin tag. ABBA: no pasó en la 1.ª (B11 máx.), pasó en la repetición; S7 y S8 no suben | cambiar un resultado; S8 está al 88 % de su tope en la netbook | circuitos al azar: dar pasos hasta que nada cambie termina igual que Play (estado y avisos); carrera, oscila, corto | — |
 | I1b (alto) **cerrada el 2026-12-03** (`plan-I1b.md`) | Barra por grupos, Play / Pausa / Paso / Detener, texto de qué cambió, «Probar la fase Interfaz» y `--interfaz`. ABBA: no pasó en la 1.ª (B2 1.º), se sacó una comparación en Editar y pasó en la repetición; S9 3,2 / 3,4 | que no entre a 1024 | humo: 4 botones, teclas, `oscilante.brn` paso a paso | S9 |
-| I2 (alto) | Contorno de lo disparado y animación corta | dejar un bucle de dibujo | 0 cuadros al terminar; cancelar al salir; «oscila» igual que hoy | S10 |
+| I2 (alto) **cerrada el 2026-12-04** (`plan-I2.md`) | Contorno de lo disparado (violeta, trazo lleno, capa dinámica) y parpadeo de 6 redibujos con un solo reloj; S10 en «Probar la fase Interfaz». ABBA: no pasó en 3 tandas, cada vez en otra fila y en frío igual; causa supuesta: ruido de la PC (criterio de T46); S10 1,6 / 1,7 | dejar un bucle de dibujo | 0 cuadros al terminar; cancelar al salir; «oscila» igual que hoy | S10 |
 | I3 (alto) | Propiedades: contactos de la bobina, estado en Simular, secciones | panel largo a 600 px | estado de bobina, contacto, protección, motor; humo: en Simular no se edita | ninguna (S4) |
 | I4a (xhigh) | Pestañas, historial único, Comandos de hoja (agregar, renombrar, borrar, reordenar), `Cambio` con hoja, numeración por documento, sin el aviso viejo. Hasta I4b se simula la hoja activa | deshacer en una hoja que no se ve; memoria | comandos al azar en 3 hojas, con deshacer y rehacer; `formato-v1` abre sin ese aviso; humo: cortar y recuperar con 3 hojas | S11 |
 | I4b **SIM** (xhigh) | Netlist de todas las hojas, R2, R4, R5 y R10 por documento, renombrar y referencias entre hojas, sesión única; `compararRedes` con varias hojas | redes mal unidas; costo al editar (B10) | `inversion-potencia` partido en 2 hojas = mismas redes y mismos estados que en 1; con 1 hoja, netlist idéntica; humo: pulsar en la 1 y ver la 2 | S12 |
-| C1 (alto) | ABBA final contra 0.1.7, netbook (filas nuevas, S6–S8, P2 final), docs | — | humo completo a 1024×600 | todas |
+| I5a, a planificar (Bruno, 2026-12-04) | Panel Componentes estilo CAD: carpetas Fuentes, Protección, Maniobra, Cargas, Sensores y Otros, con buscador, filtro y grilla de íconos. Antes, una sesión de plan propia | — | — | — |
+| I5b, a planificar (Bruno, 2026-12-04) | Barra de íconos rehecha, reglas en mm, barra de estado (X/Y en mm, cuadrícula, ajuste, zoom) y tema oscuro tipo CAD | — | — | — |
+| I5c, a planificar (Bruno, 2026-12-04) | Tipografía empaquetada (candidata: IBM Plex Sans y Plex Mono, OFL, woff2), sin frenar P2 ni el primer dibujo | — | — | — |
+| I5d, a planificar (Bruno, 2026-12-04) | Menú de configuración: tema, cuadrícula y tipografía | — | — | — |
+| C1 (alto) | ABBA final contra 0.1.7, netbook (filas nuevas, S6–S8, P2 final), docs. Pendiente de I2: en la netbook, con «Efectos de animación» apagado en Windows, que lo disparado no parpadee | — | humo completo a 1024×600 | todas |
+
+**Sigue I3.**
 
 Release 0.1.8: aparte, con autorización.
 
