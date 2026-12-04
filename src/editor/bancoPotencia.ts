@@ -15,7 +15,7 @@
 import { inversionPotencia } from "../core/circuitos/inversionPotencia";
 import { indexarHoja } from "../core/model/cables";
 import { CambiarEtiqueta, cablear, colocar } from "../core/model/comandos";
-import { crearDocumento, type Documento, type Extremo } from "../core/model/documento";
+import { crearDocumento, type Cable, type Componente, type Documento, type Extremo } from "../core/model/documento";
 import { Historial } from "../core/model/historial";
 import { consultaHoja, prepararCable } from "../core/model/trazado";
 import { buscarSimbolo, type Rotacion } from "../core/symbols";
@@ -136,4 +136,52 @@ export function bancoPotencia(): BancoPotencia {
     ]),
   );
   return { doc, inversiones, lampara: { pulsador: nuevo.get(celda.comp.pulsador)!, lampara: nuevo.get(celda.comp.lampara)!, etiqueta } };
+}
+
+/** La escena de S6 repartida en hojas (I4b, S12), con cuántos componentes quedaron en cada una. */
+export interface BancoPotenciaEnHojas extends BancoPotencia {
+  porHoja: number[];
+}
+
+/**
+ * La escena de S6 en `hojas` hojas (I4b, S12; docs/plan-I4b.md §8): las
+ * mismas celdas enteras, en el mismo orden, repartidas en partes iguales;
+ * con 4, 24, 24, 24 y 23 inversiones más la celda de 5 (504, 504, 504 y 488
+ * componentes). Nada cruza de hoja: unidas (`hojasUnidas`) son los mismos
+ * componentes y cables que la hoja de `bancoPotencia`, con la misma netlist.
+ */
+export function potenciaEnHojas(hojas = 4): BancoPotenciaEnHojas {
+  const banco = bancoPotencia();
+  const hoja = banco.doc.hojas[0]!;
+  const porCelda = inversionPotencia().doc.hojas[0]!.componentes.length;
+  const celdasPorHoja = Math.ceil((POTENCIA.inversiones + 1) / hojas);
+  const hojaDe = new Map<string, number>();
+  hoja.componentes.forEach((c, i) => hojaDe.set(c.id, Math.min(hojas - 1, Math.floor(Math.floor(i / porCelda) / celdasPorHoja))));
+
+  // Cada cable, a la hoja de sus extremos (una T, a la del cable que toca).
+  const deCable = new Map<string, number>();
+  const deExtremo = (e: Extremo): number | undefined => (e.tipo === "borne" ? hojaDe.get(e.comp) : e.tipo === "cable" ? deCable.get(e.cable) : undefined);
+  let quedan = hoja.cables;
+  while (quedan.length > 0) {
+    const siguen: Cable[] = [];
+    for (const w of quedan) {
+      const a = deExtremo(w.desde);
+      const b = deExtremo(w.hasta);
+      if (a !== undefined && b !== undefined && a !== b) throw new Error(`Banco de potencia en hojas: el cable ${w.id} cruza de hoja.`);
+      const h = a ?? b;
+      if (h === undefined) siguen.push(w);
+      else deCable.set(w.id, h);
+    }
+    if (siguen.length === quedan.length) throw new Error("Banco de potencia en hojas: hay cables sin hoja.");
+    quedan = siguen;
+  }
+
+  const doc = crearDocumento({ ...banco.doc.meta, titulo: `${banco.doc.meta.titulo} en ${hojas} hojas` });
+  doc.contadores = { ...banco.doc.contadores };
+  const componentes: Componente[][] = Array.from({ length: hojas }, () => []);
+  const cables: Cable[][] = Array.from({ length: hojas }, () => []);
+  for (const c of hoja.componentes) componentes[hojaDe.get(c.id)!]!.push(c);
+  for (const w of hoja.cables) cables[deCable.get(w.id)!]!.push(w);
+  doc.hojas = componentes.map((cs, i) => ({ nombre: `Hoja ${i + 1}`, componentes: cs, cables: cables[i]! }));
+  return { ...banco, doc, porHoja: componentes.map((cs) => cs.length) };
 }

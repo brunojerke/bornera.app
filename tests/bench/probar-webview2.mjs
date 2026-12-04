@@ -50,7 +50,10 @@
 //                   solo si B también la trae. Desde I4a, si A trae S11a y
 //                   S11b: S11a con la regla de S6 (181,8; máx. 200,0 aparte) y
 //                   S11b con la de S1 (mediana ≤ 54,5 y máx. ≤ 59,95), y S11b
-//                   contra S1 de B, que informa
+//                   contra S1 de B, que informa. Desde I4b, si A trae S12
+//                   (entrar a Simular con 4 hojas): la regla de S6 (54,5; máx.
+//                   60,0 aparte) y S12 ≤ 1,5 × S6 de A (medianas), que decide;
+//                   su no regresión, solo si B también la trae
 //   --bloques=N     bloques ABBA (por defecto 3: 6 aperturas por exe)
 //   --corridas=N    corridas por apertura (por defecto 2: fría y caliente)
 //   --puerto=N      puerto de depuración (por defecto 9333)
@@ -61,7 +64,7 @@
 // toca la hoja ni hace copias de recuperación. No agrega dependencias.
 
 import { existsSync, writeFileSync } from "node:fs";
-import { AVISO_S1_PC_MS, cadenaS4, candidatasS8, cierreS, compararB, desgloseS1, desgloseS6, filasB, filasF, filasS, friasFuera, juzgarF, juzgarP1, juzgarP2, juzgarS, juzgarS6, mediana, metricas, noRegresionP1, noRegresionS, noRegresionS6, noRegresionS7S8, noRegresionS9, paredS5, juzgarS7S8, juzgarS9, juzgarS10, noRegresionS10, traenS10, juzgarS11a, juzgarS11b, noRegresionS11, s11bContraS1, traenS11 } from "./compararB.mjs";
+import { AVISO_S1_PC_MS, cadenaS4, candidatasS8, cierreS, compararB, desgloseS1, desgloseS6, filasB, filasF, filasS, friasFuera, juzgarF, juzgarP1, juzgarP2, juzgarS, juzgarS6, mediana, metricas, noRegresionP1, noRegresionS, noRegresionS6, noRegresionS7S8, noRegresionS9, paredS5, juzgarS7S8, juzgarS9, juzgarS10, noRegresionS10, traenS10, juzgarS11a, juzgarS11b, noRegresionS11, s11bContraS1, traenS11, juzgarS12, noRegresionS12, s12ContraS6, traenS12 } from "./compararB.mjs";
 import { valoresK } from "./factores.mjs";
 import { argumentos, cerrarResultado, conLaApp, esperar, textoResultado, tocarMenu, unDecimal } from "./webview2.mjs";
 
@@ -188,6 +191,11 @@ async function main() {
   const s11b = conS11 ? juzgarS11b(deFrias.A, de("A", false)) : null;
   const s11bS1 = conS11 ? s11bContraS1(de("B", false), de("A", false)) : null;
   const regresionS11 = conS11 && baseInterfaz && traenS11(de("B", false)) ? noRegresionS11(de("B", false), de("A", false)) : null;
+  // S12 (I4b): solo si A la trae. La regla de S6 y S12 ≤ 1,5 × S6 de A, que deciden las dos.
+  const conS12 = interfaz && traenS12(de("A", false));
+  const s12 = conS12 ? juzgarS12(deFrias.A, de("A", false)) : null;
+  const s12S6 = conS12 ? s12ContraS6(de("A", false)) : null;
+  const regresionS12 = conS12 && baseInterfaz && traenS12(de("B", false)) ? noRegresionS12(de("B", false), de("A", false)) : null;
   if (s && !bandera("json")) {
     for (const x of s.filas) console.log(`S ${x.id} ${x.nombre}: tope ${fmt(x.tope)} (máx. ${fmt(x.margen)}) · mediana ${fmt(x.mediana)} · máx. ${fmt(x.maximo)} · ${x.pasa ? "pasa" : "NO pasa"} · frías ${x.informan.map(fmt).join(", ")}`);
     const s1 = s.filas.find((x) => x.id === "S1");
@@ -269,8 +277,19 @@ async function main() {
     if (regresionS11) for (const x of regresionS11.filas) console.log(`No regresión ${x.id} ${x.nombre}: B ${fmt(x.base)} · A ${fmt(x.head)} · límite ${fmt(x.limite)} · ${x.pasa ? "pasa" : "NO pasa"}`);
     else console.log("No regresión S11: sin base (B no tiene S11).");
   } else if (interfaz && !bandera("json")) console.log("S11: A no la trae (antes de I4a).");
+  if (s12 && s12S6 && !bandera("json")) {
+    for (const x of s12.filas) {
+      const juicio = x.estado === "repetir" ? `REPETIR el ABBA una vez (pico aislado: ${x.sobreMargen.map(fmt).join(", ")})` : x.estado === "pasa" ? "pasa" : "NO pasa";
+      console.log(`S12 ${x.nombre} (I4b, regla de S6): tope ${fmt(x.tope)} (mediana) · máx. ≤ ${fmt(x.margen)} aparte · mediana ${fmt(x.mediana)} · máx. ${fmt(x.maximo)} · ${juicio} · calientes ${x.deciden.map(fmt).join(", ")} · frías ${x.informan.map(fmt).join(", ")}`);
+    }
+    console.log(`S12 ≤ 1,5 × S6 de A (I4b, medianas): S6 ${fmt(s12S6.s6)} · S12 ${fmt(s12S6.s12)} · límite ${fmt(s12S6.limite)} · ${s12S6.pasa ? "pasa" : "NO pasa"}`);
+    const cal = de("A", false);
+    console.log("Desglose S12 (mediana): " + ["R4", "netlist", "iniciar", "cuadro"].map((p) => `${p} ${fmt(mediana(cal.map((t) => desgloseS1(t, "S12").get(p) ?? NaN)))}`).join(" · "));
+    if (regresionS12) for (const x of regresionS12.filas) console.log(`No regresión S12 ${x.nombre}: B ${fmt(x.base)} · A ${fmt(x.head)} · límite ${fmt(x.limite)} · ${x.pasa ? "pasa" : "NO pasa"}`);
+    else console.log("No regresión S12: sin base (B no tiene S12).");
+  } else if (interfaz && !bandera("json")) console.log("S12: A no la trae (antes de I4b).");
   if (bandera("json")) {
-    console.log(JSON.stringify({ exes, items, inicio, calientes, frias, fuera, f, s, sB, regresion, cierre, s6, regresionS6, p1, regresionP1, p2, s7s8, regresionS7S8, candidatas, s9, regresionS9, s10, regresionS10, s11a, s11b, s11bS1, regresionS11, aperturas }, null, 2));
+    console.log(JSON.stringify({ exes, items, inicio, calientes, frias, fuera, f, s, sB, regresion, cierre, s6, regresionS6, p1, regresionP1, p2, s7s8, regresionS7S8, candidatas, s9, regresionS9, s10, regresionS10, s11a, s11b, s11bS1, regresionS11, s12, s12S6, regresionS12, aperturas }, null, 2));
     return;
   }
   console.log(`\nA = ${exes[0]}\nB = ${exes[1]}`);

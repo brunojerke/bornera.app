@@ -16,12 +16,22 @@
 //   que estaba a la vista, pasa la vecina.
 // - La numeración es por documento (las etiquetas en memoria del editor
 //   miran todas las hojas): al cambiar de hoja o de hojas se invalidan.
+// - Los avisos por documento (I4b: R2, R4, R5 y R10) salen de las etiquetas
+//   del documento (`EtiquetasDocumento`), una para todos los editores; un
+//   comando de hoja las rearma. El editor que pasa a la vista recalcula lo
+//   que otras hojas tocaron mientras no se veía.
+// - Simular es de todo el documento (I4b): la sesión la tiene el editor a la
+//   vista y, al elegir otra hoja, pasa al editor de esa hoja, que dibuja su
+//   estado una vez; las hojas que no se ven no dibujan nada. En Simular se
+//   puede elegir hoja, pero no agregar, renombrar, borrar ni mover.
 //
 // No depende de la vista ni del DOM: el Lienzo se cuelga de los avisos.
 
 import { agregarHoja, BorrarHoja, esComandoDeHojas, motivoNombreHoja, MoverHoja, normalizarNombreHoja, RenombrarHoja } from "../core/model/comandosHoja";
 import type { Cambio, Comando } from "../core/model/comandos";
 import type { Documento, Hoja } from "../core/model/documento";
+import { EtiquetasDocumento } from "../core/model/etiquetasDocumento";
+import type { Netlist } from "../core/sim/netlist";
 import { Historial, type MarcaGuardado, type OpcionesHistorial } from "../core/model/historial";
 import type { OpcionesR11 } from "./avisosHoja";
 import { documentoNuevo, Editor } from "./editor";
@@ -40,6 +50,10 @@ export interface ResumenHoja {
 
 export class DocumentoAbierto {
   readonly historial: Historial;
+  /** Las etiquetas de todas las hojas (I4b), para los avisos por documento. */
+  readonly etiquetas: EtiquetasDocumento;
+  /** Hoja de cada componente de la netlist de la sesión (I4b): se arma la primera vez que hay un disparo. */
+  private hojaDeComp: { netlist: Netlist; hojas: Map<string, number> } | null = null;
   private readonly editores = new Map<Hoja, Editor>();
   private _activa: Hoja;
   /** Cambió la hoja a la vista (elegir otra, deshacer algo de otra, agregar o borrar): el Lienzo conecta su editor. */
@@ -56,6 +70,7 @@ export class DocumentoAbierto {
     const primera = documento.hojas[0];
     if (!primera) throw new Error("El documento no tiene hojas.");
     this.historial = new Historial(documento, opciones);
+    this.etiquetas = new EtiquetasDocumento(documento);
     this._activa = primera;
   }
 
@@ -94,32 +109,74 @@ export class DocumentoAbierto {
     let ed = this.editores.get(hoja);
     if (ed) return ed;
     if (!this.documento.hojas.includes(hoja)) throw new Error("La hoja no está en el documento.");
-    ed = new Editor(this.documento, hoja, { historial: this.historial, r11: this.opciones.r11 });
+    ed = new Editor(this.documento, hoja, { historial: this.historial, r11: this.opciones.r11, etiquetas: this.etiquetas });
     ed.otraHoja = (accion) => this.paso(accion);
     this.editores.set(hoja, ed);
     return ed;
   }
 
-  /** En Simular las hojas no cambian (hasta I4b): ni elegir otra ni comandos de hoja. */
+  /** En Simular no hay comandos de hoja (agregar, renombrar, borrar, mover); elegir otra, sí (I4b). */
   get bloqueado(): boolean {
-    return this.editores.get(this._activa)?.simulacion != null;
+    return this.simulacion !== null;
   }
 
-  /** Pone a la vista la hoja `indice`. Devuelve si cambió. */
+  /** La sesión de Simular, de todo el documento (I4b): la tiene el editor a la vista. Null en Editar. */
+  get simulacion() {
+    return this.editores.get(this._activa)?.simulacion ?? null;
+  }
+
+  /** Pone a la vista la hoja `indice`, también en Simular (I4b). Devuelve si cambió. */
   elegir(indice: number): boolean {
     const h = this.documento.hojas[indice];
-    if (!h || h === this._activa || this.bloqueado) return false;
+    if (!h || h === this._activa) return false;
     this.activar(h);
     return true;
   }
 
   private activar(hoja: Hoja): void {
-    this.editores.get(this._activa)?.cancelarHerramienta();
+    const viejo = this.editores.get(this._activa);
+    viejo?.cancelarHerramienta();
+    const sesion = viejo?.simulacion ?? null;
     this._activa = hoja;
     const ed = this.editorDe(hoja);
     // Otra hoja pudo cambiar mientras esta no se veía: la numeración es por documento.
     ed.etiquetas.invalidar();
+    // Y los avisos que miran todas las hojas (I4b).
+    ed.ponerAlDiaOtrasHojas();
+    // Simular (I4b): la sesión pasa a esta hoja; la que deja de verse vuelve a su dibujo de Editar.
+    if (sesion) {
+      viejo!.salirSimulacion();
+      ed.conectarSimulacion(sesion);
+    }
     this.alCambiarActiva?.(ed);
+  }
+
+  /**
+   * Las hojas (índices, en orden) con una protección disparada en la
+   * simulación en curso (I4b, D-I4b-5 A): su pestaña lleva una marca fija
+   * hasta que se rearma o hasta Detener. Vacío en Editar o sin disparos.
+   */
+  hojasConDisparo(): number[] {
+    const s = this.simulacion;
+    if (!s) return [];
+    const disparadas: string[] = [];
+    for (const [comp, e] of s.sim.protecciones) if (e === "disparada") disparadas.push(comp);
+    if (disparadas.length === 0) return [];
+    const netlist = s.sim.netlist;
+    if (this.hojaDeComp?.netlist !== netlist) {
+      // El documento no cambia en Simular: se arma una vez por sesión.
+      const hojas = new Map<string, number>();
+      this.documento.hojas.forEach((h, i) => {
+        for (const c of h.componentes) hojas.set(c.id, i);
+      });
+      this.hojaDeComp = { netlist, hojas };
+    }
+    const salida = new Set<number>();
+    for (const comp of disparadas) {
+      const i = this.hojaDeComp.hojas.get(comp);
+      if (i !== undefined) salida.add(i);
+    }
+    return [...salida].sort((a, b) => a - b);
   }
 
   // ── Deshacer y rehacer ───────────────────────────────────────────────────
@@ -209,6 +266,8 @@ export class DocumentoAbierto {
    */
   private trasHojas(cambio: Cambio, indiceAntes: number): void {
     const hojas = this.documento.hojas;
+    // Los avisos por documento (I4b): cambiaron las hojas, se rearman las etiquetas.
+    this.etiquetas.rearmar();
     for (const [h, ed] of this.editores) {
       if (hojas.includes(h)) continue;
       ed.desconectar();
@@ -219,7 +278,10 @@ export class DocumentoAbierto {
     else if (!hojas.includes(this._activa)) nueva = hojas[Math.min(Math.max(indiceAntes, 0), hojas.length - 1)]!;
     this.alCambiarHojas?.();
     if (nueva !== this._activa) this.activar(nueva);
-    else this.editor.etiquetas.invalidar();
+    else {
+      this.editor.etiquetas.invalidar();
+      this.editor.ponerAlDiaOtrasHojas();
+    }
     this.alCambiarHistorial?.();
   }
 

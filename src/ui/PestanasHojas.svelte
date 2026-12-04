@@ -8,13 +8,16 @@
   //
   // No decide nada: cada acción la hace quien la recibe (el documento
   // abierto), que también rechaza un nombre vacío o repetido. En Simular
-  // (`bloqueado`) todo queda quieto hasta I4b.
+  // (`bloqueado`) se puede elegir otra hoja (I4b: la simulación es de todas),
+  // pero no agregar, renombrar, borrar ni mover. Una hoja con una protección
+  // disparada lleva una marca fija en su pestaña (`disparadas`, D-I4b-5 A).
   import { tick } from "svelte";
 
   let {
     nombres,
     activa,
     bloqueado = false,
+    disparadas = [],
     onelegir,
     onagregar,
     onrenombrar,
@@ -24,8 +27,10 @@
   }: {
     nombres: readonly string[];
     activa: number;
-    /** En Simular: no se elige, ni se agrega, renombra, borra o mueve. */
+    /** En Simular: se elige, pero no se agrega, renombra, borra ni mueve. */
     bloqueado?: boolean;
+    /** Las hojas con una protección disparada en Simular (I4b): marca fija, sin parpadeo. */
+    disparadas?: readonly number[];
     onelegir: (indice: number) => void;
     onagregar: () => void;
     /** Devuelve por qué no se puede (y la pestaña sigue editando), o null si entró. */
@@ -172,7 +177,7 @@
       sinClic = false;
       return;
     }
-    if (!bloqueado && editando === null) onelegir(i);
+    if (editando === null) onelegir(i);
   }
 
   function abrirMenuHoja(e: MouseEvent, i: number) {
@@ -201,7 +206,7 @@
       e.key === "ArrowLeft" ? i - 1 : e.key === "ArrowRight" ? i + 1 : e.key === "Home" ? 0 : e.key === "End" ? n - 1 : null;
     if (destino === null) return;
     e.preventDefault();
-    if (bloqueado || destino < 0 || destino >= n || destino === i) return;
+    if (destino < 0 || destino >= n || destino === i) return;
     onelegir(destino);
     void tick().then(() => lista?.querySelectorAll<HTMLElement>('[role="tab"]')[activa]?.focus());
   }
@@ -284,11 +289,11 @@
           class="pestana"
           class:activa={i === activa}
           class:arrastrada={arrastre?.activo && arrastre.indice === i}
+          class:disparada={disparadas.includes(i)}
           role="tab"
           aria-selected={i === activa}
           tabindex={i === activa ? 0 : -1}
-          title={nombreVisible(nombre)}
-          disabled={bloqueado && i !== activa}
+          title={disparadas.includes(i) ? `${nombreVisible(nombre)}: hay una protección disparada` : nombreVisible(nombre)}
           onclick={() => alClic(i)}
           ondblclick={() => void empezarRenombrar(i)}
           oncontextmenu={(e) => abrirMenuHoja(e, i)}
@@ -337,7 +342,7 @@
       >
     {:else}
       {#each nombres as nombre, i (i)}
-        <button role="menuitemradio" aria-checked={i === activa} disabled={bloqueado && i !== activa} onclick={() => accionMenu(() => onelegir(i))}
+        <button role="menuitemradio" aria-checked={i === activa} onclick={() => accionMenu(() => onelegir(i))}
           >{nombreVisible(nombre)}</button
         >
       {/each}
@@ -398,6 +403,17 @@
 
   .pestana.arrastrada {
     opacity: 0.5;
+  }
+
+  /* Una protección disparada en esta hoja (I4b, D-I4b-5 A): una barra fija abajo, del color de lo disparado. */
+  .pestana.disparada {
+    box-shadow: inset 0 -3px 0 var(--sim-disparo);
+  }
+
+  .pestana.activa.disparada {
+    box-shadow:
+      inset 0 2px 0 var(--acento),
+      inset 0 -3px 0 var(--sim-disparo);
   }
 
   .pestana:disabled {

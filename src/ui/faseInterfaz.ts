@@ -9,10 +9,13 @@
 // S11a y S11b (I4a, docs/plan-I4a.md §2.7): cambiar de hoja; en la PC, S11a
 // con la regla de S6 (181,8) y S11b con la de S1 (54,5), `TOPES_S11A_PC` y
 // `TOPES_S11B_PC`.
+// S12 (I4b, docs/plan-I4b.md §8): entrar a Simular con la escena de S6 en 4
+// hojas (una sola simulación de todas); en la PC, la regla de S6 (54,5) y
+// además S12 ≤ 1,5 × S6 de la misma corrida, `TOPES_S12_PC` y `FACTOR_S12_S6`.
 
 import { mediana } from "./diagnostico";
 import type { FilaEvaluada } from "./fase3b";
-import type { MuestraS4 } from "./fase5";
+import type { MuestraS1, MuestraS4 } from "./fase5";
 
 /** Topes de la netbook (ms): los de S4. */
 export const TOPES_INTERFAZ_NETBOOK = {
@@ -24,6 +27,8 @@ export const TOPES_INTERFAZ_NETBOOK = {
   S11a: 1000,
   /** Volver a esa hoja, hasta nítido: máx. (el de S1). */
   S11b: 300,
+  /** Entrar a Simular con la escena de S6 en 4 hojas, hasta nítido: máx. (el de S6; I4b). */
+  S12: 300,
 } as const;
 
 /** El K de S9 y S10 (trabajo con dibujo, como S4), para el tope de la PC. */
@@ -37,6 +42,20 @@ export const DISPAROS_S10 = 5;
 
 /** Vueltas medidas de S11 (como S1), después de una sin medir; cada una con un documento abierto nuevo. */
 export const VUELTAS_S11 = 5;
+
+/** Vueltas medidas de S12 (como S6), después de una sin medir. */
+export const VUELTAS_S12 = 5;
+
+/** Lo que mide S12 (I4b): entrar a Simular con la escena de S6 repartida en hojas, en la 1.ª. */
+export interface MuestrasS12 {
+  /** Cada entrada, con el desglose de S1 (R4 incluye unir las hojas). */
+  vueltas: MuestraS1[];
+  /** Unir las hojas (`hojasUnidas`) solo, la mediana de 100 (informa, ms). */
+  unir: number;
+  /** Componentes de cada hoja. */
+  porHoja: number[];
+  cables: number;
+}
 
 /** Lo que mide S11 (I4a): ida a la hoja grande por primera vez (a) y vuelta a ella (b), desde el cambio hasta nítido. */
 export interface MuestrasS11 {
@@ -147,5 +166,34 @@ export function filasS11(m: MuestrasS11): FilaEvaluada[] {
 export function notasS11(m: MuestrasS11): string[] {
   return [
     `S11: un documento de 2 hojas, la 2.ª de ${m.componentes} componentes + ${m.cables} cables; desde la 1.ª (vacía), elegir la 2.ª como las pestañas. S11a, la primera visita: arma su editor (máx. ${v(maximo(m.armar))} ms, informa), la muestra encuadrada y dibuja hasta nítido (hasta ${e(m.cuadros[0])} cuadros). S11b, volver a ella desde la 1.ª, con su vista: hasta nítido (hasta ${e(m.cuadros[1])} cuadros). Cada vuelta con un documento abierto nuevo; antes, una sin medir.`,
+  ];
+}
+
+/** La fila S12 de una corrida, juzgada con el tope de la netbook. */
+export function filasS12(m: MuestrasS12): FilaEvaluada[] {
+  const xs = m.vueltas.map((x) => x.total);
+  const tope = TOPES_INTERFAZ_NETBOOK.S12;
+  return [
+    {
+      id: "S12",
+      escenario: `Entrar a Simular, potencia 2000 en ${e(m.porHoja.length)} hojas, al 31 %, hasta nítido`,
+      medida: `máx. / mediana de ${xs.length}`,
+      tope: `≤ ${e(tope)} ms (máx.)`,
+      valor: `${v(maximo(xs))} / ${v(mediana(xs))} ms`,
+      resultado: xs.length > 0 && maximo(xs) <= tope ? "pasa" : "no pasa",
+    },
+  ];
+}
+
+/** Prefijo de la nota del desglose de S12 (lo lee `tests/bench/compararB.mjs`, como el de S6). */
+export const NOTA_DESGLOSE_S12 = "S12, desglose (máx. de cada parte, ms):";
+
+/** Las notas de S12 para debajo de la tabla. */
+export function notasS12(m: MuestrasS12): string[] {
+  const parte = (k: keyof MuestraS1) => v(maximo(m.vueltas.map((x) => x[k])));
+  return [
+    `S12: la escena de S6 en ${e(m.porHoja.length)} hojas de ${m.porHoja.map(e).join(", ")} componentes (celdas enteras; ${e(m.cables)} cables en total), desde la Hoja 1: una sola simulación de todas las hojas, y se dibuja la que se ve. Unir las hojas (informa): mediana ${v(m.unir)} ms. Con una vuelta de calentamiento sin medir.`,
+    `${NOTA_DESGLOSE_S12} R4 ${parte("r4")} · netlist ${parte("netlist")} · iniciar ${parte("iniciar")} · cuadro ${parte("cuadro")} (${e(maximo(m.vueltas.map((x) => x.cuadros)))} cuadros como máximo).`,
+    "Los topes de la PC y el juicio de S12 (la regla de S6 y S12 ≤ 1,5 × S6) los aplica tests/bench/probar-webview2.mjs --interfaz.",
   ];
 }

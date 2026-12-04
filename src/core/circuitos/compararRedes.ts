@@ -25,8 +25,11 @@
 // - Si los componentes no coinciden, las redes no se comparan: cada etiqueta
 //   tiene que estar una vez (o, si es un contacto repetido, las mismas veces)
 //   para que "etiqueta·borne" diga de qué borne se habla.
+// - Varias hojas (I4b): se comparan las hojas unidas (`hojasUnidas`), como
+//   las simula la app: la misma etiqueta es lo mismo en todas. Un circuito
+//   partido en dos hojas es el mismo que en una.
 
-import type { Componente, Documento } from "../model/documento";
+import { hojasUnidas, type Componente, type Documento } from "../model/documento";
 import { normalizarEtiqueta } from "../model/etiquetas";
 import { nombreDeFuente, redes, type BorneRed } from "../model/redes";
 import { buscarSimbolo, esSeguidor } from "../symbols";
@@ -134,7 +137,7 @@ interface Lado {
 
 /** El documento como `Lado`; `repetidos`, las claves de los grupos de contactos repetidos. */
 function armarLado(doc: Documento, repetidos: ReadonlySet<string>): Lado {
-  const hoja = doc.hojas[0]!;
+  const hoja = hojasUnidas(doc);
   const etiqueta = new Map<string, string>();
   const sufijo = new Map<string, string>();
   const pendientes: Componente[] = [];
@@ -290,13 +293,13 @@ function indicePorBorne(redesDoc: readonly string[][]): Map<string, number> {
 
 /**
  * Las diferencias entre el circuito de `dibujado` y el de `base`, en texto
- * para leer; vacío si son el mismo circuito. La base tiene que tener una sola
- * hoja, ningún componente repetido (sin contar Fase y Neutro ni los contactos
- * repetidos) y ningún contacto sin etiqueta: si no, tira.
+ * para leer; vacío si son el mismo circuito. Con varias hojas, las hojas
+ * unidas (I4b). La base no puede tener ningún componente repetido (sin contar
+ * Fase y Neutro ni los contactos repetidos) ni ningún contacto sin etiqueta:
+ * si no, tira.
  */
 export function compararRedes(dibujado: Documento, base: Documento): string[] {
-  if (base.hojas.length !== 1) throw new Error(`compararRedes: la base tiene ${base.hojas.length} hojas.`);
-  const gruposBase = agrupar(base.hojas[0]!.componentes);
+  const gruposBase = agrupar(hojasUnidas(base).componentes);
   for (const g of gruposBase.values()) {
     if (g.seguidor && g.etiqueta === "") {
       throw new Error(`compararRedes: la base tiene un contacto sin etiqueta (${g.tipo}, ${g.ids[0]}).`);
@@ -305,9 +308,7 @@ export function compararRedes(dibujado: Documento, base: Documento): string[] {
       throw new Error(`compararRedes: la base tiene ${g.ids.length} ${nombrar(g.etiqueta)} (${g.tipo}).`);
     }
   }
-  if (dibujado.hojas.length !== 1) return [`Tiene ${dibujado.hojas.length} hojas: se espera una sola.`];
-
-  const deComponentes = compararComponentes(agrupar(dibujado.hojas[0]!.componentes), gruposBase);
+  const deComponentes = compararComponentes(agrupar(hojasUnidas(dibujado).componentes), gruposBase);
   if (deComponentes.length > 0) return [...deComponentes, SIN_COMPARAR_REDES];
 
   const repetidos = new Set<string>();

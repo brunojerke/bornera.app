@@ -1,6 +1,8 @@
 // Sesión de Simular (T32, E-A; docs/plan-T32.md): una entrada a Simular sobre
-// la hoja del Editor, con lo que tiene apretado el puntero. La tiene el
-// Editor; Ventana pide entrar y salir.
+// todas las hojas del documento (I4b, docs/plan-I4b.md §4: una sola
+// simulación), con lo que tiene apretado el puntero. La tiene el Editor de la
+// hoja a la vista; al cambiar de hoja pasa al editor de la otra
+// (`DocumentoAbierto`). Ventana pide entrar y salir.
 //
 // - No es documento (plan de la fase, sección 2): sin Comandos, ni `.brn`, ni
 //   historial, ni autoguardado. Salir la descarta, también con algo apretado.
@@ -78,20 +80,27 @@ export function textoEsperan(pendientes: readonly Pendiente[]): string {
 
 export type EntradaSesion = { readonly ok: true; readonly sesion: SesionSimulacion } | { readonly ok: false; readonly errores: readonly Aviso[] };
 
-/** Texto de la barra cuando F5 no entra (D4-A): las etiquetas repetidas que lo impiden. */
-export function textoNoSimula(errores: readonly Aviso[]): string {
+/**
+ * Texto de la barra cuando F5 no entra (D4-A): las etiquetas repetidas que lo
+ * impiden. Con `doc` de varias hojas (I4b, la simulación es de todas), dice
+ * en qué hojas están, contadas desde 1: «… K1 está repetida (hojas 1 y 2)».
+ */
+export function textoNoSimula(errores: readonly Aviso[], doc?: Pick<Documento, "hojas">): string {
   const etiquetas = [...new Set(errores.flatMap((a) => (a.regla === "R4" ? [a.etiqueta] : [])))];
-  if (etiquetas.length === 0) return `No se puede simular: ${errores.length === 1 ? "hay un error" : `hay ${errores.length} errores`}`;
-  return `No se puede simular: ${listaY(etiquetas)} ${etiquetas.length === 1 ? "está repetida" : "están repetidas"}`;
+  const donde = doc && doc.hojas.length > 1 ? textoHojas(doc, errores) : "";
+  if (etiquetas.length === 0) return `No se puede simular: ${errores.length === 1 ? "hay un error" : `hay ${errores.length} errores`}${donde}`;
+  return `No se puede simular: ${listaY(etiquetas)} ${etiquetas.length === 1 ? "está repetida" : "están repetidas"}${donde}`;
 }
 
-/**
- * Hasta I4b se simula solo la hoja a la vista (I4a, ajuste 5): «Simulando
- * solo la hoja N» (N contada desde 1) si otra hoja de `doc` tiene
- * componentes; null si no hace falta decirlo.
- */
-export function textoSimulandoSolo(doc: Pick<Documento, "hojas">, indice: number): string | null {
-  return doc.hojas.some((h, i) => i !== indice && h.componentes.length > 0) ? `Simulando solo la hoja ${indice + 1}` : null;
+/** « (hoja 2)» o « (hojas 1 y 2)»: las hojas de los componentes de `errores`, en orden; "" si ninguna. */
+function textoHojas(doc: Pick<Documento, "hojas">, errores: readonly Aviso[]): string {
+  const ids = new Set(errores.map((a) => a.id));
+  const hojas: string[] = [];
+  doc.hojas.forEach((h, i) => {
+    if (h.componentes.some((c) => ids.has(c.id))) hojas.push(String(i + 1));
+  });
+  if (hojas.length === 0) return "";
+  return ` (${hojas.length === 1 ? "hoja" : "hojas"} ${listaY(hojas)})`;
 }
 
 export class SesionSimulacion {

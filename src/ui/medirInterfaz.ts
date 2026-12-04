@@ -11,19 +11,23 @@
 //
 // S11a y S11b (I4a; docs/plan-I4a.md §2.7): cambiar a una hoja de 2000 +
 // cables, la primera vez y al volver, como lo hacen las pestañas.
+//
+// S12 (I4b; docs/plan-I4b.md §8): entrar a Simular con la escena de S6 en 4
+// hojas, como S6 (`medirEntrada`): una sola simulación de todas las hojas, y
+// se dibuja la 1.ª.
 
-import type { Documento } from "../core/model/documento";
+import { hojasUnidas, type Documento } from "../core/model/documento";
 import { documentoBancoCables } from "../editor/banco";
 import { bancoMando } from "../editor/bancoMando";
-import { bancoPotencia } from "../editor/bancoPotencia";
+import { bancoPotencia, potenciaEnHojas } from "../editor/bancoPotencia";
 import { DocumentoAbierto } from "../editor/documentoAbierto";
 import { Editor, type DestinoVista } from "../editor/editor";
 import { Camara } from "../render/camara";
 import { Capas } from "../render/capas";
 import { PASO_PARPADEO_MS, PASOS_PARPADEO, RelojSimulado } from "../editor/parpadeo";
 import type { MuestraS4 } from "./fase5";
-import { DISPAROS_S10, PASOS_S9, VUELTAS_S11, type EscenaS9, type MuestrasS10, type MuestrasS11 } from "./faseInterfaz";
-import { cajaBobinas, esperarR11, lienzoAl31 } from "./medirMando";
+import { DISPAROS_S10, PASOS_S9, VUELTAS_S11, VUELTAS_S12, type EscenaS9, type MuestrasS10, type MuestrasS11, type MuestrasS12 } from "./faseInterfaz";
+import { cajaBobinas, esperarR11, lienzoAl31, medirEntrada } from "./medirMando";
 
 const respirar = () => new Promise((r) => setTimeout(r, 0));
 
@@ -247,4 +251,24 @@ export async function medirS11(ancho: number, alto: number, vueltas: number = VU
     lienzo.height = 0;
   }
   return m;
+}
+
+/** Veces que se mide unir las hojas solo (S12, informa). */
+const VECES_UNIR = 100;
+
+/** S12: entrar a Simular con la escena de S6 en `hojas` hojas, desde la 1.ª, hasta nítido. */
+export async function medirS12(ancho: number, alto: number, hojas = 4): Promise<MuestrasS12> {
+  await respirar();
+  const banco = potenciaEnHojas(hojas);
+  const doc = banco.doc;
+  // Unir las hojas, solo (está dentro de R4 en cada entrada).
+  const unir: number[] = [];
+  for (let i = 0; i < VECES_UNIR; i++) {
+    const t0 = performance.now();
+    hojasUnidas(doc);
+    unir.push(performance.now() - t0);
+  }
+  unir.sort((a, b) => a - b);
+  const vueltas = await medirEntrada(doc, ancho, alto, VUELTAS_S12, "S12", `de potencia en ${hojas} hojas`);
+  return { vueltas, unir: unir[Math.floor(unir.length / 2)]!, porHoja: banco.porHoja, cables: doc.hojas.reduce((n, h) => n + h.cables.length, 0) };
 }

@@ -19,7 +19,7 @@
   import { Editor, SIN_SELECCION, type DiagnosticoArrastre, type ResumenSeleccion } from "../editor/editor";
   import { DocumentoAbierto, type ResumenHoja } from "../editor/documentoAbierto";
   import type { Hoja } from "../core/model/documento";
-  import { textoNoSimula, textoSimulandoSolo } from "../editor/simulacion";
+  import { textoNoSimula } from "../editor/simulacion";
   import { relojDeVentana } from "./relojParpadeo";
   import { PedidoEstado, relojCuadroDe } from "./estadoPanel";
   import type { EstadoComponente } from "../editor/estadoComponente";
@@ -51,6 +51,7 @@
     estadoComponente = $bindable(null),
     activo = $bindable(null),
     hojas = $bindable(null),
+    hojasDisparadas = $bindable([]),
     propiedadesAbierto = false,
     modo = "editar",
     escena = "documento",
@@ -105,6 +106,8 @@
     activo?: Editor | null;
     /** Las hojas del documento para las pestañas (I4a); null en las escenas del banco. Solo lectura desde afuera. */
     hojas?: EstadoHojas | null;
+    /** Las hojas (índices) con una protección disparada en Simular (I4b). Solo lectura desde afuera. */
+    hojasDisparadas?: readonly number[];
     /** El panel de propiedades está desplegado (I3): solo así se calcula `estadoComponente`. */
     propiedadesAbierto?: boolean;
     /** Modo de trabajo: en Simular, los atajos de edición no actúan. */
@@ -133,6 +136,14 @@
 
   let canvas: HTMLCanvasElement;
   let vista: Vista | null = null;
+
+  /** Sin hojas marcadas (I4b): las pestañas sin marca de disparo. */
+  const SIN_MARCAS: readonly number[] = [];
+  /** Las últimas hojas marcadas que se mandaron (no se reasigna si no cambian). */
+  let ultimasMarcas: readonly number[] = SIN_MARCAS;
+  function mismasMarcas(a: readonly number[], b: readonly number[]): boolean {
+    return a.length === b.length && a.every((x, i) => x === b[i]);
+  }
 
   // El documento abierto (I4a): cambiar a una escena de prueba y volver no
   // pierde el documento ni su historial. Abrir y Nuevo lo reemplazan por otro
@@ -190,9 +201,11 @@
     cuentaAvisos = ed?.avisos.cuenta ?? null;
     const leerSesion = () => {
       const s = ed?.simulacion ?? null;
-      // Hasta I4b se simula la hoja a la vista: si otra tiene componentes, la barra lo dice (I4a, ajuste 5).
-      estadoSimulacion = s ? (s.textoEstado() ?? textoSoloHoja(ed)) : null;
+      estadoSimulacion = s ? s.textoEstado() : null;
       sesion = s && { pausada: s.pausada, detenida: s.detenida, pendiente: s.pendiente };
+      // I4b (D-I4b-5 A): las pestañas de las hojas con una protección disparada llevan una marca fija.
+      const marcas = s && ed?.documento === documentoAbierto.documento ? documentoAbierto.hojasConDisparo() : SIN_MARCAS;
+      if (!mismasMarcas(marcas, ultimasMarcas)) hojasDisparadas = ultimasMarcas = marcas;
     };
     leerSesion();
     /** El último aviso de Simular que se mandó a la barra (T44, ajuste 3). */
@@ -332,7 +345,7 @@
    */
   export function entrarSimulacion(pausada = false): string | null {
     const errores = editor?.entrarSimulacion(undefined, { pausada }) ?? null;
-    return errores ? textoNoSimula(errores) : null;
+    return errores ? textoNoSimula(errores, editor?.documento) : null;
   }
 
   /** Pausa, vuelta a Play y Paso (I1b), en la sesión a la vista. */
@@ -442,9 +455,12 @@
     } else encuadrar();
   }
 
-  /** Pestañas y Ctrl+AvPág / Ctrl+RePág: pone a la vista la hoja `i` (solo en Editar). */
+  /**
+   * Pestañas y Ctrl+AvPág / Ctrl+RePág: pone a la vista la hoja `i`. También
+   * en Simular (I4b): la sesión pasa a esa hoja con su estado.
+   */
   export function elegirHoja(i: number): boolean {
-    return modo === "editar" && escena === "documento" && documentoAbierto.elegir(i);
+    return escena === "documento" && documentoAbierto.elegir(i);
   }
 
   /** «+»: agrega una hoja al final y la pone a la vista. */
@@ -473,14 +489,6 @@
     return documentoAbierto.resumen()[i] ?? null;
   }
 
-  /**
-   * En Simular (I4a, hasta I4b): «Simulando solo la hoja N» si otra hoja del
-   * documento de `ed` tiene componentes; null si no hace falta decirlo.
-   */
-  function textoSoloHoja(ed: Editor | null): string | null {
-    if (!ed || ed.documento !== documentoAbierto.documento) return null;
-    return textoSimulandoSolo(ed.documento, ed.hoja);
-  }
 
   /** Quienes esperan el próximo cuadro dibujado (ver `reemplazarDocumento`). */
   let esperasCuadro: (() => void)[] = [];

@@ -42,6 +42,12 @@
 // (la escena los rehace), los ids cuyos avisos cambiaron (panel y anillo) y
 // si cambió la cuenta (barra).
 //
+// Por documento (I4b, docs/plan-I4b.md §3): con las etiquetas del documento
+// (`EtiquetasDocumento`), R2, R4, R5 y R10 miran también las otras hojas. Cada
+// cambio de esta hoja pone al día ese índice; lo que otra hoja tocó se
+// recalcula al volver a ver esta (`ponerAlDiaOtras`), no en cada comando. Con
+// una sola hoja, como antes.
+//
 // No depende de la vista. Un documento nuevo es un editor nuevo, con su
 // propio caché.
 
@@ -51,7 +57,8 @@ import { resolverHoja, type Cable, type Componente, type Documento, type Extremo
 import type { ConsultaTrazado } from "../core/model/trazado";
 import { normalizarEtiqueta } from "../core/model/etiquetas";
 import { nombreDeFuente } from "../core/model/redes";
-import { contarAvisos, esAuxiliarNC, esFaseL, fasesNumeradasDe, otrasFasesR10, validar, type Aviso, type Regla } from "../core/model/validaciones";
+import type { EtiquetasDocumento } from "../core/model/etiquetasDocumento";
+import { contarAvisos, esAuxiliarNC, esFaseL, fasesNumeradasDe, otrasFasesR10, validar, type Aviso, type Externas, type Regla } from "../core/model/validaciones";
 import { buscarSimbolo, esBobina, type DefinicionSimbolo } from "../core/symbols";
 import type { BornesConCable } from "./bornesConCable";
 
@@ -369,6 +376,8 @@ export class AvisosHoja {
     private readonly hoja: RefHoja,
     private readonly bornesConCable: BornesConCable,
     opciones: OpcionesR11 = {},
+    /** Las etiquetas de todo el documento (I4b); sin ellas, solo esta hoja. */
+    private readonly etiquetasDoc: EtiquetasDocumento | null = null,
   ) {
     this.umbralR11 = opciones.umbral ?? UMBRAL_R11_EN_VIVO;
     this.programarR11 = opciones.programar ?? ((tramo) => setTimeout(tramo, 0));
@@ -388,11 +397,19 @@ export class AvisosHoja {
       this.cables.set(w.id, datosCable(w));
       if (w.desde.tipo === "libre" || w.hasta.tipo === "libre") this.ponerR8(w.id, true);
     }
+    // Recién armado ve todo el documento: lo que otras hojas tocaron antes ya está.
+    this.etiquetasDoc?.tomarSucias(h);
     this.calcularEtiquetas(h);
-    this.calcularR10();
+    this.calcularR10(h);
     this.ajustarVecinos();
     this.calcularR6(h);
     this.conContornoAntes.clear();
+  }
+
+  /** Lo de las otras hojas para `validar` (I4b); undefined si ninguna tiene algo que cuente. */
+  private externas(h: Hoja): Externas | undefined {
+    const d = this.etiquetasDoc;
+    return d && d.hayOtras(h) ? d.externas(h) : undefined;
   }
 
   /** Si hay un auxiliar NC con la etiqueta de una bobina (R6 puede dar algo). */
@@ -615,6 +632,7 @@ export class AvisosHoja {
       const g = this.comps.get(id);
       if (c && g ? this.mismoComponente(g, c) : !c && !g) continue;
       etiquetas = true;
+      this.etiquetasDoc?.reflejar(h, id, c);
       if (g) {
         this.sacarDeGrupo(id, g);
         this.sacarFase(id, g);
@@ -704,7 +722,7 @@ export class AvisosHoja {
         ids.add(id);
         contornos.add(id);
       }
-      for (const id of this.calcularR10()) {
+      for (const id of this.calcularR10(h)) {
         ids.add(id);
         contornos.add(id);
       }
@@ -722,6 +740,42 @@ export class AvisosHoja {
     for (const id of contornos) if (this.conContornoAntes.get(id) === this.conContorno(id)) contornos.delete(id);
     this.conContornoAntes.clear();
 
+    const cuenta = antes.errores !== this._errores || antes.avisos !== this._avisos;
+    if (ids.size === 0 && !cuenta) return SIN_CAMBIOS;
+    return { contornos, ids, cuenta };
+  }
+
+  /**
+   * Lo que cambió en otras hojas desde la última vez (I4b): R2, R4 y R5 de
+   * los grupos de etiqueta que tocaron, y R10; todo si se agregó, borró o
+   * movió una hoja. El editor lo llama al poner esta hoja a la vista: en una
+   * hoja que no se ve no se recalcula nada. Devuelve qué cambió, como
+   * `reflejar`.
+   */
+  ponerAlDiaOtras(): CambioAvisos {
+    const h = this.hojaActual();
+    const s = h ? this.etiquetasDoc?.tomarSucias(h) : null;
+    if (!h || !s) return SIN_CAMBIOS;
+    const antes = { errores: this._errores, avisos: this._avisos };
+    const ids = new Set<string>();
+    if (s.todas) {
+      for (const id of this.calcularEtiquetas(h)) ids.add(id);
+    } else if (s.etiquetas.size > 0) {
+      const recalcular = new Set<string>();
+      this.sumarGrupos(s.etiquetas, recalcular);
+      if (recalcular.size > 0) {
+        this._pasadasEtiqueta++;
+        // En el orden de la hoja: R4 nombra al primero del documento.
+        const lista = h.componentes.filter((c) => recalcular.has(c.id));
+        this._componentesEtiqueta += lista.length;
+        const nuevos = porId(validar({ ...h, componentes: lista, cables: [] }, ETIQUETA, this.externas(h)));
+        for (const c of lista) if (this.ponerEtiqueta(c.id, nuevos.get(c.id) ?? NINGUNO)) ids.add(c.id);
+      }
+    }
+    if (s.todas || s.r10) for (const id of this.calcularR10(h)) ids.add(id);
+    const contornos = new Set<string>();
+    for (const id of ids) if (this.conContornoAntes.has(id) && this.conContornoAntes.get(id) !== this.conContorno(id)) contornos.add(id);
+    this.conContornoAntes.clear();
     const cuenta = antes.errores !== this._errores || antes.avisos !== this._avisos;
     if (ids.size === 0 && !cuenta) return SIN_CAMBIOS;
     return { contornos, ids, cuenta };
@@ -796,7 +850,7 @@ export class AvisosHoja {
   private calcularEtiquetas(h: Hoja): Set<string> {
     this._pasadasEtiqueta++;
     this._componentesEtiqueta += h.componentes.length;
-    const nuevos = porId(validar(h, ETIQUETA));
+    const nuevos = porId(validar(h, ETIQUETA, this.externas(h)));
     const cambiados = new Set<string>();
     for (const id of [...this.etiqueta.keys()]) if (!nuevos.has(id) && this.ponerEtiqueta(id, NINGUNO)) cambiados.add(id);
     for (const [id, l] of nuevos) if (this.ponerEtiqueta(id, l)) cambiados.add(id);
@@ -852,7 +906,7 @@ export class AvisosHoja {
       }
     }
     this._componentesEtiqueta += lista.length;
-    const nuevos = porId(validar({ ...h, componentes: lista, cables: [] }, ETIQUETA));
+    const nuevos = porId(validar({ ...h, componentes: lista, cables: [] }, ETIQUETA, this.externas(h)));
     for (const c of lista) if (this.ponerEtiqueta(c.id, nuevos.get(c.id) ?? NINGUNO)) cambiados.add(c.id);
     return cambiados;
   }
@@ -860,8 +914,9 @@ export class AvisosHoja {
   // ── R10 ────────────────────────────────────────────────────────────────
 
   /** R10 de las Fases «L» (pocas): todas, con cada cambio de etiquetas. Devuelve los ids cuyo R10 cambió. */
-  private calcularR10(): Set<string> {
-    const otras = otrasFasesR10((n) => this.numeradas.has(n));
+  private calcularR10(h: Hoja): Set<string> {
+    const ext = this.fasesL.size > 0 ? this.externas(h) : undefined;
+    const otras = otrasFasesR10((n) => this.numeradas.has(n) || (ext?.numerada(n) ?? false));
     const cambiados = new Set<string>();
     for (const id of [...this.r10.keys()]) if (!this.fasesL.has(id) && this.ponerR10(id, undefined)) cambiados.add(id);
     for (const id of this.fasesL) {

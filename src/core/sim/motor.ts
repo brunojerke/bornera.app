@@ -1138,7 +1138,8 @@ export type Entrada = { readonly ok: true; readonly sim: Simulacion } | { readon
 /**
  * Entrar a Simular con una hoja (D4-A): solo los errores lo impiden (hoy, R4
  * con una bobina, una lámpara o un símbolo desconocido) y se devuelven. Si no,
- * arma la netlist y arranca. No cambia la hoja.
+ * arma la netlist y arranca. No cambia la hoja. Desde I4b la app pasa todas
+ * las hojas unidas (`hojasUnidas`): R4 y la netlist son de todo el documento.
  *
  * `marcar` (T32, S-A) se llama al terminar R4 y al terminar la netlist: así
  * S1 mide cada parte de esta misma entrada (la de F5) sin que el motor lea

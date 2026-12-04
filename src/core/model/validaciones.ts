@@ -38,6 +38,12 @@
 // - R11 (T29). Conexión aparente que ya está en la hoja. Necesita la
 //   geometría: no la da `validar` sino `avisosR11` (src/core/model/aparentes.ts).
 //
+// Por documento (I4b, docs/plan-I4b.md): con `externas` (lo de las otras
+// hojas), R2, R4, R5 y R10 miran todo el documento, como si las hojas fueran
+// una (`hojasUnidas`): la misma etiqueta es lo mismo en todas. R1, R3 y R6 a
+// R9 siguen siendo de cada hoja (un cable no sale de su hoja). Sin etiqueta,
+// nada se asocia, tampoco entre hojas.
+//
 // `validar(hoja, reglas)` con un subconjunto da lo mismo que filtrar el
 // resultado completo: cada regla se decide sola (R5 mira la condición de R4
 // aunque R4 no se pida).
@@ -67,8 +73,12 @@ export type Aviso =
   | { readonly regla: "R2"; readonly severidad: "aviso"; readonly id: string; readonly etiqueta: string; readonly termico?: true; readonly rele?: true }
   /** `nombre`: el del símbolo ("Bobina de contactor"). */
   | { readonly regla: "R3"; readonly severidad: "aviso"; readonly id: string; readonly nombre: string }
-  /** `otro`: el nombre del símbolo de otro titular del grupo (el primero en la hoja; del mismo tipo, si es aviso). */
-  | { readonly regla: "R4"; readonly severidad: Severidad; readonly id: string; readonly etiqueta: string; readonly otro: string }
+  /**
+   * `otro`: el nombre del símbolo de otro titular del grupo (el primero en el
+   * documento; del mismo tipo, si es aviso). `hoja`: la de ese otro, contada
+   * desde 0, si está en otra hoja (I4b).
+   */
+  | { readonly regla: "R4"; readonly severidad: Severidad; readonly id: string; readonly etiqueta: string; readonly otro: string; readonly hoja?: number }
   /** `nombre`: el del símbolo marcado; `de`: lo que nombra ese prefijo ("bobina"). */
   | { readonly regla: "R5"; readonly severidad: "aviso"; readonly id: string; readonly etiqueta: string; readonly nombre: string; readonly de: string }
   | { readonly regla: "R6"; readonly severidad: "aviso"; readonly id: string; readonly etiqueta: string }
@@ -79,6 +89,38 @@ export type Aviso =
   | { readonly regla: "R10"; readonly severidad: "aviso"; readonly id: string; readonly otras: string }
   /** `tipo`: el del conflicto (`TipoAparente`); `x`, `y`: dónde se marca. */
   | { readonly regla: "R11"; readonly severidad: "aviso"; readonly id: string; readonly tipo: TipoAparente; readonly x: number; readonly y: number };
+
+/**
+ * Un componente de otra hoja con etiqueta (I4b), para las reglas que miran
+ * todo el documento: una bobina, un relé térmico, un relé de fases o de
+ * sobrecorriente (R2) o un titular (R4 y R5).
+ */
+export interface Externo {
+  /** Su hoja, contada desde 0. */
+  readonly hoja: number;
+  readonly tipo: string;
+  readonly def: DefinicionSimbolo | undefined;
+}
+
+/**
+ * Lo que `validar` necesita de las otras hojas del documento (I4b): R2, R4,
+ * R5 y R10 son por documento. Sin esto, `validar` mira solo la hoja (una
+ * hoja sola, los bancos). Con esto, da lo mismo que `validar` sobre las
+ * hojas unidas (`hojasUnidas`), salvo que R4 anota en `hoja` la del otro.
+ */
+export interface Externas {
+  /** La hoja que se valida, contada desde 0: R4 ordena el grupo por hoja. */
+  readonly hoja: number;
+  /**
+   * Los de las otras hojas con la etiqueta `e` (normalizada, no vacía), en el
+   * orden del documento: por hoja y, en cada una, en su orden. Vacío si no hay.
+   */
+  conEtiqueta(e: string): readonly Externo[];
+  /** Alguna otra hoja tiene esa fase numerada, L1, L2 o L3 (R10). */
+  numerada(fase: string): boolean;
+}
+
+const SIN_EXTERNOS: readonly Externo[] = [];
 
 /** Los conflictos de `problemasTrazado` y `problemasComponente` que son conexiones aparentes (R11). */
 export type TipoAparente = "borne" | "borneBorne" | "borneSuelto" | "cruce" | "cuerpo" | "cuerpoCuerpo" | "encimado" | "suelto" | "toca";
@@ -204,22 +246,44 @@ interface Datos {
   e: string;
 }
 
-/** R4 de un componente: con qué severidad y a quién nombra. */
+/** R4 de un componente: con qué severidad y a quién nombra (`hoja`: la del otro, si está en otra). */
 interface Repetida {
   severidad: Severidad;
   otro: string;
+  hoja?: number;
 }
 
 const clave = (comp: string, borne: string) => `${comp}\u0000${borne}`;
+
+/** Lo que sigue R2 por la etiqueta: una bobina, un relé térmico, o un relé de fases o de sobrecorriente. */
+const esTermico = (def: DefinicionSimbolo | undefined) => def?.tipo === TIPO_RELE_TERMICO;
+const esRele = (def: DefinicionSimbolo | undefined) => def !== undefined && TIPOS_RELE.has(def.tipo);
+
+/**
+ * Si un componente con etiqueta cuenta para las otras hojas (I4b, `Externo`):
+ * una bobina, un relé térmico, un relé de fases o de sobrecorriente, o un
+ * titular. Los seguidores no: nada los busca por la etiqueta.
+ */
+export function cuentaEntreHojas(def: DefinicionSimbolo | undefined): boolean {
+  return esBobina(def) || esTermico(def) || esRele(def) || esTitular(def);
+}
+
+/** Alguno de `externos` cumple `es` (R2 en otra hoja, I4b). */
+function hayExterno(externos: readonly Externo[], es: (def: DefinicionSimbolo | undefined) => boolean): boolean {
+  for (const x of externos) if (es(x.def)) return true;
+  return false;
+}
 
 /**
  * Los avisos de la hoja, en un orden fijo: primero los componentes, en el
  * orden de la hoja (y en cada uno, por regla; los de R7, por borne en el
  * orden de su definición); después los cables (R8), en el orden de la hoja.
  * Con `reglas`, solo esas: da lo mismo que filtrar el resultado completo.
+ * Con `externas` (I4b), R2, R4, R5 y R10 miran también las otras hojas.
  */
-export function validar(hoja: Hoja, reglas: Iterable<Regla> = TODAS): Aviso[] {
+export function validar(hoja: Hoja, reglas: Iterable<Regla> = TODAS, externas?: Externas): Aviso[] {
   const activas = new Set(reglas);
+  const deOtras = (e: string): readonly Externo[] => (externas ? externas.conEtiqueta(e) : SIN_EXTERNOS);
   const datos: Datos[] = hoja.componentes.map((c) => ({ c, def: buscarSimbolo(c.tipo), e: normalizarEtiqueta(c.etiqueta) }));
 
   // Una pasada: las etiquetas de las bobinas y los titulares por etiqueta.
@@ -231,8 +295,8 @@ export function validar(hoja: Hoja, reglas: Iterable<Regla> = TODAS): Aviso[] {
     const { def, e } = datos[i]!;
     if (e === "") continue;
     if (esBobina(def)) etiquetasBobina.add(e);
-    else if (def?.tipo === TIPO_RELE_TERMICO) etiquetasTermico.add(e);
-    else if (def !== undefined && TIPOS_RELE.has(def.tipo)) etiquetasRele.add(e);
+    else if (esTermico(def)) etiquetasTermico.add(e);
+    else if (esRele(def)) etiquetasRele.add(e);
     if (esTitular(def)) {
       let lista = titulares.get(e);
       if (!lista) titulares.set(e, (lista = []));
@@ -241,13 +305,13 @@ export function validar(hoja: Hoja, reglas: Iterable<Regla> = TODAS): Aviso[] {
   }
 
   // R4 (y la condición de R5): se decide por grupo.
-  const repetidas = activas.has("R4") || activas.has("R5") ? titularesRepetidos(datos, titulares) : new Map<number, Repetida>();
+  const repetidas = activas.has("R4") || activas.has("R5") ? titularesRepetidos(datos, titulares, externas) : new Map<number, Repetida>();
   const marcadosR6 = activas.has("R6") ? ncEnSuRama(hoja, datos, etiquetasBobina) : new Set<string>();
   let otrasR10 = "";
   if (activas.has("R10")) {
     const numeradas = new Set<string>();
     for (const { c, e } of datos) for (const f of fasesNumeradasDe(c.tipo, e)) numeradas.add(f);
-    otrasR10 = otrasFasesR10((n) => numeradas.has(n));
+    otrasR10 = otrasFasesR10((n) => numeradas.has(n) || (externas?.numerada(n) ?? false));
   }
 
   let conCable: Set<string> | null = null;
@@ -264,14 +328,21 @@ export function validar(hoja: Hoja, reglas: Iterable<Regla> = TODAS): Aviso[] {
     const id = c.id;
     if (activas.has("R1") && def !== undefined && esSeguidor(def) && e === "") avisos.push({ regla: "R1", severidad: "aviso", id });
     if (activas.has("R2") && e !== "") {
-      if (sigueABobina(def) && !etiquetasBobina.has(e)) avisos.push({ regla: "R2", severidad: "aviso", id, etiqueta: e });
-      else if (def?.accionamiento === "termico" && !etiquetasTermico.has(e)) avisos.push({ regla: "R2", severidad: "aviso", id, etiqueta: e, termico: true });
-      else if (def?.accionamiento === "rele" && !etiquetasRele.has(e)) avisos.push({ regla: "R2", severidad: "aviso", id, etiqueta: e, rele: true });
+      if (sigueABobina(def)) {
+        if (!etiquetasBobina.has(e) && !hayExterno(deOtras(e), esBobina)) avisos.push({ regla: "R2", severidad: "aviso", id, etiqueta: e });
+      } else if (def?.accionamiento === "termico") {
+        if (!etiquetasTermico.has(e) && !hayExterno(deOtras(e), esTermico)) avisos.push({ regla: "R2", severidad: "aviso", id, etiqueta: e, termico: true });
+      } else if (def?.accionamiento === "rele") {
+        if (!etiquetasRele.has(e) && !hayExterno(deOtras(e), esRele)) avisos.push({ regla: "R2", severidad: "aviso", id, etiqueta: e, rele: true });
+      }
     }
     const prefijo = prefijoDe(def);
     if (activas.has("R3") && prefijo !== null && e === "") avisos.push({ regla: "R3", severidad: "aviso", id, nombre: def!.nombre });
     const repetida = repetidas.get(i);
-    if (activas.has("R4") && repetida) avisos.push({ regla: "R4", severidad: repetida.severidad, id, etiqueta: e, otro: repetida.otro });
+    if (activas.has("R4") && repetida) {
+      const { severidad, otro, hoja: otraHoja } = repetida;
+      avisos.push(otraHoja === undefined ? { regla: "R4", severidad, id, etiqueta: e, otro } : { regla: "R4", severidad, id, etiqueta: e, otro, hoja: otraHoja });
+    }
     if (activas.has("R5") && prefijo !== null && repetida?.severidad !== "error") {
       const m = NUMERADA.exec(e);
       const de = m && m[1] !== prefijo ? NOMBRES_PREFIJO.get(m[1]!) : undefined;
@@ -298,29 +369,65 @@ export function validar(hoja: Hoja, reglas: Iterable<Regla> = TODAS): Aviso[] {
  * `datos` → severidad y el nombre del otro. Error en todos si en el grupo
  * hay alguno que no es un contacto a mano. Si son todos contactos a mano,
  * aviso solo en los que comparten tipo con otro (NA y NC juntos se permiten).
+ * Con `externas` (I4b), el grupo suma los titulares de las otras hojas, en
+ * el orden del documento (los de las hojas de antes, los de esta, los de
+ * después): el otro que se nombra es el primero del documento.
  */
-function titularesRepetidos(datos: readonly Datos[], titulares: ReadonlyMap<string, readonly number[]>): Map<number, Repetida> {
-  const nombre = (i: number) => datos[i]!.def?.nombre ?? NOMBRE_DESCONOCIDO;
+function titularesRepetidos(datos: readonly Datos[], titulares: ReadonlyMap<string, readonly number[]>, externas?: Externas): Map<number, Repetida> {
   const salida = new Map<number, Repetida>();
-  for (const grupo of titulares.values()) {
-    if (grupo.length < 2) continue;
-    if (!grupo.every((i) => esContactoManual(datos[i]!.def))) {
-      for (const i of grupo) salida.set(i, { severidad: "error", otro: nombre(grupo[0] === i ? grupo[1]! : grupo[0]!) });
+  for (const [e, grupo] of titulares) {
+    const externos = externas ? externas.conEtiqueta(e) : SIN_EXTERNOS;
+    if (externos.length === 0) {
+      if (grupo.length >= 2) repetidosDeGrupo(grupo.map((i) => miembroLocal(datos, i)), salida);
       continue;
     }
-    const porTipo = new Map<string, number[]>();
-    for (const i of grupo) {
-      const tipo = datos[i]!.c.tipo;
-      let lista = porTipo.get(tipo);
-      if (!lista) porTipo.set(tipo, (lista = []));
-      lista.push(i);
-    }
-    for (const mismos of porTipo.values()) {
-      if (mismos.length < 2) continue;
-      for (const i of mismos) salida.set(i, { severidad: "aviso", otro: nombre(mismos[0] === i ? mismos[1]! : mismos[0]!) });
-    }
+    const miembros: Miembro[] = [];
+    for (const x of externos) if (x.hoja < externas!.hoja && esTitular(x.def)) miembros.push(miembroExterno(x));
+    for (const i of grupo) miembros.push(miembroLocal(datos, i));
+    for (const x of externos) if (x.hoja > externas!.hoja && esTitular(x.def)) miembros.push(miembroExterno(x));
+    if (miembros.length >= 2) repetidosDeGrupo(miembros, salida);
   }
   return salida;
+}
+
+/** Un titular de un grupo de R4: de esta hoja (`local`, su índice en `datos`) o de otra (`hoja`). */
+interface Miembro {
+  local: number | null;
+  hoja: number | undefined;
+  tipo: string;
+  def: DefinicionSimbolo | undefined;
+}
+
+function miembroLocal(datos: readonly Datos[], i: number): Miembro {
+  const d = datos[i]!;
+  return { local: i, hoja: undefined, tipo: d.c.tipo, def: d.def };
+}
+
+function miembroExterno(x: Externo): Miembro {
+  return { local: null, hoja: x.hoja, tipo: x.tipo, def: x.def };
+}
+
+/** R4 de los titulares de esta hoja en un grupo de dos o más, en el orden del documento. */
+function repetidosDeGrupo(grupo: readonly Miembro[], salida: Map<number, Repetida>): void {
+  const otroDe = (lista: readonly Miembro[], m: Miembro, severidad: Severidad): Repetida => {
+    const o = lista[0] === m ? lista[1]! : lista[0]!;
+    const otro = o.def?.nombre ?? NOMBRE_DESCONOCIDO;
+    return o.hoja === undefined ? { severidad, otro } : { severidad, otro, hoja: o.hoja };
+  };
+  if (!grupo.every((m) => esContactoManual(m.def))) {
+    for (const m of grupo) if (m.local !== null) salida.set(m.local, otroDe(grupo, m, "error"));
+    return;
+  }
+  const porTipo = new Map<string, Miembro[]>();
+  for (const m of grupo) {
+    let lista = porTipo.get(m.tipo);
+    if (!lista) porTipo.set(m.tipo, (lista = []));
+    lista.push(m);
+  }
+  for (const mismos of porTipo.values()) {
+    if (mismos.length < 2) continue;
+    for (const m of mismos) if (m.local !== null) salida.set(m.local, otroDe(mismos, m, "aviso"));
+  }
 }
 
 /**
@@ -382,10 +489,13 @@ export function hayCandidatosR6(hoja: Hoja): boolean {
  * Etiqueta repetida (T17, D-manuales B): "Otra bobina de contactor ya se
  * llama K1.", con el nombre del símbolo del otro titular. El artículo sale de
  * la primera palabra del nombre: "Otra" si termina en "a" (bobina, lámpara),
- * "Otro" si no (pulsador, símbolo). Es el texto de R4.
+ * "Otro" si no (pulsador, símbolo). Es el texto de R4. Con `hoja` (la del
+ * otro, contada desde 0, si está en otra hoja; I4b): "… ya se llama K1 en
+ * la hoja 2.", por número, como las referencias (D15 A).
  */
-export function textoRepetida(nombreOtro: string, etiqueta: string): string {
-  return `${esFemenino(nombreOtro) ? "Otra" : "Otro"} ${enMinuscula(nombreOtro)} ya se llama ${etiqueta}.`;
+export function textoRepetida(nombreOtro: string, etiqueta: string, hoja?: number): string {
+  const donde = hoja === undefined ? "" : ` en la hoja ${hoja + 1}`;
+  return `${esFemenino(nombreOtro) ? "Otra" : "Otro"} ${enMinuscula(nombreOtro)} ya se llama ${etiqueta}${donde}.`;
 }
 
 /** R11: qué se ve, en presente (los mensajes de la previa van en condicional). */
@@ -415,7 +525,7 @@ export function textoAviso(a: Aviso): string {
     case "R3":
       return `${a.nombre} sin etiqueta.`;
     case "R4":
-      return textoRepetida(a.otro, a.etiqueta);
+      return textoRepetida(a.otro, a.etiqueta, a.hoja);
     case "R5":
       return `${a.etiqueta} es nombre de ${a.de} y esto es ${esFemenino(a.nombre) ? "una" : "un"} ${enMinuscula(a.nombre)}.`;
     case "R6":

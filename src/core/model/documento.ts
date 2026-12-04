@@ -101,6 +101,26 @@ export function indiceDeHoja(doc: Documento, ref: RefHoja): number {
   return typeof ref === "number" ? ref : doc.hojas.indexOf(ref);
 }
 
+/**
+ * Las hojas del documento como una sola (I4b): los componentes y los cables
+ * de cada hoja, una detrás de otra, en el orden de las hojas. Con una hoja,
+ * esa misma hoja, sin copiar: la netlist y los avisos salen idénticos. Unir
+ * no mezcla nada: los ids son únicos en todo el documento y cada cable une
+ * solo cosas de su hoja (`deserializar`); entre hojas unen los nombres
+ * (fuentes, bobina y contactos, térmico y auxiliares). Es para entrar a
+ * Simular y para los tests, no para cada cuadro.
+ */
+export function hojasUnidas(doc: Pick<Documento, "hojas">): Hoja {
+  if (doc.hojas.length === 1) return doc.hojas[0]!;
+  const componentes: Componente[] = [];
+  const cables: Cable[] = [];
+  for (const h of doc.hojas) {
+    for (const c of h.componentes) componentes.push(c);
+    for (const w of h.cables) cables.push(w);
+  }
+  return { nombre: "", componentes, cables };
+}
+
 /** Busca un componente por id en todas las hojas. */
 export function buscarComponente(doc: Documento, id: string): Componente | undefined {
   for (const hoja of doc.hojas) {

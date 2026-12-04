@@ -10,7 +10,8 @@ import { consultaHoja, consultaSuperpuesta, problemasTrazado } from "../core/mod
 import { validar } from "../core/model/validaciones";
 import { armarNetlist } from "../core/sim/netlist";
 import { entrarSimulacion, pulsar, soltar, type Simulacion } from "../core/sim/motor";
-import { bancoPotencia, POTENCIA } from "./bancoPotencia";
+import { hojasUnidas } from "../core/model/documento";
+import { bancoPotencia, POTENCIA, potenciaEnHojas } from "./bancoPotencia";
 
 const banco = bancoPotencia();
 const hoja = banco.doc.hojas[0]!;
@@ -135,5 +136,20 @@ describe("bancoPotencia", () => {
     const m = banco.inversiones[3]!;
     soltar(pulsar(entrar(), m.s1), m.s1);
     expect(serializar(banco.doc)).toBe(antes);
+  });
+});
+
+describe("escena de potencia en 4 hojas (I4b, S12)", () => {
+  it("las mismas celdas enteras en 4 hojas de ~500; unidas, la hoja de S6 y la misma netlist", () => {
+    const una = bancoPotencia().doc.hojas[0]!;
+    const { doc, porHoja } = potenciaEnHojas(4);
+    expect(porHoja).toEqual([504, 504, 504, 488]);
+    expect(doc.hojas.map((h) => h.nombre)).toEqual(["Hoja 1", "Hoja 2", "Hoja 3", "Hoja 4"]);
+    const unidas = hojasUnidas(doc);
+    expect(unidas.componentes).toEqual(una.componentes);
+    expect(unidas.cables).toEqual(una.cables);
+    expect(armarNetlist(unidas)).toEqual(armarNetlist(una));
+    // Cada hoja, válida por su cuenta (ningún cable sale de su hoja).
+    for (const h of doc.hojas) expect(validarHoja(h)).toEqual([]);
   });
 });

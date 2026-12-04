@@ -20,6 +20,30 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - Al final, el banco mide la copia de recuperación con 2000 + 3030 cables (F1 de T23), con la misma medición que «Medir la copia (F1)». En Chrome es informativa: F1 se juzga en WebView2 (`tests/bench/f1-webview2.mjs`).
 - **Escena oficial nueva desde `codosBanco` (2026-11-22).** La escena con cables (2000 + 3030) se tiende entera como W: 0 conexiones aparentes (antes 10 250) y ningún cable entra por el cuerpo (antes 1670). La usan B1–B14, B16, F1–F3 y S5, `npm run bench` (escenarios con cables), F1 de T23 y los `*-node.mjs`. **Un ABBA de un commit desde este contra uno anterior no compara la misma escena: se juzga con el criterio J-A** (`docs/plan-codosBanco.md`): B15 y S1–S4 con la regla de siempre (son el control); las filas con la escena, solo por su tope en A, y A − B informa.
 
+## Redes entre hojas, motor y sesión (fase Interfaz, I4b1) — 2026-12-04
+
+**Criterio escrito antes de medir** (`docs/plan-I4b.md` §8): ABBA en WebView2, `probar-webview2.mjs --exe=A,B --interfaz --base-interfaz`, 3 bloques, fría + caliente, A = I4b1, B = `c1cbacc`. B1–B16, S1–S11 y P2 con la regla de I4a (pico aislado: una repetición; si no pasa, frenar y avisar). Fila nueva **S12** (entrar a Simular con la escena de S6 en 4 hojas, hasta nítido) con la regla de S6: mediana ≤ 54,5, máx. ≤ 60,0 aparte; y S12 ≤ 1,5 × S6 de A. `netlist-node`: máx. de A ≤ B + máx(1 ms, 10 %); el tope de 5 ms informa.
+
+**Cómo se midió:** A `e5c1f6a7…` (árbol de I4b1); B `8bb4fdeb…` (`c1cbacc`, worktree sin editar con `npm ci`, `svelte-kit sync` y el `target` del repo). Los dos `tauri build --no-bundle` con `0.1.8-alpha.1`. Edge 158, sin `msedge`, otra Bornera ni el servidor de desarrollo (6 `msedgewebview2` de otras apps). S12: la escena de S6 en 4 hojas con celdas enteras (504, 504, 504 y 488), desde la Hoja 1.
+
+**1.ª (14:05–14:15): no pasa la no regresión de S6** (B 17,4 → A 19,9; límite 19,2). B2 2.º 10,3 → 11,3 «sube»: por la regla de T37 decide B2 1.º (10,0 → 10,3, igual). Lo demás pasa. En S6, la mediana de las 5 entradas de cada corrida caliente da lo mismo (A ~16,0, B ~15,6); suben los máximos, con picos sueltos en partes distintas (un cuadro de 15,0, una netlist de 8,6). Con una hoja, el camino de S6 es el mismo trabajo que en `c1cbacc`.
+
+**Repetición (14:16–14:26): no pasa B5 2.º** (2,3 → 3,5; rango B 2,0–6,9, A 2,0–3,8). En la 1.ª, la misma fila dio 3,5 → 2,5 «igual» (B 2,2–4,4, A 2,0–3,9). Es el máximo de 3 deshacer de «Pegar 500», ruidoso también en I4a. Pasan S6 (17,6 → 18,3; límite 19,3) y todo lo demás.
+
+**Juicio de Bruno:** «ABBA vs c1cbacc: ninguna tanda pasa completa (1.ª S6 máx, repetición B5 2.º); medianas iguales, B5 2.º fila ruidosa conocida (I4a), diff sin I4b en el camino de deshacer → causa supuesta: ruido (criterio I2)».
+
+| Fila | 1.ª | Repetición | Límite |
+|---|---|---|---|
+| S12 máx. | 13,4 (máx. 14,7) | 13,5 (máx. 14,0) | tope 54,5 (máx. 60,0) |
+| S12 ≤ 1,5 × S6 de A | 13,4 ≤ 29,8 | 13,5 ≤ 27,4 | — |
+| S12 desglose (mediana) | R4 0,7 · netlist 3,6 · iniciar 1,0 · cuadro 8,4 | R4 0,8 · netlist 3,5 · iniciar 1,0 · cuadro 8,3 | informa |
+| S6 máx. (B → A) | 17,4 → 19,9 | 17,6 → 18,3 | B + máx(1, 10 %) |
+| S11a / S11b (A) | 53,5 / 25,9 | 52,4 / 25,3 | 181,8 / 54,5 |
+| B5 2.º (B → A) | 3,5 → 2,5 | 2,3 → 3,5 | regla D6b-C |
+| P2 (B → A) | 154,4 → 147,8 | 144,6 → 146,6 | B + máx(1, 10 %) |
+
+**`netlist-node` (Node, 3 procesos × 5, intercalados B, A, B, A):** máx. de `armarNetlist` A 5,58 y 5,75 ms contra B 7,93 y 6,79 (pasa); medianas 4,48–4,51 contra 4,51–4,54. El tope de 5 ms sigue sin entrar, igual que en B: I4b no lo empeora. Unir 4 hojas de 500 (`hojasUnidas`, fila nueva que informa): mediana 0,05 ms, máx. 0,07 ms (supuesto del plan: < 0,5 ms).
+
 ## Pestañas de hojas (fase Interfaz, I4a) — 2026-12-04
 
 **Criterio escrito antes de medir** (`docs/plan-I4a.md` §2.7): ABBA en WebView2, `probar-webview2.mjs --exe=A,B --interfaz --base-interfaz`, 3 bloques, fría + caliente. B1–B16, S1–S10 y P2 con la regla de I3. Filas nuevas: **S11a** (primera visita a una hoja de 2000 + cables, hasta nítido) con la regla de S6, tope 181,8 (máx. 200,0 aparte); **S11b** (volver a esa hoja) con la regla de S1: mediana de las calientes ≤ 54,5 y máx. ≤ 59,95, deciden las dos; contra S1 de B, informa. Memoria D13 con `memoria-hojas.mjs`: si una sube más de 50 %, frenar. Pico aislado: una repetición.

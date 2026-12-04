@@ -131,6 +131,8 @@
   // ── Hojas (I4a) ──────────────────────────────────────────────────────────
   /** Las pestañas: nombres y la hoja a la vista; null en las escenas del banco. */
   let hojas = $state.raw<EstadoHojas | null>(null);
+  /** Las hojas con una protección disparada en Simular (I4b): su pestaña lleva una marca fija. */
+  let hojasDisparadas = $state.raw<readonly number[]>([]);
   /** El diálogo de borrar una hoja con componentes; null si no hay. */
   let borrandoHoja = $state.raw<{ indice: number; nombre: string; componentes: number; cables: number } | null>(null);
 
@@ -661,13 +663,14 @@
       return;
     }
     // Ctrl+AvPág y Ctrl+RePág (I4a): la hoja siguiente o la anterior, sin dar la
-    // vuelta. Solo en Editar, viendo el documento, sin diálogo ni gesto. La
-    // tecla es siempre nuestra (el navegador cambiaría de pestaña).
+    // vuelta. Viendo el documento, sin diálogo ni gesto; también en Simular
+    // (I4b: la simulación es de todas las hojas). La tecla es siempre nuestra
+    // (el navegador cambiaría de pestaña).
     const sentido = atajoHoja(e);
     if (sentido) {
       e.preventDefault();
       const i = hojaVecina(hojas, sentido);
-      if (i !== null && modo === "editar" && !hayModal() && !(lienzo?.enGesto() ?? false)) elegirHoja(i);
+      if (i !== null && !hayModal() && !(lienzo?.enGesto() ?? false)) elegirHoja(i);
       return;
     }
     // D15-C: en la app compilada, Ctrl+R, Ctrl+F5 y Mayús+F5 no recargan (se
@@ -765,6 +768,7 @@
       <Lienzo
         bind:this={lienzo}
         bind:hojas
+        bind:hojasDisparadas
         bind:zoom
         bind:cursor
         bind:colocando
@@ -795,6 +799,7 @@
           nombres={hojas.nombres}
           activa={hojas.activa}
           bloqueado={modo === "simular"}
+          disparadas={hojasDisparadas}
           onelegir={elegirHoja}
           onagregar={agregarHoja}
           onrenombrar={(i, nombre) => lienzo.renombrarHoja(i, nombre)}

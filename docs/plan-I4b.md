@@ -13,3 +13,27 @@
 9. **Tests:** unión, conflictos, sin etiqueta, Simular con pestaña cambiada y 0 cuadros ocultos, marca de pestaña, 0.1.7. I4b2: referencias, renombrar entre hojas; humo `i4b-redes.mjs` (pulsar en la 1 y ver la 2, K1 doble).
 10. **Partir:** I4b1 = 1–4, 6–8 (`sim/`, avisos, sesión); I4b2 = 5 y humo. Commit y ABBA cada una.
 11. **Decidido:** hoja por número `2:` (D15); contacto sin texto en el lienzo; disparo oculto sin parpadeo.
+
+## 12. I4b1, durante la tarea (2026-12-04)
+- **Supuestos probados:** contacto sin etiqueta en reposo, también con una bobina sin etiqueta con tensión (`sim/hojas.test.ts`); unir 4 hojas de 500, mediana 0,05 ms y máx. 0,06 ms en Node (`netlist-node.mjs`, fila nueva que informa).
+- `hojasUnidas` concatena componentes y cables en el orden de las hojas; con una sola devuelve la misma hoja: un archivo de una hoja (corpus `formato-v1` y los `.brn` de la 0.1.3 a la 0.1.7) simula exactamente como en `c1cbacc` (`tests/circuitos/hojas-v1.test.ts`).
+- `EtiquetasDocumento`: guarda solo lo que cuenta entre hojas (bobinas, térmicos, relés, titulares y fases numeradas); cada cambio anota en las otras hojas las etiquetas tocadas, y la hoja que no se ve las recalcula al volver (`ponerAlDiaOtras`). Un comando de hoja lo rearma. 600 cambios al azar: igual que rearmado.
+- R4 entre hojas nombra la hoja del otro: «Otra bobina de contactor ya se llama K1 en la hoja 2.» (aviso con `hoja`, contada desde 0).
+- Prueba al azar (`hojas-azar.test.ts`, semilla 4402): `prueba-hojas.ts` corta las redes con una fuente y une cada parte con todas las fuentes de su red (si estaba en corto, la parte también); las demás redes van enteras a una hoja. R10 entre hojas no sale al azar (no hay Fase «L»): test explícito.
+- La sesión pasa al editor que entra (`conectarSimulacion`); el que sale vuelve a su dibujo de Editar. Un disparo en otra hoja no pide cuadros ni parpadeo; al verla, contorno fijo. Ctrl+AvPág anda en Simular.
+- S12 (`medirS12`): la escena de S6 en 4 hojas con celdas enteras (504, 504, 504 y 488; `potenciaEnHojas`), entrando desde la Hoja 1 con `medirEntrada`, como S6: unidas, la misma netlist que S6.
+- Humo `i4a-hojas` §9: sin «Simulando solo», las pestañas andan en Simular y Ctrl+AvPág cambia de hoja con la misma sesión. Una corrida dio 1 MAL en §11 (no llegó `Inspector.targetCrashed`); la repetición, 55 de 55.
+
+## 13. I4b1, ABBA contra `c1cbacc` (2026-12-04): ninguna tanda pasa completa; Bruno lo da por ruido
+- A `e5c1f6a7…`, B `8bb4fdeb…` (worktree de `c1cbacc`). Detalle en `docs/bench.md`.
+- **1.ª:** no pasa la no regresión de S6 (17,4 → 19,9; límite 19,2): suben los máximos con picos sueltos; las medianas de cada corrida, iguales. B2 2.º «sube» y por T37 solo informa.
+- **Repetición:** S6 pasa (17,6 → 18,3); no pasa B5 2.º (2,3 → 3,5), que en la 1.ª dio 3,5 → 2,5.
+- **S12 pasa en las dos:** 13,4 y 13,5 (tope 54,5); ≤ 1,5 × S6 de A. `netlist-node` pasa (A 5,58 y 5,75 contra B 7,93 y 6,79); unir 4 × 500, 0,05 ms.
+- Por la regla (una repetición; si no pasa, frenar) decidió Bruno: «ABBA vs c1cbacc: ninguna tanda pasa completa (1.ª S6 máx, repetición B5 2.º); medianas iguales, B5 2.º fila ruidosa conocida (I4a), diff sin I4b en el camino de deshacer → causa supuesta: ruido (criterio I2)». Se cierra I4b1.
+- **Verificado:** 8000 casos al azar, 0 diferencias (7902 con varias hojas, 4639 con corto entre hojas, 2485 con disparo entre hojas).
+- **También verificado:** `npm test` 3392 (151 archivos), check sin errores, `cargo test` 7, acentos vacíos, humo 1585 de 1586: el MAL era la lista de filas de `i1b-probar-interfaz` sin S12 (arreglada, 13 de 13). `i4a-hojas` falló una vez en §11, cortar y recuperar (no llegó `Inspector.targetCrashed`); repetido, 55 de 55.
+
+## 14. Cierre de I4b1 (2026-12-04)
+- **Hecho:** puntos 1–4 y 6–8: unión por nombre entre hojas, R2, R4, R5 y R10 por documento (K1 repetida entre hojas no simula), sesión única con la marca fija en la pestaña con disparo (punto 4, D-I4b-5 A), `.brn` sin cambios, prueba al azar y S12.
+- **Para I4b2:** referencias cruzadas entre hojas (punto 5), renombrar la bobina con contactos en otras hojas, humo `i4b-redes.mjs` (pulsar en la 1 y ver la 2, K1 doble, la marca de la pestaña) y su ABBA.
+- **Pendiente para C1 (netbook):** S12 con el tope de la netbook (300 ms).

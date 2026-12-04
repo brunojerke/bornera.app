@@ -8,6 +8,11 @@
 // Si no entra, no pasa (código de salida 1) y se informa la causa; el tope no
 // se cambia. Para la causa se mide aparte `redes(hoja)`, la parte de T15.
 //
+// Desde I4b (docs/plan-I4b.md §1), si el código trae `hojasUnidas`, se mide
+// también unir las 4 hojas de 500 de la memoria de D13 (`bancoEnFranjas`):
+// lo que se suma a la netlist al simular todas las hojas. Informa (el
+// supuesto del plan: < 0,5 ms); no decide.
+//
 // Corre los procesos uno después del otro, cada uno con su Vite (el código es
 // el de la app). En cada proceso: vueltas de calentamiento y después las
 // medidas, de `redes` y de `armarNetlist`, intercaladas.
@@ -60,7 +65,10 @@ async function medirProceso(calentamiento, vueltas) {
   try {
     const { armarNetlist } = await servidor.ssrLoadModule("/src/core/sim/netlist.ts");
     const { redes } = await servidor.ssrLoadModule("/src/core/model/redes.ts");
-    const { documentoBancoCables } = await servidor.ssrLoadModule("/src/editor/banco.ts");
+    const { documentoBancoCables, bancoEnFranjas } = await servidor.ssrLoadModule("/src/editor/banco.ts");
+    const { hojasUnidas } = await servidor.ssrLoadModule("/src/core/model/documento.ts");
+    // Unir las hojas (I4b): solo si el código lo trae.
+    const enHojas = typeof hojasUnidas === "function" ? bancoEnFranjas(SIMBOLOS, 4).hojas : null;
 
     const hoja = documentoBancoCables(SIMBOLOS).hojas[0];
     const n = armarNetlist(hoja);
@@ -77,8 +85,8 @@ async function medirProceso(calentamiento, vueltas) {
 
     // Cada paso devuelve algo que se usa, para que no se descarte.
     let suma = 0;
-    for (let i = 0; i < calentamiento; i++) suma += redes(hoja).length + armarNetlist(hoja).redes.length;
-    const tiempos = { redes: [], netlist: [] };
+    for (let i = 0; i < calentamiento; i++) suma += redes(hoja).length + armarNetlist(hoja).redes.length + (enHojas ? hojasUnidas(enHojas).componentes.length : 0);
+    const tiempos = { redes: [], netlist: [], ...(enHojas ? { unir: [] } : {}) };
     for (let i = 0; i < vueltas; i++) {
       let t0 = performance.now();
       suma += redes(hoja).length;
@@ -86,6 +94,11 @@ async function medirProceso(calentamiento, vueltas) {
       t0 = performance.now();
       suma += armarNetlist(hoja).redes.length;
       tiempos.netlist.push(performance.now() - t0);
+      if (enHojas) {
+        t0 = performance.now();
+        suma += hojasUnidas(enHojas).componentes.length;
+        tiempos.unir.push(performance.now() - t0);
+      }
     }
     if (suma === 0) throw new Error("Ningún paso devolvió nada.");
     return { escena, tiempos };
@@ -132,9 +145,8 @@ async function principal() {
   for (let i = 0; i < procesos; i++) corridas.push(await correrHijo(calentamiento, vueltas));
 
   const todos = (paso) => corridas.flatMap((c) => c.tiempos[paso]);
-  const resumen = Object.fromEntries(
-    ["redes", "netlist"].map((p) => [p, { maximo: Math.max(...todos(p)), mediana: mediana(todos(p)) }]),
-  );
+  const pasos = corridas[0].tiempos.unir ? ["redes", "netlist", "unir"] : ["redes", "netlist"];
+  const resumen = Object.fromEntries(pasos.map((p) => [p, { maximo: Math.max(...todos(p)), mediana: mediana(todos(p)) }]));
   const pasa = resumen.netlist.maximo <= tope;
   const sucio = git("status", "--porcelain", "--untracked-files=no") !== "";
   const resultado = {
@@ -164,8 +176,8 @@ async function principal() {
   );
   console.log(`| Paso | ${corridas.map((_, i) => `Máx. proceso ${i + 1}`).join(" | ")} | Mediana | Máximo |`);
   console.log(`|---|${corridas.map(() => "---:").join("|")}|---:|---:|`);
-  for (const p of ["redes", "netlist"]) {
-    const nombre = p === "redes" ? "redes() (T15)" : "armarNetlist (T28)";
+  for (const p of pasos) {
+    const nombre = p === "redes" ? "redes() (T15)" : p === "netlist" ? "armarNetlist (T28)" : "hojasUnidas, 4 hojas de 500 (I4b, informa)";
     console.log(
       `| ${nombre} | ${corridas.map((c) => `${ms.format(Math.max(...c.tiempos[p]))} ms`).join(" | ")} | ${ms.format(resumen[p].mediana)} ms | ${ms.format(resumen[p].maximo)} ms |`,
     );

@@ -642,3 +642,45 @@ export const traenS11 = (/** @type {readonly string[]} */ textos) => textos.leng
 /** La no regresión de S11a y S11b (cuando la base también las trae, desde I4b): la de S6 con sus topes. */
 export const noRegresionS11 = (/** @type {readonly string[]} */ base, /** @type {readonly string[]} */ head) =>
   noRegresionS6(base, head, { ...TOPES_S11A_PC, ...TOPES_S11B_PC });
+
+// ── Simular todas las hojas (I4b; docs/plan-I4b.md §8, fijado antes de medir) ──
+
+/**
+ * Tope de S12 en la PC (ms), entrar a Simular con la escena de S6 en 4
+ * hojas: el de S6 (300 / K2 = 54,5), con la regla de S6 (`juzgarS6`): decide
+ * la mediana de las calientes ≤ 54,5; el máximo ≤ 60,0 aparte (un pico
+ * aislado pide repetir el ABBA una vez).
+ */
+export const TOPES_S12_PC = { S12: [{ nombre: "máx.", indice: 0, tope: 54.5 }] };
+
+/** S12 ≤ 1,5 × S6 de A (por D13 del plan de fase: el mismo +50 %). */
+export const FACTOR_S12_S6 = 1.5;
+
+/** S12 en la PC (I4b): la regla de S6 con su tope. */
+export const juzgarS12 = (/** @type {readonly string[]} */ frias, /** @type {readonly string[]} */ calientes) => juzgarS6(frias, calientes, TOPES_S12_PC);
+
+/**
+ * S12 contra S6 de A (I4b, decide): la mediana de las calientes de S12 ≤
+ * 1,5 × la de S6, con el máximo de cada corrida.
+ * @param {readonly string[]} calientes calientes de A
+ */
+export function s12ContraS6(calientes) {
+  const med = (/** @type {string} */ id) =>
+    mediana(
+      calientes.map((t) => {
+        const f = filasS(t).get(id);
+        if (!f) throw new Error(`Falta ${id} en una corrida.`);
+        return f[0] ?? NaN;
+      }),
+    );
+  const s6 = med("S6");
+  const s12 = med("S12");
+  const limite = FACTOR_S12_S6 * s6;
+  return { s6, s12, limite, pasa: s12 <= limite };
+}
+
+/** Todas las corridas traen S12 (desde I4b). */
+export const traenS12 = (/** @type {readonly string[]} */ textos) => textos.length > 0 && textos.every((t) => filasS(t).has("S12"));
+
+/** La no regresión de S12 (cuando la base también la trae, desde I4b2): la de S6 con su tope. */
+export const noRegresionS12 = (/** @type {readonly string[]} */ base, /** @type {readonly string[]} */ head) => noRegresionS6(base, head, TOPES_S12_PC);

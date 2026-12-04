@@ -17,7 +17,6 @@ import { buscarSimbolo, esFuente } from "../core/symbols";
 import { DocumentoAbierto } from "./documentoAbierto";
 import { documentoNuevo, Editor } from "./editor";
 import { vaciarPortapapeles } from "./portapapeles";
-import { textoSimulandoSolo } from "./simulacion";
 
 const BOBINA = "contactor.bobina";
 const AUXILIAR = "contactor.auxiliar_na";
@@ -244,19 +243,24 @@ describe("DocumentoAbierto: comandos de hoja", () => {
     expect(da.modificado).toBe(true);
   });
 
-  it("en Simular las hojas no cambian", () => {
+  it("en Simular se elige otra hoja (I4b), pero no hay comandos de hoja", () => {
     const { doc } = marchaParada();
     doc.hojas.push({ nombre: "Hoja 2", componentes: [], cables: [] });
     const da = new DocumentoAbierto(doc);
     expect(da.editor.entrarSimulacion()).toBeNull();
+    const sesion = da.simulacion;
     expect(da.bloqueado).toBe(true);
-    expect(da.elegir(1)).toBe(false);
     expect(da.agregar()).toBeNull();
     expect(da.borrar(1)).toBe(false);
     expect(da.mover(0, 1)).toBe(false);
     expect(da.renombrar(1, "Otra")).toBe("En Simular no se cambian las hojas");
-    da.editor.salirSimulacion();
     expect(da.elegir(1)).toBe(true);
+    expect(da.simulacion).toBe(sesion);
+    expect(da.armado(doc.hojas[0]!)!.simulacion).toBeNull();
+    expect(da.bloqueado).toBe(true);
+    da.editor.salirSimulacion();
+    expect(da.bloqueado).toBe(false);
+    expect(da.mover(0, 1)).toBe(true);
   });
 });
 
@@ -288,19 +292,6 @@ describe("DocumentoAbierto: numeración por documento", () => {
     ed.ejecutar(colocar(da.documento, { tipo: BOBINA, x: 0, y: 0, rot: 0, espejado: false, etiqueta: "", params: {} }, 1));
     expect(ed.etiquetarVacios()).toBe(true);
     expect(etiquetasDe(da.activa)).toEqual(["K2"]);
-  });
-});
-
-describe("Simular solo la hoja activa (I4a, hasta I4b)", () => {
-  it("«Simulando solo la hoja N» si otra hoja tiene componentes", () => {
-    const doc = documentoNuevo();
-    doc.hojas.push({ nombre: "Hoja 2", componentes: [], cables: [] });
-    expect(textoSimulandoSolo(doc, 0)).toBeNull();
-    colocar(doc, { tipo: LAMPARA, x: 0, y: 0, rot: 0, espejado: false, etiqueta: "", params: {} }, 1).aplicar(doc);
-    expect(textoSimulandoSolo(doc, 0)).toBe("Simulando solo la hoja 1");
-    expect(textoSimulandoSolo(doc, 1)).toBeNull();
-    colocar(doc, { tipo: LAMPARA, x: 4, y: 0, rot: 0, espejado: false, etiqueta: "", params: {} }, 0).aplicar(doc);
-    expect(textoSimulandoSolo(doc, 1)).toBe("Simulando solo la hoja 2");
   });
 });
 

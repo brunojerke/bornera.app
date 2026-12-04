@@ -49,7 +49,9 @@
 // - Bobinas por etiqueta, en orden natural (K1, K2, K10): el orden de D2. Una
 //   etiqueta repetida en dos bobinas no se resuelve acá (R4 impide entrar).
 //
-// Solo la hoja que se recibe (la app muestra la primera). Sin DOM.
+// La hoja que se recibe. Desde I4b la app le da todas las hojas unidas
+// (`hojasUnidas`): la misma etiqueta es la misma red, bobina o térmico en
+// todas; con una sola hoja, la misma hoja (netlist idéntica). Sin DOM.
 
 import { buscarSimbolo, cargasDe, polosDe, SIMBOLOS, type Accionamiento, type DefinicionSimbolo } from "../symbols";
 import type { Hoja } from "../model/documento";

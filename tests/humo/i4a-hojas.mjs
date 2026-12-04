@@ -11,7 +11,8 @@
 //     Cancelar, Esc cancela); Ctrl+Z la trae con nombre, lugar y contenido.
 //  7. Deshacer y rehacer cambian a la hoja del paso (ajuste 1).
 //  8. Cada hoja con su vista (zoom y desplazamiento).
-//  9. Simular: «Simulando solo la hoja N» y las pestañas quietas.
+//  9. Simular (desde I4b, todas las hojas): sin «Simulando solo», las
+//     pestañas andan y Ctrl+AvPág cambia de hoja con la misma sesión; «+» no.
 // 10. A 800 px con 10 hojas: desborde con ◀ ▶ ▾, la activa entera, el panel
 //     dentro de la ventana; ◀ corre la tira y la lista ▾ elige.
 // 11. Cortar y recuperar con 3 hojas: el mismo documento, en la Hoja 1.
@@ -232,22 +233,28 @@ async function probar(p, comprobar, url) {
   comprobar("al volver, la Hoja 2 tiene su zoom y su desplazamiento", isDeepStrictEqual(vuelta, vistaH2) && (await zoom()) === zoomH2, JSON.stringify(vuelta));
   comprobar("un editor por hoja visitada (D13)", (await p.evaluar("bornera.documento.armados")) <= 10);
 
-  // ── 9. Simular la hoja activa ──
+  // ── 9. Simular todas las hojas (desde I4b) ──
   await clicPestana(0);
   await colocar(0);
   await clicPestana(1);
   await tecla(F5);
   await esperar(100);
-  comprobar("en Simular la barra dice «Simulando solo la hoja 2»", (await pista()) === "Simulando solo la hoja 2", await pista());
+  comprobar("en Simular la barra no dice «Simulando solo» (I4b)", !(await pista()).includes("Simulando solo"), await pista());
   t = await pestanas();
-  comprobar("las otras pestañas quedan quietas", t.every((x) => x.activa || x.desactivada));
+  comprobar("las pestañas andan en Simular (I4b)", !t.some((x) => x.desactivada));
   comprobar("«+» desactivado", await p.evaluar(`document.querySelector('button[aria-label="Agregar una hoja"]').disabled`));
+  await p.evaluar("window.__sesionI4b = bornera.documento.simulacion, true");
   await tecla(AV_PAG, CTRL);
-  comprobar("Ctrl+AvPág no cambia de hoja en Simular", (await activa()) === 1);
+  await esperar(60);
+  comprobar("Ctrl+AvPág cambia de hoja en Simular (I4b)", (await activa()) === 2);
+  comprobar("la misma sesión sigue, en el editor de la hoja que se ve", await p.evaluar("window.__sesionI4b !== null && bornera.documento.simulacion === window.__sesionI4b && bornera.simulacion() === window.__sesionI4b"));
+  await tecla(RE_PAG, CTRL);
+  await esperar(60);
+  comprobar("Ctrl+RePág vuelve a la Hoja 2, en Simular", (await activa()) === 1 && (await p.evaluar("bornera.simulacion() === window.__sesionI4b")));
   await p.captura("9-simular");
   await tecla(F5);
   await esperar(60);
-  comprobar("de vuelta en Editar, las pestañas andan", !(await pestanas()).some((x) => x.desactivada));
+  comprobar("de vuelta en Editar: sin sesión y las pestañas andan", (await p.evaluar("delete window.__sesionI4b, bornera.documento.simulacion === null")) && !(await pestanas()).some((x) => x.desactivada));
 
   // ── 10. A 800 px con 10 hojas ──
   await tamano(800, 600);

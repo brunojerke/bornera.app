@@ -104,6 +104,7 @@ import {
 import { consultaSinCable, geometriaComponente, problemasComponente, type Conflicto } from "../core/model/trazado";
 import {
   crearDocumento,
+  hojasUnidas,
   indiceDeHoja,
   resolverHoja,
   type Cable,
@@ -114,6 +115,7 @@ import {
   type RefHoja,
 } from "../core/model/documento";
 import { esComandoDeHojas } from "../core/model/comandosHoja";
+import type { EtiquetasDocumento } from "../core/model/etiquetasDocumento";
 import { normalizarEtiqueta } from "../core/model/etiquetas";
 import type { MotivoSinArrastre } from "../core/model/etiquetado";
 import { Historial, type MarcaGuardado, type OpcionesHistorial } from "../core/model/historial";
@@ -529,8 +531,9 @@ export class Editor {
      * `modificado`: una copia recuperada, con cambios sin guardar y sin nada que deshacer (T23, D7).
      * `r11`: cómo va R11 en reposo (los tests cambian el umbral y quién programa los tramos).
      * `historial`: el del documento, compartido con los editores de las otras hojas (I4a); sin él, uno propio.
+     * `etiquetas`: las del documento (I4b), para los avisos que miran todas las hojas; sin ellas, solo esta.
      */
-    opciones: OpcionesHistorial & { r11?: OpcionesR11; historial?: Historial } = {},
+    opciones: OpcionesHistorial & { r11?: OpcionesR11; historial?: Historial; etiquetas?: EtiquetasDocumento } = {},
   ) {
     this.hojaEditada = resolverHoja(documento, hoja);
     this.refHoja = this.hojaEditada ?? hoja;
@@ -541,7 +544,7 @@ export class Editor {
     const h = this.hojaEditada;
     this.bornesConCable = new BornesConCable(h?.cables ?? []);
     // Antes de la escena: `aEscena` toma de acá qué componentes llevan contorno.
-    this.avisos = new AvisosHoja(documento, this.refHoja, this.bornesConCable, opciones.r11);
+    this.avisos = new AvisosHoja(documento, this.refHoja, this.bornesConCable, opciones.r11, opciones.etiquetas ?? null);
     for (const c of this.componentesHoja()) this.escena.agregar(c.id, this.aEscena(c));
     const indice = h ? indexarHoja(h) : { componentes: new Map<string, Componente>(), cables: new Map<string, Cable>() };
     this.indiceHoja = { componentes: new Map(indice.componentes), cables: new Map(indice.cables) };
@@ -782,24 +785,46 @@ export class Editor {
 
   /**
    * Entra a Simular (F5, D4-A): termina la herramienta activa y arma la sesión
-   * sobre la hoja. Con errores no entra y los devuelve; si entra, null. Es la
-   * entrada que mide S1 (S-A); `marcar`, como en `entrarSimulacion`. Con
-   * `opciones.pausada` entra en Pausa (I1b, D9 A).
+   * sobre todas las hojas del documento (I4b, `hojasUnidas`: una sola
+   * simulación; con una hoja, la de siempre). Con errores no entra y los
+   * devuelve; si entra, null. Es la entrada que mide S1 (S-A); `marcar`, como
+   * en `entrarSimulacion`. Con `opciones.pausada` entra en Pausa (I1b, D9 A).
    */
   entrarSimulacion(marcar?: () => void, opciones: OpcionesSimulacion = {}): readonly Aviso[] | null {
     this.cancelarHerramienta();
-    const r = SesionSimulacion.entrar(this.hojaActual() ?? { nombre: "", componentes: [], cables: [] }, opciones, marcar);
+    const r = SesionSimulacion.entrar(hojasUnidas(this.documento), opciones, marcar);
     if (!r.ok) return r.errores;
-    this._simulacion = r.sesion;
-    // T33 (I-A): el estado se dibuja y se rehace la escena entera.
-    const d = dibujoDe(r.sesion.sim);
+    this.mostrarSimulacion(r.sesion, true); // D-I2-4 A: lo que dispara al entrar también parpadea
+    return null;
+  }
+
+  /**
+   * Esta hoja pasa a la vista en medio de una simulación (I4b): toma la
+   * sesión, que es de todo el documento, y dibuja su estado una vez. Lo
+   * disparado mientras no se veía queda con el contorno fijo, sin parpadeo
+   * (D-I4b-5 A). La sesión no cambia.
+   */
+  conectarSimulacion(sesion: SesionSimulacion): void {
+    if (this._simulacion === sesion) return;
+    this.cancelarHerramienta();
+    if (this._simulacion) this.salirSimulacion();
+    this.mostrarSimulacion(sesion, false);
+  }
+
+  /** Toma `sesion` y la dibuja en la escena entera (T33, I-A); `parpadea`: lo que disparó en ella parpadea. */
+  private mostrarSimulacion(sesion: SesionSimulacion, parpadea: boolean): void {
+    this._simulacion = sesion;
+    const d = dibujoDe(sesion.sim);
     aplicarDibujo(this.escena, null, d);
     this.dibujoSim = d;
     this.escena.simulando = true;
     this.invalidarEscenaEntera();
-    this.anotarDisparos(r.sesion, d.disparados); // D-I2-4 A: lo que dispara al entrar también parpadea
+    if (parpadea) this.anotarDisparos(sesion, d.disparados);
+    else if (d.disparados.length > 0) {
+      this._disparados = d.disparados;
+      this.parpadeo.conservar(d.disparados);
+    }
     this.alCambiarSimulacion?.();
-    return null;
   }
 
   /** Vuelve a Editar: la sesión se descarta, también con algo apretado. */
@@ -860,7 +885,10 @@ export class Editor {
     if (disparados.length === 0 && this._disparados.length === 0) return;
     this._disparados = disparados;
     this.parpadeo.conservar(disparados);
-    const nuevos = s.nuevos.flatMap((a) => ((a.tipo === "disparo" || a.tipo === "disparo_corto" || a.tipo === "fundido") && disparados.includes(a.comp) ? [a.comp] : []));
+    // Solo lo de esta hoja (I4b): lo que dispara en otra no pide redibujos acá; al verla, queda fijo (D-I4b-5 A).
+    const nuevos = s.nuevos.flatMap((a) =>
+      (a.tipo === "disparo" || a.tipo === "disparo_corto" || a.tipo === "fundido") && disparados.includes(a.comp) && this.escena.obtener(a.comp) ? [a.comp] : [],
+    );
     if (nuevos.length > 0 && this.relojParpadeo) this.parpadeo.empezar(nuevos, this.relojParpadeo);
     this.vista?.invalidar();
   }
@@ -2195,6 +2223,33 @@ export class Editor {
     const [chico, grande] = c.ids.size <= this._seleccion.size ? [c.ids, this._seleccion] : [this._seleccion, c.ids];
     for (const id of chico) {
       if (!grande.has(id)) continue;
+      tocaSeleccion = true;
+      break;
+    }
+    if (tocaSeleccion) {
+      this.anillos = { clave: "", puntos: [] };
+      this.alCambiarSeleccion?.();
+      this.vista?.invalidar();
+    }
+    if (c.cuenta) this.alCambiarAvisos?.();
+  }
+
+  /**
+   * Esta hoja vuelve a la vista, o cambiaron las hojas (I4b): los avisos que
+   * miran todo el documento (R2, R4, R5 y R10) se ponen al día con lo que
+   * cambiaron las otras hojas mientras esta no se veía. Los contornos que
+   * cambian se rehacen; el panel y la barra, si les toca.
+   */
+  ponerAlDiaOtrasHojas(): void {
+    const c = this.avisos.ponerAlDiaOtras();
+    if (c.ids.size === 0 && !c.cuenta) return;
+    for (const id of c.contornos) {
+      const comp = this.indiceHoja.componentes.get(id);
+      if (comp) for (const k of this.escena.actualizar(id, this.aEscena(comp))) this.vista?.invalidarRegion(k);
+    }
+    let tocaSeleccion = false;
+    for (const id of c.ids) {
+      if (!this._seleccion.has(id)) continue;
       tocaSeleccion = true;
       break;
     }
