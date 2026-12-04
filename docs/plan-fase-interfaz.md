@@ -80,7 +80,7 @@ Release 0.1.8: aparte, con autorización.
 | D14 | Deshacer algo de otra hoja | Salta a esa hoja. Pro: se ve qué cambió. Contra: cambia la vista | Se queda. Pro: no se mueve. Contra: cambios invisibles |
 | D15 | Hoja en las referencias | Número: `NA 13-14 (2: 10, 11)`, solo si está en otra hoja. Pro: corto. Contra: reordenar lo cambia | Nombre. Pro: claro. Contra: largo, se pisa con lo de al lado |
 
-Se da por hecho: no se borra la última hoja; borrar una se deshace, sin preguntar; el nombre no puede quedar vacío; el contador de avisos es de la hoja a la vista y «No se puede simular» nombra la hoja.
+Se da por hecho: no se borra la última hoja; borrar una se deshace, sin preguntar (cambiado en I4a: con componentes pregunta, con diálogo propio, `plan-I4a.md`); el nombre no puede quedar vacío; el contador de avisos es de la hoja a la vista y «No se puede simular» nombra la hoja.
 
 ## 5. Ajustes de Bruno
 1. **D5 B, confirmado:** Mayús+clic deja apretado el pulsador hasta otro clic (hay test y humo). En Pausa, igual. Con el botón mantenido, F8 da el Paso.
