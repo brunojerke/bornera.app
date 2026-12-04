@@ -37,7 +37,7 @@ Una por sesión. Todas menos I0: humo `iN-*.mjs`, `npm test`, check y ABBA contr
 | I5a, a planificar (Bruno, 2026-12-04) | Panel Componentes estilo CAD: carpetas Fuentes, Protección, Maniobra, Cargas, Sensores y Otros, con buscador, filtro y grilla de íconos. Antes, una sesión de plan propia | — | — | — |
 | I5b, a planificar (Bruno, 2026-12-04) | Barra de íconos rehecha, reglas en mm, barra de estado (X/Y en mm, cuadrícula, ajuste, zoom) y tema oscuro tipo CAD | — | — | — |
 | I5c, a planificar (Bruno, 2026-12-04) | Tipografía empaquetada (candidata: IBM Plex Sans y Plex Mono, OFL, woff2), sin frenar P2 ni el primer dibujo | — | — | — |
-| I5d, a planificar (Bruno, 2026-12-04) | Menú de configuración: tema, cuadrícula y tipografía | — | — | — |
+| I5d, a planificar (Bruno, 2026-12-04) | Menú de configuración: tema, cuadrícula y tipografía. + Opción para desactivar el etiquetado automático: el componente nace sin etiqueta (vacío), con un aviso claro en Avisos y el nombre se pone en Propiedades. Regla: sin etiqueta no se asocia con nada (bobina-contactos ni redes entre hojas). Excepción: las fuentes siempre se etiquetan automáticamente. A decidir en el plan: una marca en el lienzo. + Herramienta «renumerar todo» | — | — | — |
 | C1 (alto) | ABBA final contra 0.1.7, netbook (filas nuevas, S6–S8, P2 final), docs. Pendiente de I2: en la netbook, con «Efectos de animación» apagado en Windows, que lo disparado no parpadee | — | humo completo a 1024×600 | todas |
 
 **Sigue I3.**

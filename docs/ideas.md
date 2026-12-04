@@ -88,6 +88,7 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
 
 ## Fluídica (fase propia)
 - **Qué** (Bruno, 2026-12-03): neumática y electroneumática. Tubos como dominio aparte de los cables (aire sí o no por vía). Símbolos ISO 1219: cilindro de simple y doble efecto, válvulas 3/2 y 5/2, fuente de aire, escape, regulador. El vástago tarda en moverse, así que necesita el reloj de Temporizadores. Acople con lo que ya existe: la bobina de la EV mueve la válvula y el vástago acciona el final de carrera (ver «Finales de carrera»).
+- **Etiquetado en grupo** (Bruno, 2026-12-04): al poner un cilindro y sus finales de carrera, acción rápida para etiquetarlos juntos (1A, 1S1 adentro, 1S2 afuera, 1V1; estilo ISO 1219). Requiere saber qué final pertenece a qué cilindro y en qué posición.
 - **Más adelante:** hidráulica con caudal y presión reales.
 - **Cuándo:** después de Temporizadores, junto a Automatización industrial o antes.
 
