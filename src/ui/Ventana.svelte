@@ -1,8 +1,9 @@
 <script lang="ts">
   // Esqueleto de la ventana: menú, barra de íconos, paleta, lienzo, propiedades y estado.
   import "./tema.css";
-  import { aplicarTemaGuardado } from "./tema";
-  import { almacenLocal, guardarReglasVisibles, leerReglasVisibles } from "./reglas";
+  import { aplicarApariencia } from "./tema";
+  import { almacenConfig, COPIAS, efectiva, esAtajoConfiguracion, guardarConfig, leerConfig, MARCA_CONFIG, type Configuracion } from "./configuracion";
+  import DialogoConfiguracion from "./DialogoConfiguracion.svelte";
   import MenuPrincipal from "./MenuPrincipal.svelte";
   import BarraSuperior from "./BarraSuperior.svelte";
   import type { IdOpcion } from "./menu";
@@ -73,14 +74,31 @@
 
   /** Corre dentro de Tauri (el escritorio); si no, es el navegador (`npm run dev` y el humo). */
   const enEscritorio = isTauri();
-  // Oscuro siempre; el claro, por la opción interna (I5b2). Antes de que el lienzo lea los colores.
-  aplicarTemaGuardado();
+  // Configuración de la PC (I5d1): se lee una vez al arrancar y se aplica antes
+  // de que el lienzo lea los colores. `configEf` es la que manda (con el modo liviano).
+  const t0Config = performance.now();
+  const configInicial = leerConfig(almacenConfig());
+  let config = $state<Configuracion>(configInicial);
+  const configEf = $derived(efectiva(config));
+  aplicarApariencia(efectiva(configInicial));
+  // Lo que tardó leer y aplicar la configuración al arrancar (plan-I5d §8: ≤ 1 ms).
+  performance.mark(MARCA_CONFIG, { detail: { ms: performance.now() - t0Config } });
+  $effect(() => aplicarApariencia(configEf));
+  let configAbierta = $state(false);
+
+  function cambiarConfig(c: Configuracion) {
+    const copiaAntes = config.copia;
+    config = c;
+    guardarConfig(almacenConfig(), c);
+    if (c.copia !== copiaAntes) autoguardado?.cambiarIntervalos();
+  }
 
   let modo = $state<Modo>("editar");
   let paletaAbierta = $state(true);
   let propiedadesAbierto = $state(false);
-  /** Ver › Reglas (I5b2, D-4 A): se recuerda como el plegado de las carpetas (I5a). */
-  let reglasVisibles = $state(leerReglasVisibles(almacenLocal()));
+  /** S13 (I5b2) muestra las reglas aunque estén ocultas; lo demás, Ver › Reglas (en la configuración desde I5d1). */
+  let reglasForzadas = $state(false);
+  const reglasVisibles = $derived(reglasForzadas || configEf.reglas);
   /** En Simular (I3), el estado del componente del panel; lo da el lienzo. */
   let estadoComponente = $state<EstadoComponente | null>(null);
   /** El usuario plegó el panel con el botón: no se vuelve a abrir solo. */
@@ -277,6 +295,8 @@
           ahora: () => performance.now(),
           programar: (f, ms) => window.setTimeout(f, ms),
           cancelar: (t) => clearTimeout(t as number),
+          // I5d1: los dos relojes de la configuración (por defecto, 10 s / 60 s).
+          intervalos: () => COPIAS[config.copia],
         });
         // Otra versión de Bornera quiere subir la base: se la deja y esta instancia no copia más.
         base.onversionchange = () => {
@@ -559,16 +579,15 @@
    */
   async function medirS13(): Promise<MuestrasS13> {
     const escenaPrevia = escena;
-    const reglasPrevias = reglasVisibles;
     const vistaPrevia = lienzo.vistaActual();
-    reglasVisibles = true;
+    reglasForzadas = true;
     escena = "cables";
     await tick();
     try {
       return await lienzo.medirMuestra(CUADROS_S13, PUNTEROS_S14);
     } finally {
       escena = escenaPrevia;
-      reglasVisibles = reglasPrevias;
+      reglasForzadas = false;
       await tick();
       // Las pestañas vuelven y el lienzo cambia de tamaño (la cámara se acomoda): la vista, después.
       for (let i = 0; i < 2; i++) await new Promise<void>((r) => requestAnimationFrame(() => r()));
@@ -718,8 +737,10 @@
       case "encuadrar":
       case "verComponentes":
       case "verPropiedades":
-      case "verReglas":
+      case "configuracion":
         return true;
+      case "verReglas":
+        return !config.liviano;
       case "hojaNueva":
       case "renombrarHoja":
         return hojas !== null && modo === "editar";
@@ -774,8 +795,10 @@
         propiedadesPlegadoPorUsuario = !propiedadesAbierto;
         return;
       case "verReglas":
-        reglasVisibles = !reglasVisibles;
-        guardarReglasVisibles(almacenLocal(), reglasVisibles);
+        cambiarConfig({ ...config, reglas: !config.reglas });
+        return;
+      case "configuracion":
+        configAbierta = true;
         return;
       case "cable":
         lienzo.alternarCable();
@@ -851,6 +874,12 @@
     // perdería el documento). En desarrollo quedan para recargar.
     if (!import.meta.env.DEV && esTeclaRecarga(e)) {
       e.preventDefault();
+      return;
+    }
+    // Ctrl+, (I5d1): la configuración. Sin otro diálogo abierto ni gesto; también en Simular.
+    if (esAtajoConfiguracion(e)) {
+      e.preventDefault();
+      if (!e.repeat && !hayModal() && !(lienzo?.enGesto() ?? false)) configAbierta = true;
       return;
     }
     // F3: contador de rendimiento (y que el navegador no abra "Buscar").
@@ -962,6 +991,7 @@
         bind:activo={editorActivo}
         {propiedadesAbierto}
         reglas={reglasVisibles}
+        config={configEf}
         {modo}
         {escena}
         {rendimiento}
@@ -998,7 +1028,7 @@
       onalternar={(abierto) => (propiedadesPlegadoPorUsuario = !abierto)}
     />
   </main>
-  <BarraEstado {modo} {zoom} {cursor} {aviso} pista={modo === "simular" ? estadoSimulacion : pista} {cuentaAvisos} />
+  <BarraEstado paso={config.pasoCuadricula} ajuste={config.ajuste} {modo} {zoom} {cursor} {aviso} pista={modo === "simular" ? estadoSimulacion : pista} {cuentaAvisos} />
 </div>
 
 {#if prueba}
@@ -1038,6 +1068,10 @@
     cables={borrandoHoja.cables}
     onresponder={responderBorrarHoja}
   />
+{/if}
+
+{#if configAbierta}
+  <DialogoConfiguracion {config} oncambiar={cambiarConfig} oncerrar={() => (configAbierta = false)} />
 {/if}
 
 {#if avisoProbar}

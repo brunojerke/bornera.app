@@ -58,7 +58,7 @@
     background: color-mix(in srgb, var(--superficie) 88%, transparent);
     border: 1px solid var(--borde);
     font-family: var(--fuente-mono);
-    font-size: 11px;
+    font-size: calc(11px * var(--letra));
     color: var(--texto-suave);
     pointer-events: none;
   }

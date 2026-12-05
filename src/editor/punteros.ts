@@ -49,6 +49,8 @@ export interface OpcionesHerramientas {
    * botón del medio, espacio) va aparte y sigue andando.
    */
   atajosActivos?: () => boolean;
+  /** Paso de ajuste en unidades (I5d1, configuración); sin esto, 1. */
+  pasoAjuste?: () => number;
 }
 
 /** Hay un diálogo modal abierto: el teclado es suyo. */
@@ -105,6 +107,7 @@ export function conectarHerramientas(canvas: HTMLCanvasElement, op: OpcionesHerr
       mayus: e.shiftKey,
       ctrl: e.ctrlKey,
       escala: camara.escala,
+      ajuste: op.pasoAjuste?.() ?? 1,
     };
   };
 

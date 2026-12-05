@@ -37,6 +37,7 @@ import type { LadoCable } from "../../core/model/reconectar";
 import { RADIO_LIBRE, type ModoRectangulo } from "../../render/escenaEditable";
 import { cajaRectangulo, type RectanguloSeleccion } from "../../render/resaltado";
 import type { Caja } from "../../render/camara";
+import { ajustarAGrilla } from "./colocar";
 import { NADA, UMBRAL_ARRASTRE_PX, type EventoHerramienta, type Herramienta, type Resultado } from "./tipos";
 
 /** Distancia, en px CSS, a la que un clic todavía agarra un elemento. */
@@ -248,8 +249,8 @@ export class HerramientaSeleccionar implements Herramienta {
       const a = g.arrastre;
       if (a) {
         // Pide un cuadro solo si cambió el punto de grilla.
-        const dx = Math.round(ev.x - g.x0);
-        const dy = Math.round(ev.y - g.y0);
+        const dx = ajustarAGrilla(ev.x - g.x0, ev.ajuste);
+        const dy = ajustarAGrilla(ev.y - g.y0, ev.ajuste);
         if (dx === a.dx && dy === a.dy) return NADA;
         a.dx = dx;
         a.dy = dy;
@@ -262,7 +263,7 @@ export class HerramientaSeleccionar implements Herramienta {
       if (g.mayus || !actual.has(g.id)) return NADA;
       const aviso = this.bloqueo(actual);
       if (aviso) return { redibujar: false, aviso };
-      g.arrastre = { ids: actual, dx: Math.round(ev.x - g.x0), dy: Math.round(ev.y - g.y0) };
+      g.arrastre = { ids: actual, dx: ajustarAGrilla(ev.x - g.x0, ev.ajuste), dy: ajustarAGrilla(ev.y - g.y0, ev.ajuste) };
       return { redibujar: true, arrastre: { fase: "empezar", ids: actual } };
     }
     if (!g.rect) {
@@ -289,8 +290,8 @@ export class HerramientaSeleccionar implements Herramienta {
       const a = g.arrastre;
       if (a) {
         // Termina donde se soltó; si volvió al punto de partida, no hay comando.
-        const dx = Math.round(ev.x - g.x0);
-        const dy = Math.round(ev.y - g.y0);
+        const dx = ajustarAGrilla(ev.x - g.x0, ev.ajuste);
+        const dy = ajustarAGrilla(ev.y - g.y0, ev.ajuste);
         // Lo que se borró durante el arrastre ya salió de la selección: no se mueve.
         const actual = this.seleccion();
         const ids = [...a.ids].filter((id) => actual.has(id));

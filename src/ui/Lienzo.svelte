@@ -35,6 +35,8 @@
   import * as cables from "../core/model/cables";
   import Rendimiento from "./Rendimiento.svelte";
   import Reglas from "./Reglas.svelte";
+  import { CONFIG_POR_DEFECTO, pasoAjuste, type Configuracion } from "./configuracion";
+  import { FUENTE_REGLAS, FUENTE_REGLAS_SISTEMA } from "./reglas";
   import type { EscenaDesarrollo, EstadoHojas, Modo } from "./tipos";
 
   let {
@@ -56,6 +58,7 @@
     hojasDisparadas = $bindable([]),
     propiedadesAbierto = false,
     reglas = true,
+    config = CONFIG_POR_DEFECTO,
     modo = "editar",
     escena = "documento",
     rendimiento = false,
@@ -115,6 +118,8 @@
     propiedadesAbierto?: boolean;
     /** Reglas en mm arriba y a la izquierda (I5b2, Ver › Reglas). */
     reglas?: boolean;
+    /** La configuración que manda (I5d1, ya con el modo liviano): cuadrícula, ajuste, parpadeo y letra de las reglas. */
+    config?: Readonly<Configuracion>;
     /** Modo de trabajo: en Simular, los atajos de edición no actúan. */
     modo?: Modo;
     /** Qué se dibuja: el documento o una escena de prueba. */
@@ -233,7 +238,7 @@
       herramientas?.refrescar();
     };
     ed.vista = v;
-    ed.relojParpadeo = relojDeVentana(window);
+    ed.relojParpadeo = relojDeVentana(window, () => config.parpadeo);
     ed.alCambiarHerramienta = () => {
       colocando = ed.colocar?.def.tipo ?? null;
       cableActivo = ed.cable !== null;
@@ -250,6 +255,7 @@
       camara: v.camara,
       editor: ed,
       atajosActivos: () => modo === "editar",
+      pasoAjuste: () => pasoAjuste(config),
     });
   }
 
@@ -706,6 +712,13 @@
     if (rendimiento) untrack(actualizarResumen);
   });
 
+  // Cuadrícula de la configuración (I5d1): si cambia, se rehace la capa estática (los mosaicos la tienen).
+  $effect(() => {
+    const base = config.pasoCuadricula;
+    const visible = config.cuadricula;
+    vista?.ponerGrilla(base, visible);
+  });
+
   // ── Vista ────────────────────────────────────────────────────────────────
 
   $effect(() => {
@@ -713,6 +726,7 @@
     const ed = editorPara(e);
     const v = new Vista(canvas, crearContenido(e, ed));
     vista = v;
+    untrack(() => v.ponerGrilla(config.pasoCuadricula, config.cuadricula));
     v.alDibujar = (m) => {
       medidor.registrar(performance.now(), m);
       marcarArranque(m); // P2 (T37): una sola vez, en el primer cuadro nítido
@@ -797,7 +811,7 @@
 
 <div class="lienzo" class:con-reglas={reglas}>
   {#if reglas}
-    <Reglas bind:this={reglasUI} />
+    <Reglas bind:this={reglasUI} fuente={config.letra === "plex" ? FUENTE_REGLAS : FUENTE_REGLAS_SISTEMA} />
   {/if}
   <div class="area">
     <canvas bind:this={canvas} aria-label="Lienzo del circuito"></canvas>

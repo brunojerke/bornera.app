@@ -12,9 +12,9 @@
   import { textoContador } from "./propiedades";
   import { textoCuadricula, textoMm } from "./escala";
 
-  const CUADRICULA = textoCuadricula();
-
   let {
+    paso = 1,
+    ajuste = true,
     modo,
     zoom,
     cursor,
@@ -22,6 +22,9 @@
     pista = null,
     cuentaAvisos = null,
   }: {
+    /** Paso de la cuadrícula en unidades y si se ajusta a él (I5d1, configuración). */
+    paso?: number;
+    ajuste?: boolean;
     modo: Modo;
     zoom: number;
     cursor: Punto | null;
@@ -41,8 +44,8 @@
   <span class="dato coordenadas">
     {cursor ? `X ${textoMm(cursor.x)} · Y ${textoMm(cursor.y)}` : "X – · Y –"}
   </span>
-  <span class="dato cuadricula">Cuadrícula: {CUADRICULA}</span>
-  <span class="dato ajuste">Ajuste: sí</span>
+  <span class="dato cuadricula">Cuadrícula: {textoCuadricula(paso)}</span>
+  <span class="dato ajuste">Ajuste: {ajuste ? "sí" : "no"}</span>
   <span class="dato zoom">Zoom {Math.round(zoom * 100)} %</span>
   {#if pista}
     <span class="pista-herramienta" title={pista}>{pista}</span>
@@ -64,7 +67,7 @@
     background: var(--estado);
     border-top: 1px solid var(--borde);
     color: var(--texto-suave);
-    font-size: 12px;
+    font-size: calc(12px * var(--letra));
     white-space: nowrap;
   }
 
@@ -78,13 +81,13 @@
   }
 
   .dato {
-    font-size: 12px;
+    font-size: calc(12px * var(--letra));
   }
 
   /* Ancho fijo para que no salte al moverse el mouse. */
   .coordenadas {
     font-variant-numeric: tabular-nums;
-    font-size: 11px;
+    font-size: calc(11px * var(--letra));
     min-width: 21ch;
   }
 

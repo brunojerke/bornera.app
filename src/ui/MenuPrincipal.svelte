@@ -285,7 +285,7 @@
   .atajo {
     padding-left: 16px;
     color: var(--texto-suave);
-    font-size: 12px;
+    font-size: calc(12px * var(--letra));
   }
 
   .separador {

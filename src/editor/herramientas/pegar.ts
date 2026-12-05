@@ -225,7 +225,14 @@ export class HerramientaPegar implements Herramienta {
 
   /** Lleva la previa al punto de grilla del evento; true si cambió lo que se ve. */
   private ubicar(ev: EventoHerramienta): boolean {
-    const p = { x: ajustarAGrilla(ev.x), y: ajustarAGrilla(ev.y) };
+    // Con paso (I5d1), el desplazamiento desde la referencia va de a un paso:
+    // lo pegado conserva su posición dentro de la cuadrícula.
+    const paso = ev.ajuste ?? 1;
+    const r0 = this.ref;
+    const p =
+      r0 && paso !== 1
+        ? { x: r0.x + ajustarAGrilla(ev.x - r0.x, paso), y: r0.y + ajustarAGrilla(ev.y - r0.y, paso) }
+        : { x: ajustarAGrilla(ev.x), y: ajustarAGrilla(ev.y) };
     if (this.punto && this.punto.x === p.x && this.punto.y === p.y) return false;
     this.punto = p;
     // Duplicar: el primer punto que se ve es la referencia (no salta).

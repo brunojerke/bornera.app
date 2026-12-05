@@ -330,7 +330,7 @@
     min-width: 44px;
     text-align: center;
     font-variant-numeric: tabular-nums;
-    font-size: 12px;
+    font-size: calc(12px * var(--letra));
     color: var(--texto-suave);
   }
 

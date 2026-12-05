@@ -23,9 +23,9 @@ export function textoMm(unidades: number): string {
   return `${mm < 0 ? MENOS : ""}${t} mm`;
 }
 
-/** El paso de la cuadrícula: «2,5 mm» (los puntos y el ajuste van cada unidad). */
-export function textoCuadricula(): string {
-  return `${String(MM_POR_UNIDAD).replace(".", ",")} mm`;
+/** El paso de la cuadrícula, en unidades (I5d1: 1, 2 o 4): «2,5 mm», «5 mm», «10 mm». */
+export function textoCuadricula(paso = 1): string {
+  return `${String(paso * MM_POR_UNIDAD).replace(".", ",")} mm`;
 }
 
 /** Un número entero de la regla: «150», «−50». */

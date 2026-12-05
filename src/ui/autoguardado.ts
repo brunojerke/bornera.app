@@ -67,6 +67,11 @@ export interface DependenciasAutoguardado {
   programar(f: () => void, ms: number): unknown;
   cancelar(temporizador: unknown): void;
   pedirOcio?: PedirOcio;
+  /**
+   * Los dos relojes de la configuración (I5d1, ms): sin comandos y máximo
+   * desde el primer cambio sin copia. Sin esto, 10 s / 60 s.
+   */
+  intervalos?(): { sinCambios: number; maximo: number };
 }
 
 export type CopiaHecha = Extract<ResultadoCopia, { ok: true }>;
@@ -170,8 +175,9 @@ export class Autoguardado {
     this.estado.hayCopia = false;
     this.copiado = null;
     const t = this.deps.ahora();
-    this.ultimoCambio = t - SIN_COMANDOS_MS;
-    this.pendienteDesde = t - MAXIMO_SIN_COPIA_MS;
+    const { sinCambios, maximo } = this.intervalos();
+    this.ultimoCambio = t - sinCambios;
+    this.pendienteDesde = t - maximo;
     this.rearmar();
   }
 
@@ -203,16 +209,26 @@ export class Autoguardado {
     return this.copiado !== null && this.copiado.documento === ed.documento && this.copiado.cambios === ed.cambios;
   }
 
+  private intervalos(): { sinCambios: number; maximo: number } {
+    return this.deps.intervalos?.() ?? { sinCambios: SIN_COMANDOS_MS, maximo: MAXIMO_SIN_COPIA_MS };
+  }
+
+  /** Cambiaron los relojes en la configuración (I5d1): si hay cambios esperando, el reloj se rearma con los nuevos. */
+  cambiarIntervalos(): void {
+    if (this.reloj !== null) this.rearmar();
+  }
+
   private pararReloj(): void {
     if (this.reloj !== null) this.deps.cancelar(this.reloj);
     this.reloj = null;
   }
 
-  /** Arma el reloj a lo que llegue antes: 10 s sin comandos o 60 s del primer cambio sin copiar. */
+  /** Arma el reloj a lo que llegue antes: 10 s sin comandos o 60 s del primer cambio sin copiar (o los de la configuración). */
   private rearmar(): void {
     if (this.pendienteDesde === null) return;
     this.pararReloj();
-    const vence = Math.min(this.ultimoCambio + SIN_COMANDOS_MS, this.pendienteDesde + MAXIMO_SIN_COPIA_MS);
+    const { sinCambios, maximo } = this.intervalos();
+    const vence = Math.min(this.ultimoCambio + sinCambios, this.pendienteDesde + maximo);
     this.reloj = this.deps.programar(
       () => {
         this.reloj = null;

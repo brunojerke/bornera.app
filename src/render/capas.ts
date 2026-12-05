@@ -246,6 +246,20 @@ export class Capas {
   }
 
   /**
+   * Cuadrícula de la configuración (I5d1): paso en unidades y si se ve. True
+   * si cambió (quien llama rehace la capa estática: los mosaicos la tienen).
+   */
+  ponerGrilla(base: number, visible: boolean): boolean {
+    const g = this.grillaMosaicos;
+    if (g.base === base && g.visible === visible) return false;
+    for (const x of [this.grillaPantalla, this.grillaMosaicos]) {
+      x.base = base;
+      x.visible = visible;
+    }
+    return true;
+  }
+
+  /**
    * Cambió lo que se dibuja dentro de `caja` (unidades de grilla; la caja de
    * dibujo vieja unida a la nueva). Solo se rehacen los mosaicos que la tocan,
    * primero que nada; mientras tanto se siguen viendo como estaban. Los de

@@ -69,9 +69,9 @@ export type EtiquetarColocar = (def: DefinicionSimbolo) => string;
 /** Sin editor (tests): la etiqueta inicial del símbolo, o vacía. */
 const ETIQUETA_INICIAL: EtiquetarColocar = (def) => def.etiquetaInicial ?? "";
 
-/** Redondea al punto de grilla más cercano, sin −0. */
-export function ajustarAGrilla(v: number): number {
-  return Math.round(v) || 0;
+/** Redondea al múltiplo de `paso` (unidades, I5d1) más cercano, sin −0. */
+export function ajustarAGrilla(v: number, paso = 1): number {
+  return paso === 1 ? Math.round(v) || 0 : Math.round(v / paso) * paso || 0;
 }
 
 export class HerramientaColocar implements Herramienta {
@@ -224,8 +224,8 @@ export class HerramientaColocar implements Herramienta {
 
   /** Lleva la previa al punto de grilla del evento; true si cambió. */
   private ubicar(ev: EventoHerramienta): boolean {
-    const x = ajustarAGrilla(ev.x);
-    const y = ajustarAGrilla(ev.y);
+    const x = ajustarAGrilla(ev.x, ev.ajuste);
+    const y = ajustarAGrilla(ev.y, ev.ajuste);
     if (this.punto && this.punto.x === x && this.punto.y === y) return false;
     this.punto = { x, y };
     this.revisarDeNuevo();

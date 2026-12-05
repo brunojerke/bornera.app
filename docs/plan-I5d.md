@@ -44,3 +44,19 @@
 
 ## 11. Pendiente (I5d2)
 - D-9: el Pulsador NC numera desde 0 (S0 parada, T27). A respetar `primerNumero` (S0, S1…) / B todo desde 1. Recomiendo A.
+
+## 12. Hecho en I5d1
+- `ui/configuracion.ts` (clave `bornera.config`, versión 1, campo por campo, migración, `efectiva` para el liviano, marca `bornera:configuracion`); `DialogoConfiguracion.svelte`; menú Herramientas (Alt+H); Ctrl+, (tecla `,` o `Comma`).
+- Letra: 40 `font-size` (39 + cuerpo) a `calc(N px * var(--letra))`; paleta y Propiedades crecen con `--letra` (a 125 % el buscador se cortaba). Reglas a 10 px fijos, con la familia elegida.
+- Grilla: `base` y `visible` en `Grilla` (mosaicos rehechos al cambiar). Ajuste: `ajuste` en el evento; colocar absoluto, pegar y arrastrar de a un paso desde la referencia (lo movido conserva su unidad impar); cable y reconectar siguen por unidad.
+- Copia: `intervalos()` en `Autoguardado` y `cambiarIntervalos()`. Parpadeo: preferencia en `relojDeVentana`.
+- Ver › Reglas pasa a la configuración; `reglas.ts` pierde su clave. S13 fuerza las reglas sin tocar la configuración.
+- Tests: `configuracion.test.ts` (21), `herramientas/paso.test.ts` (4), 3 en `autoguardado.test.ts`, menú. Humo `i5d1-configuracion` (49); `i5b1` cuenta 7 menús; `i5b2` borra `bornera.config`.
+
+## 13. Medición (2026-12-05, PC, WebView2 Edg/158)
+- Exes: A `bornera-a-i5d1.exe`, B `bornera-b-9ad0e17.exe` (compilado de un worktree limpio en `9ad0e17`). Perfil preparado antes de cada tanda (sin `bornera.config`, `bornera.tema` ni `bornera.reglas`; A arranca por defecto). Sin `msedge` del humo. `npm run bench` pasa.
+- ABBA 1.ª tanda: no pasa B8 máx. (3,9 → 5,5) ni la no regresión de S11b (26,0 → 31,8; límite 28,6); el último bloque fue lento en A y B (aperturas de 64–72 s contra ~50 s). Con paso 1, pegar y cambiar de hoja siguen el camino de antes: ruido supuesto. Repetición: pasa completa (nada sube; B8 4,1 / 3,5, S11b 25,1 / 24,8).
+- En la repetición: P1 0,5 / B 0,5; P2 139,5 / B 139,4 (límite 153,3); S1 18,1 / B 18,0; S6 17,0 / B 16,9; S13 0,1 ms, S14 1 por cuadro.
+- Leer y aplicar la config (marca `bornera:configuracion`) en el exe: 0,7 ms ≤ 1 ms: pasa. No suma a P2.
+- Liviano (informa; A, D L L D, mediana de las calientes): S6 17,2 → 18,3, S10 1,4 → 1,2, S13 0,1 → 0,1 ms: sin ahorro medible (la grilla va en mosaicos y S13 fuerza las reglas). En la netbook se ve en C1.
+- Ctrl+, con tecla real (`keybd_event`, Ctrl + VK_OEM_COMMA) en el exe: llega `,`/`Comma` con Ctrl, abre la configuración; Esc la cierra. WebView2 no lo toma.

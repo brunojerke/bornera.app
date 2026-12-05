@@ -3,6 +3,7 @@ import { accionDeTecla, teclaDe } from "../editor/atajos";
 import { atajoArchivo } from "./archivo";
 import { atajoHoja } from "./hojas";
 import { atajoSimulacion, esAtajoModo } from "./modo";
+import { esAtajoConfiguracion } from "./configuracion";
 import { abrir, AltSola, menuDeLetra, menus, RECIENTES_EN_MENU, teclaAbierto, type IdOpcion, type Menu, type Opcion } from "./menu";
 
 const opciones = (m: Menu): Opcion[] => m.entradas.filter((e): e is Opcion => e !== "separador");
@@ -36,8 +37,8 @@ const tecla = (key: string, extra: Partial<KeyboardEvent> = {}) => ({
 describe("menús (I5b1)", () => {
   const lista = menus(null);
 
-  it("son Archivo, Editar, Ver, Insertar, Proyecto y Simulación, sin menús vacíos", () => {
-    expect(lista.map((m) => m.texto)).toEqual(["Archivo", "Editar", "Ver", "Insertar", "Proyecto", "Simulación"]);
+  it("son Archivo, Editar, Ver, Insertar, Proyecto, Simulación y Herramientas (I5d1), sin menús vacíos", () => {
+    expect(lista.map((m) => m.texto)).toEqual(["Archivo", "Editar", "Ver", "Insertar", "Proyecto", "Simulación", "Herramientas"]);
     for (const m of lista) expect(opciones(m).length, m.texto).toBeGreaterThan(0);
   });
 
@@ -80,9 +81,10 @@ describe("menús (I5b1)", () => {
       else if (o.id === "pausa" || o.id === "paso") expect(atajoSimulacion(t)).toBe(o.id);
       // F (navegacion.ts mira `code === "KeyF"` sin Mayús): lo prueba el humo.
       else if (o.id === "encuadrar") expect(t.code).toBe("KeyF");
+      else if (o.id === "configuracion") expect(esAtajoConfiguracion({ ...t, key: ",", code: "Comma" })).toBe(true);
       else throw new Error(`atajo sin revisar: ${o.id} ${o.atajo}`);
     }
-    expect(revisados).toBe(22);
+    expect(revisados).toBe(23);
   });
 
   it("Exportar sin comprimir y los de Ver › paneles y reglas no tienen atajo (no hay)", () => {

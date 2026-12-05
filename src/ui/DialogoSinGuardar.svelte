@@ -71,12 +71,12 @@
 
   h2 {
     margin: 0;
-    font-size: 14px;
+    font-size: calc(14px * var(--letra));
   }
 
   p {
     margin: 0;
-    font-size: 13px;
+    font-size: calc(13px * var(--letra));
     overflow-wrap: anywhere;
   }
 

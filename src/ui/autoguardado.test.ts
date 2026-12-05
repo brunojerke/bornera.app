@@ -19,7 +19,9 @@ const docPrueba = (): Documento => structuredClone(documentosDePrueba().find(([,
  * Reloj y temporizadores falsos, ocio inmediato (con `antesDeOcio` para meter
  * comandos entre pasos), un editor de mentira y el almacén en memoria.
  */
-function entorno(opciones: { almacen?: AlmacenCopias & ReturnType<typeof almacenMemoria>; relojQueAvanza?: number } = {}) {
+function entorno(
+  opciones: { almacen?: AlmacenCopias & ReturnType<typeof almacenMemoria>; relojQueAvanza?: number; intervalos?: () => { sinCambios: number; maximo: number } } = {},
+) {
   let t = 0;
   let sig = 0;
   const timers = new Map<number, { at: number; f: () => void }>();
@@ -99,9 +101,48 @@ function entorno(opciones: { almacen?: AlmacenCopias & ReturnType<typeof almacen
         cb({ didTimeout: false, timeRemaining: () => ms });
       }),
   };
+  if (opciones.intervalos) deps.intervalos = opciones.intervalos;
   const ag = new Autoguardado(deps);
   return { e, ag };
 }
+
+describe("Autoguardado: relojes de la configuración (I5d1)", () => {
+  it("con 30 s / 2 min sale a los 30 s sin comandos, no a los 10", async () => {
+    const { e } = entorno({ intervalos: () => ({ sinCambios: 30_000, maximo: 120_000 }) });
+    e.editar();
+    await e.pasar(29_999);
+    expect(e.almacen.registros.size).toBe(0);
+    await e.pasar(1);
+    await e.terminar();
+    expect(await e.texto()).toBe(serializar(e.ed.documento));
+  });
+
+  it("con comandos cada 20 s y 60 s / 5 min, sale a los 5 min del primer cambio", async () => {
+    const { e } = entorno({ intervalos: () => ({ sinCambios: 60_000, maximo: 300_000 }) });
+    e.editar();
+    while (e.ahora < 300_000 - 20_000) {
+      await e.pasar(20_000);
+      e.editar();
+    }
+    expect(e.almacen.registros.size).toBe(0);
+    await e.pasar(300_000 - e.ahora);
+    await e.terminar();
+    expect(e.almacen.registros.size).toBe(1);
+  });
+
+  it("cambiar los relojes con cambios esperando rearma con los nuevos", async () => {
+    let actuales = { sinCambios: 60_000, maximo: 300_000 };
+    const { e, ag } = entorno({ intervalos: () => actuales });
+    e.editar();
+    await e.pasar(10_000);
+    expect(e.almacen.registros.size).toBe(0);
+    actuales = { sinCambios: 10_000, maximo: 60_000 };
+    ag.cambiarIntervalos();
+    await e.pasar(0);
+    await e.terminar();
+    expect(e.almacen.registros.size).toBe(1);
+  });
+});
 
 describe("Autoguardado: relojes (D2b-C)", () => {
   it("la copia sale a los 10 s sin comandos", async () => {

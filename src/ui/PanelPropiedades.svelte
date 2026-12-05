@@ -461,7 +461,7 @@
     font-weight: 600;
     color: var(--texto-suave);
     text-transform: uppercase;
-    font-size: 11px;
+    font-size: calc(11px * var(--letra));
     letter-spacing: 0.05em;
   }
 
@@ -480,7 +480,7 @@
   }
 
   .pista {
-    font-size: 12px;
+    font-size: calc(12px * var(--letra));
   }
 
   .boton-texto {
@@ -561,7 +561,7 @@
   .nota,
   .error {
     margin: 4px 0 0;
-    font-size: 12px;
+    font-size: calc(12px * var(--letra));
     line-height: 1.3;
     overflow-wrap: anywhere;
   }
@@ -588,7 +588,7 @@
 
   .severidad {
     flex-shrink: 0;
-    font-size: 11px;
+    font-size: calc(11px * var(--letra));
     font-weight: 600;
     color: var(--aviso);
   }
@@ -622,7 +622,7 @@
 
   .titulo {
     margin: 0 0 4px;
-    font-size: 11px;
+    font-size: calc(11px * var(--letra));
     font-weight: 600;
     letter-spacing: 0.05em;
     text-transform: uppercase;

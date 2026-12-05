@@ -113,7 +113,7 @@
 
   .titulo {
     padding: 6px 8px 2px;
-    font-size: 11px;
+    font-size: calc(11px * var(--letra));
     font-weight: 600;
     color: var(--texto-suave);
     text-transform: uppercase;
@@ -148,7 +148,7 @@
   }
 
   .carpeta {
-    font-size: 11px;
+    font-size: calc(11px * var(--letra));
     color: var(--texto-suave);
   }
 </style>

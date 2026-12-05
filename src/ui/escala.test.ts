@@ -21,6 +21,8 @@ describe("escala en mm (I5b2)", () => {
 
   it("la cuadrícula y los números de la regla", () => {
     expect(textoCuadricula()).toBe("2,5 mm");
+    expect(textoCuadricula(2)).toBe("5 mm");
+    expect(textoCuadricula(4)).toBe("10 mm");
     expect(textoNumeroRegla(150)).toBe("150");
     expect(textoNumeroRegla(-50)).toBe("−50");
     expect(textoNumeroRegla(0)).toBe("0");

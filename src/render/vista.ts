@@ -91,6 +91,11 @@ export class Vista {
     return this.cuadroPendiente === 0 && this.espera === 0;
   }
 
+  /** Cuadrícula de la configuración (I5d1): paso en unidades y si se ve; si cambió, se rehace la capa estática. */
+  ponerGrilla(base: number, visible: boolean): void {
+    if (this.capas.ponerGrilla(base, visible)) this.invalidarContenido();
+  }
+
   /** El contenido cambió: rehacer la capa estática en el próximo cuadro. */
   invalidarContenido(): void {
     this.capas.invalidarEstatica();

@@ -18,6 +18,12 @@ export interface EventoHerramienta {
   ctrl: boolean;
   /** Píxeles CSS por unidad de grilla: para pasar distancias de pantalla a la grilla. */
   escala: number;
+  /**
+   * Paso de ajuste en unidades (I5d1): el de la cuadrícula, o 1 sin ajuste.
+   * Solo lo usan colocar, pegar y arrastrar; el cable y reconectar ajustan
+   * siempre a la unidad (un borne puede caer en una unidad impar). Sin él, 1.
+   */
+  ajuste?: number;
   /** Al soltar: el puntero quedó fuera del lienzo (con el puntero capturado igual llega). */
   fuera?: boolean;
 }

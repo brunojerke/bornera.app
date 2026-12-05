@@ -16,9 +16,11 @@ export const ESPACIO_MIN_MARCAS = 6;
 /**
  * Letra de los números (I5c, D-5: 10 px; antes 9 px de sistema). La misma
  * familia que la interfaz (`--fuente` de tema.css), con el respaldo del
- * sistema. I5d la cambia acá.
+ * sistema. Con la letra del sistema (I5d1), `FUENTE_REGLAS_SISTEMA`. El
+ * tamaño no sigue a `--letra`: la regla tiene ancho fijo.
  */
 export const FUENTE_REGLAS = "10px 'IBM Plex Sans', system-ui, 'Segoe UI', sans-serif";
+export const FUENTE_REGLAS_SISTEMA = "10px system-ui, 'Segoe UI', sans-serif";
 
 /** Espaciado mínimo entre dos números (px CSS): «−1500» entra holgado, y al zoom mínimo van cada 100 mm. */
 export const ESPACIO_MIN_NUMEROS = 48;
@@ -104,6 +106,7 @@ export function dibujarRegla(
   largo: number,
   zoom: number,
   colores: ColoresRegla,
+  fuente: string = FUENTE_REGLAS,
 ): void {
   const a = ANCHO_REGLA;
   ctx.fillStyle = colores.fondo;
@@ -132,7 +135,7 @@ export function dibujarRegla(
   else ctx.fillRect(a - 1, 0, 1, largo);
   // Números, a la derecha de su marca (abajo, en la de la izquierda).
   ctx.fillStyle = colores.texto;
-  ctx.font = FUENTE_REGLAS;
+  ctx.font = fuente;
   ctx.textBaseline = "top";
   for (const m of marcas) {
     if (m.tipo !== "numero") continue;
@@ -150,38 +153,4 @@ export function dibujarRegla(
   }
 }
 
-// ── Ver › Reglas (D-4 A): se recuerda como el plegado de las carpetas ──────
-
-/** Clave en `localStorage`: "0" ocultas; cualquier otra cosa (o nada), visibles. */
-export const CLAVE_REGLAS = "bornera.reglas";
-
-/** Lo que se usa de `localStorage` (inyectable, para probarlo). */
-export interface AlmacenReglas {
-  getItem(clave: string): string | null;
-  setItem(clave: string, valor: string): void;
-}
-
-/** `localStorage`, o null si el navegador no deja usarlo. */
-export function almacenLocal(): AlmacenReglas | null {
-  try {
-    return localStorage;
-  } catch {
-    return null;
-  }
-}
-
-export function leerReglasVisibles(almacen: AlmacenReglas | null): boolean {
-  try {
-    return almacen?.getItem(CLAVE_REGLAS) !== "0";
-  } catch {
-    return true;
-  }
-}
-
-export function guardarReglasVisibles(almacen: AlmacenReglas | null, visibles: boolean): void {
-  try {
-    almacen?.setItem(CLAVE_REGLAS, visibles ? "1" : "0");
-  } catch {
-    // Sin almacenamiento: vale para esta sesión.
-  }
-}
+// Ver › Reglas se recuerda en la configuración desde I5d1 (`configuracion.ts`).

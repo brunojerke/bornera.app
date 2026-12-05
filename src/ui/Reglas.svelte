@@ -9,6 +9,9 @@
   import { ANCHO_REGLA, dibujarRegla, FUENTE_REGLAS, type ColoresRegla } from "./reglas";
   import { temaActual } from "./tema";
 
+  /** Letra de los números: Plex o la del sistema (I5d1, configuración). */
+  let { fuente = FUENTE_REGLAS }: { fuente?: string } = $props();
+
   let sup: HTMLCanvasElement;
   let izq: HTMLCanvasElement;
   let lineaSup: HTMLDivElement;
@@ -22,9 +25,9 @@
   // salió con la del sistema, se redibuja una sola vez cuando llega.
   onMount(() => {
     let vivo = true;
-    if (document.fonts.check(FUENTE_REGLAS, "0123456789")) return;
+    if (document.fonts.check(fuente, "0123456789")) return;
     document.fonts
-      .load(FUENTE_REGLAS, "0123456789")
+      .load(fuente, "0123456789")
       .then(() => {
         if (!vivo || !ultimo) return;
         clave = "";
@@ -35,6 +38,15 @@
       vivo = false;
     };
   });
+  // Cambió la letra en la configuración: se redibuja ya, sin esperar un cuadro del lienzo.
+  $effect(() => {
+    void fuente;
+    if (ultimo) {
+      clave = "";
+      mostrar(...ultimo);
+    }
+  });
+
   let tema = "";
   let colores: ColoresRegla = { fondo: "#000", marca: "#888", texto: "#ccc" };
 
@@ -62,7 +74,7 @@
   export function mostrar(x: number, y: number, zoom: number, ancho: number, alto: number, dpr: number): boolean {
     if (!sup || !izq || ancho <= 0 || alto <= 0) return false;
     const t = temaActual();
-    const k = `${x}|${y}|${zoom}|${ancho}|${alto}|${dpr}|${t}`;
+    const k = `${x}|${y}|${zoom}|${ancho}|${alto}|${dpr}|${t}|${fuente}`;
     if (k === clave) return false;
     clave = k;
     ultimo = [x, y, zoom, ancho, alto, dpr];
@@ -71,9 +83,9 @@
       leerColores();
     }
     const cs = preparar(sup, ancho, ANCHO_REGLA, dpr);
-    if (cs) dibujarRegla(cs, true, x, ancho, zoom, colores);
+    if (cs) dibujarRegla(cs, true, x, ancho, zoom, colores, fuente);
     const ci = preparar(izq, ANCHO_REGLA, alto, dpr);
-    if (ci) dibujarRegla(ci, false, y, alto, zoom, colores);
+    if (ci) dibujarRegla(ci, false, y, alto, zoom, colores, fuente);
     return true;
   }
 

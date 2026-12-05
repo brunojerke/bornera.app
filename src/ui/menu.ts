@@ -1,8 +1,8 @@
 // Menú superior (I5b1, docs/plan-I5b.md §2, D-1 A): dentro de la app, con
 // los colores del tema e igual en Windows y en Linux. Solo acciones que ya
-// existen (sin menús vacíos: no hay Herramientas, Ventana ni Ayuda) y, al
+// existen (sin menús vacíos: no hay Ventana ni Ayuda; Herramientas desde I5d1) y, al
 // lado, el atajo que de verdad las hace (`menu.test.ts` lo comprueba contra
-// `atajos.ts`, `archivo.ts`, `hojas.ts` y `modo.ts`). Exportar PDF no está
+// `atajos.ts`, `archivo.ts`, `hojas.ts`, `modo.ts` y `configuracion.ts`). Exportar PDF no está
 // (ajuste 2): vuelve cuando ande.
 //
 // Puro, sin DOM: la estructura (`menus`) y el teclado (`teclaAbierto`,
@@ -49,6 +49,7 @@ export type IdOpcion =
   | "pausa"
   | "paso"
   | "detener"
+  | "configuracion"
   | `reciente:${string}`;
 
 export interface Opcion {
@@ -66,7 +67,7 @@ export interface Opcion {
 export type Entrada = Opcion | "separador";
 
 export interface Menu {
-  id: "archivo" | "editar" | "ver" | "insertar" | "proyecto" | "simulacion";
+  id: "archivo" | "editar" | "ver" | "insertar" | "proyecto" | "simulacion" | "herramientas";
   texto: string;
   /** La letra de Alt+letra (en minúscula), que se subraya. */
   letra: string;
@@ -155,6 +156,8 @@ export function menus(recientes: readonly string[] | null): Menu[] {
         { id: "detener", texto: "Detener", atajo: "F5" },
       ],
     },
+    // I5d1 (D-2 A, como la maqueta). «Renumerar todo» llega en I5d2.
+    { id: "herramientas", texto: "Herramientas", letra: "h", entradas: [{ id: "configuracion", texto: "Configuración…", atajo: "Ctrl+," }] },
   ];
 }
 
@@ -232,7 +235,7 @@ export function teclaAbierto(lista: readonly Menu[], e: EstadoMenu, t: Tecla, ha
   return null;
 }
 
-/** El menú de Alt+letra (A, E, V, I, P, S), o null. Sin Ctrl ni Mayús: Alt+F4 y los del sistema siguen de largo. */
+/** El menú de Alt+letra (A, E, V, I, P, S, H), o null. Sin Ctrl ni Mayús: Alt+F4 y los del sistema siguen de largo. */
 export function menuDeLetra(lista: readonly Menu[], t: Tecla): number | null {
   if (!t.altKey || t.ctrlKey || t.shiftKey || t.metaKey) return null;
   const l = /^Key([A-Z])$/.exec(t.code)?.[1]?.toLowerCase() ?? (/^[a-z]$/i.test(t.key) ? t.key.toLowerCase() : null);

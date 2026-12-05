@@ -133,25 +133,25 @@
 
   h2 {
     margin: 0;
-    font-size: 14px;
+    font-size: calc(14px * var(--letra));
   }
 
   p {
     margin: 0;
-    font-size: 13px;
+    font-size: calc(13px * var(--letra));
     overflow-wrap: anywhere;
   }
 
   .pie {
     color: var(--texto-suave);
-    font-size: 12px;
+    font-size: calc(12px * var(--letra));
   }
 
   ul {
     margin: 0;
     padding: 0;
     list-style: none;
-    font-size: 13px;
+    font-size: calc(13px * var(--letra));
   }
 
   .problemas li {

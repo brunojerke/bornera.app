@@ -2,14 +2,10 @@ import { describe, expect, it } from "vitest";
 import { ZOOM_MAX, ZOOM_MIN } from "../render/camara";
 import { pxPorMm } from "./escala";
 import {
-  CLAVE_REGLAS,
   ESPACIO_MIN_MARCAS,
   ESPACIO_MIN_NUMEROS,
-  guardarReglasVisibles,
-  leerReglasVisibles,
   marcasRegla,
   pasosRegla,
-  type AlmacenReglas,
 } from "./reglas";
 
 const ZOOMS = [ZOOM_MIN, 0.15, 0.25, 0.33, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, ZOOM_MAX];
@@ -78,33 +74,3 @@ describe("reglas: posición de las marcas", () => {
   });
 });
 
-describe("Ver › Reglas se recuerda (D-4 A)", () => {
-  const almacen = (): AlmacenReglas & { datos: Map<string, string> } => {
-    const datos = new Map<string, string>();
-    return { datos, getItem: (k) => datos.get(k) ?? null, setItem: (k, v) => void datos.set(k, v) };
-  };
-
-  it("la primera vez, visibles; ocultas y vueltas a mostrar quedan guardadas", () => {
-    const a = almacen();
-    expect(leerReglasVisibles(a)).toBe(true);
-    guardarReglasVisibles(a, false);
-    expect(a.datos.get(CLAVE_REGLAS)).toBe("0");
-    expect(leerReglasVisibles(a)).toBe(false);
-    guardarReglasVisibles(a, true);
-    expect(leerReglasVisibles(a)).toBe(true);
-  });
-
-  it("sin almacén o si falla, visibles y sin errores", () => {
-    expect(leerReglasVisibles(null)).toBe(true);
-    const roto: AlmacenReglas = {
-      getItem: () => {
-        throw new Error("no");
-      },
-      setItem: () => {
-        throw new Error("no");
-      },
-    };
-    expect(leerReglasVisibles(roto)).toBe(true);
-    expect(() => guardarReglasVisibles(roto, false)).not.toThrow();
-  });
-});

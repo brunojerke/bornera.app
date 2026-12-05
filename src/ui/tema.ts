@@ -1,12 +1,15 @@
-// Tema (I5b2, D-3 A): oscuro siempre. El claro queda como opción interna:
-// `data-tema="claro"` en <html>. Lo ponen los humos de tema (para probar los
-// dos) o, a mano, `localStorage["bornera.tema"] = "claro"` antes de abrir.
-// El selector visible llega en I5d.
+// Tema y apariencia en <html>. Tema (I5b2): oscuro por defecto; el claro es
+// `data-tema="claro"`. Desde I5d1 lo elige la configuración
+// (`configuracion.ts`), que también pone la familia (`--fuente`), el tamaño
+// de letra (`--letra`) y el modo liviano (`data-liviano`). Los humos de tema
+// siguen poniendo `data-tema` a mano.
+
+import { CONFIG_POR_DEFECTO, familiaLetra, type Configuracion } from "./configuracion";
 
 export type Tema = "oscuro" | "claro";
 
-/** Clave de la opción interna en `localStorage`. */
-export const CLAVE_TEMA = "bornera.tema";
+/** La clave de antes de I5d (I5b2): la configuración la toma la primera vez. */
+export { CLAVE_TEMA_VIEJA as CLAVE_TEMA } from "./configuracion";
 
 /** El tema que manda el atributo de <html>. */
 export function temaActual(raiz: HTMLElement = document.documentElement): Tema {
@@ -15,19 +18,25 @@ export function temaActual(raiz: HTMLElement = document.documentElement): Tema {
 
 /** Pone el tema (cambia solo el atributo; quien dibuja en canvas lo escucha con `observarTema`). */
 export function ponerTema(t: Tema, raiz: HTMLElement = document.documentElement): void {
-  if (t === "claro") raiz.dataset.tema = "claro";
-  else delete raiz.dataset.tema;
+  if (t === "claro") {
+    if (raiz.dataset.tema !== "claro") raiz.dataset.tema = "claro";
+  } else if (raiz.dataset.tema !== undefined) delete raiz.dataset.tema;
 }
 
-/** Al arrancar: la opción interna guardada, si la hay. Sin `localStorage`, oscuro. */
-export function aplicarTemaGuardado(): void {
-  let guardado: string | null = null;
-  try {
-    guardado = localStorage.getItem(CLAVE_TEMA);
-  } catch {
-    // Sin almacenamiento: oscuro.
-  }
-  ponerTema(guardado === "claro" ? "claro" : "oscuro");
+/**
+ * Pone en <html> lo que la configuración cambia de la interfaz. Con los
+ * valores por defecto no deja nada en el estilo (queda lo de `tema.css`).
+ * Recibe la efectiva (con el modo liviano ya aplicado).
+ */
+export function aplicarApariencia(c: Configuracion, raiz: HTMLElement = document.documentElement): void {
+  ponerTema(c.tema, raiz);
+  const s = raiz.style;
+  if (c.letra === CONFIG_POR_DEFECTO.letra) s.removeProperty("--fuente");
+  else s.setProperty("--fuente", familiaLetra(c.letra));
+  if (c.tamanoLetra === 100) s.removeProperty("--letra");
+  else s.setProperty("--letra", String(c.tamanoLetra / 100));
+  if (c.liviano) raiz.dataset.liviano = "";
+  else delete raiz.dataset.liviano;
 }
 
 /** Llama a `alCambiar` cada vez que cambia el tema. Devuelve la función que deja de escuchar. */

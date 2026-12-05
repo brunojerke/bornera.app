@@ -33,7 +33,7 @@ export default async function (p, comprobar, { cargar }) {
     await probar(p, comprobar, cargar);
   } finally {
     // Que las reglas queden a la vista para los demás humos (localStorage sobrevive a `abrir`).
-    await p.evaluar(`localStorage.removeItem("bornera.reglas")`).catch(() => undefined);
+    await p.evaluar(`localStorage.removeItem("bornera.reglas"); localStorage.removeItem("bornera.config")`).catch(() => undefined);
     await p.tema("oscuro").catch(() => undefined);
   }
 }

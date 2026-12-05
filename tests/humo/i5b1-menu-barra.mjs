@@ -23,7 +23,8 @@ import { ALT, CTRL, esperar } from "./cdp.mjs";
 export const nombre = "I5b1: menú superior y barra de íconos";
 
 const info = (texto) => console.log(`  ·   ${texto}`);
-const MENUS = ["Archivo", "Editar", "Ver", "Insertar", "Proyecto", "Simulación"];
+// Herramientas desde I5d1 (Configuración…).
+const MENUS = ["Archivo", "Editar", "Ver", "Insertar", "Proyecto", "Simulación", "Herramientas"];
 const F = ["f", "KeyF", 70];
 
 export default async function (p, comprobar) {
@@ -84,7 +85,7 @@ async function probar(p, comprobar) {
 
   // ── 1. Los menús, sin PDF ──
   const titulos = await p.evaluar(`[...document.querySelectorAll('nav.menu-principal [role="menubar"] > .raiz > .titulo')].map((b) => b.textContent.trim())`);
-  comprobar("menús: Archivo, Editar, Ver, Insertar, Proyecto y Simulación", JSON.stringify(titulos) === JSON.stringify(MENUS), JSON.stringify(titulos));
+  comprobar("menús: Archivo, Editar, Ver, Insertar, Proyecto, Simulación y Herramientas", JSON.stringify(titulos) === JSON.stringify(MENUS), JSON.stringify(titulos));
   const pdf = await p.evaluar(`[...document.querySelectorAll("header.barra button")].some((b) => /pdf/i.test(b.getAttribute("aria-label") + b.title))`);
   comprobar("la barra no tiene Exportar PDF (ajuste 2)", !pdf);
   const historial0 = await pasos();
@@ -101,7 +102,7 @@ async function probar(p, comprobar) {
   comprobar("↓ con una sola opción que anda se queda en ella", (await menu()).foco === "Pegar");
   await flecha("ArrowLeft");
   await flecha("ArrowLeft");
-  comprobar("← ← da la vuelta hasta Simulación", (await menu()).abierto === "Simulación");
+  comprobar(`← ← da la vuelta hasta el último (${MENUS.at(-1)})`, (await menu()).abierto === MENUS.at(-1));
   await p.esc();
   m = await menu();
   const focoTrasEsc = await p.evaluar(`document.activeElement === document.body`);
@@ -110,7 +111,7 @@ async function probar(p, comprobar) {
   await altSola();
   m = await menu();
   comprobar("Alt sola abre Archivo con la primera opción", m.abierto === "Archivo" && m.foco === "Nuevo", JSON.stringify(m));
-  comprobar("abierto con el teclado: las letras de Alt+letra subrayadas", (await p.evaluar(`document.querySelectorAll("nav.menu-principal .titulo u").length`)) === 6);
+  comprobar("abierto con el teclado: las letras de Alt+letra subrayadas", (await p.evaluar(`document.querySelectorAll("nav.menu-principal .titulo u").length`)) === MENUS.length);
   await altSola();
   comprobar("Alt otra vez lo cierra", (await menu()).abierto === null);
   await tecla("v", "KeyV", 86, ALT);

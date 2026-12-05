@@ -71,7 +71,7 @@
 
   h2 {
     margin: 0;
-    font-size: 14px;
+    font-size: calc(14px * var(--letra));
   }
 
   .problemas {
@@ -80,7 +80,7 @@
     overflow: auto;
     margin: 0;
     padding: 6px 8px 6px 24px;
-    font-size: 12px;
+    font-size: calc(12px * var(--letra));
     line-height: 1.5;
     overflow-wrap: anywhere;
     background: var(--lienzo);

@@ -21,11 +21,13 @@ export const SEPARACION_MINIMA = 10;
 export const PASOS_POR_MAYOR = 5;
 
 /**
- * Paso de la grilla en unidades (1, 5, 25…) para una escala en px por unidad:
- * el más chico cuyos puntos queden al menos a SEPARACION_MINIMA píxeles.
+ * Paso de la grilla en unidades (base, base·5, base·25…) para una escala en
+ * px por unidad: el más chico cuyos puntos queden al menos a
+ * SEPARACION_MINIMA píxeles. `base` es el paso de la configuración (I5d1):
+ * 1, 2 o 4 unidades (2,5, 5 o 10 mm).
  */
-export function pasoGrilla(escala: number): number {
-  let paso = 1;
+export function pasoGrilla(escala: number, base = 1): number {
+  let paso = base;
   while (paso * escala < SEPARACION_MINIMA) paso *= PASOS_POR_MAYOR;
   return paso;
 }
@@ -46,8 +48,12 @@ export class Grilla {
   private readonly columnas = new Map<number, Tiras>();
   /** Tiras sin usar, para reusar sus canvas. */
   private readonly libres: Tiras[] = [];
-  /** Nivel, tamaño y colores con que se armaron las tiras guardadas. */
+  /** Nivel, tamaño, colores y paso con que se armaron las tiras guardadas. */
   private firma = "";
+  /** Paso de la configuración, en unidades (I5d1). Quien lo cambia rehace lo dibujado. */
+  base = 1;
+  /** Cuadrícula visible (I5d1): si no, `dibujar` no hace nada. */
+  visible = true;
 
   /**
    * `crearContexto(true)` debe dar un canvas transparente: las tiras se
@@ -76,7 +82,8 @@ export class Grilla {
     dpr: number,
     colores: ColoresGrilla,
   ): void {
-    const paso = pasoGrilla(k / dpr);
+    if (!this.visible) return;
+    const paso = pasoGrilla(k / dpr, this.base);
     const mayor = paso * PASOS_POR_MAYOR;
     const tamMayor = Math.max(2, Math.round(2 * dpr));
     const tiras = this.tiras(x0, ancho, k, dpr, colores);
@@ -98,7 +105,7 @@ export class Grilla {
    * mayor, con el punto menor centrado en esa altura.
    */
   private tiras(x0: number, ancho: number, k: number, dpr: number, colores: ColoresGrilla): Tiras {
-    const firma = `${k}|${dpr}|${ancho}|${colores.punto}|${colores.mayor}`;
+    const firma = `${k}|${dpr}|${ancho}|${colores.punto}|${colores.mayor}|${this.base}`;
     if (firma !== this.firma) {
       for (const t of this.columnas.values()) this.libres.push(t);
       this.columnas.clear();
@@ -116,7 +123,7 @@ export class Grilla {
     }
     t ??= { menor: this.crearContexto(true), mayor: this.crearContexto(true) };
 
-    const paso = pasoGrilla(k / dpr);
+    const paso = pasoGrilla(k / dpr, this.base);
     const mayor = paso * PASOS_POR_MAYOR;
     const tam = Math.max(1, Math.round(dpr));
     const tamMayor = Math.max(2, Math.round(2 * dpr));

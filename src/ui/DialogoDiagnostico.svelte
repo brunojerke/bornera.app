@@ -62,7 +62,7 @@
     border-radius: var(--radio);
     background: var(--superficie);
     border: 1px solid var(--borde);
-    font-size: 12px;
+    font-size: calc(12px * var(--letra));
     pointer-events: none;
   }
 
@@ -89,14 +89,14 @@
 
   h2 {
     margin: 0;
-    font-size: 14px;
+    font-size: calc(14px * var(--letra));
   }
 
   textarea {
     flex: 1;
     resize: none;
     font-family: var(--fuente-mono);
-    font-size: 11px;
+    font-size: calc(11px * var(--letra));
     white-space: pre;
     background: var(--lienzo);
     color: var(--texto);

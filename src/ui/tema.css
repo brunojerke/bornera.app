@@ -42,16 +42,28 @@
   --alto-menu: 24px;
   --alto-barra: 34px;
   --alto-estado: 24px;
-  --ancho-paleta: 200px;
-  --ancho-propiedades: 220px;
+  /* Los paneles crecen con la letra (I5d1): a 100 %, 200 y 220 px como siempre. */
+  --ancho-paleta: calc(200px * var(--letra));
+  --ancho-propiedades: calc(220px * var(--letra));
   --ancho-plegado: 32px;
   --radio: 6px;
 
   /* Tipografía (I5c, docs/plan-I5c.md): IBM Plex Sans empaquetada; el respaldo
      es la del sistema. Los números van con cifras tabulares, sin mono (D-2 B).
-     La mono queda solo para los paneles de desarrollo. I5d cambia estas dos. */
+     La mono queda solo para los paneles de desarrollo. La configuración (I5d1)
+     cambia `--fuente` y `--letra` en el estilo de <html> (ui/tema.ts). */
   --fuente: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Ubuntu, Cantarell, "Noto Sans", sans-serif;
   --fuente-mono: ui-monospace, "Cascadia Mono", "DejaVu Sans Mono", Consolas, monospace;
+  /* Tamaño de letra (I5d1): 1, 1,1 o 1,25. Todos los font-size son `calc(N px * var(--letra))`. */
+  --letra: 1;
+}
+
+/* Modo liviano (I5d1): sin transiciones ni animaciones. */
+:root[data-liviano] *,
+:root[data-liviano] *::before,
+:root[data-liviano] *::after {
+  transition: none !important;
+  animation: none !important;
 }
 
 /* IBM Plex Sans 2.0.0 (npm `@ibm/plex-sans`, `fonts/split/woff2`), archivos
@@ -156,7 +168,7 @@ body {
   background: var(--fondo);
   color: var(--texto);
   font-family: var(--fuente);
-  font-size: 13px;
+  font-size: calc(13px * var(--letra));
   line-height: 1.35;
   -webkit-font-smoothing: antialiased;
   user-select: none;

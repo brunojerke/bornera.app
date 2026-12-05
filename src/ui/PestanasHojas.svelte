@@ -363,7 +363,7 @@
     flex: none;
     background: var(--fondo);
     border-top: 1px solid var(--borde);
-    font-size: 12px;
+    font-size: calc(12px * var(--letra));
     user-select: none;
   }
 
@@ -388,7 +388,7 @@
     background: transparent;
     color: var(--texto-suave);
     font: inherit;
-    font-size: 12px;
+    font-size: calc(12px * var(--letra));
   }
 
   .pestana {
@@ -463,7 +463,7 @@
     border-right: 1px solid var(--borde);
     background: transparent;
     color: var(--texto-suave);
-    font-size: 11px;
+    font-size: calc(11px * var(--letra));
     cursor: pointer;
   }
 
@@ -478,7 +478,7 @@
   }
 
   .agregar {
-    font-size: 15px;
+    font-size: calc(15px * var(--letra));
   }
 
   .menu-hojas {
@@ -494,7 +494,7 @@
     border: 1px solid var(--borde);
     border-radius: var(--radio);
     box-shadow: 0 4px 12px rgb(0 0 0 / 0.15);
-    font-size: 12px;
+    font-size: calc(12px * var(--letra));
   }
 
   .menu-hojas button {
