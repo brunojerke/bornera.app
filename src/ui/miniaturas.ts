@@ -8,6 +8,7 @@
 import type { DefinicionSimbolo } from "../core/symbols";
 import { dibujarMiniatura } from "../render/miniatura";
 import { despuesDelArranque } from "./arranque";
+import { observarTema } from "./tema";
 
 /** Marca de `performance` cuando quedan dibujadas por primera vez (la mira el humo de T38). */
 export const MARCA_MINIATURAS = "bornera:miniaturas";
@@ -93,7 +94,7 @@ export function miniaturas(): Miniaturas {
   despuesDelArranque(() => {
     m.actualizar();
     performance.mark(MARCA_MINIATURAS);
-    matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => m.actualizar());
+    observarTema(() => m.actualizar());
     // El dpr cambia al pasar a otra pantalla o con el zoom: se vuelve a armar la consulta.
     const observarDpr = () => {
       const consulta = matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);

@@ -229,14 +229,14 @@ export class Vista {
     this.limpiezas.push(() => consulta?.removeEventListener("change", alCambiarDpr));
   }
 
+  /** El tema lo cambia el atributo `data-tema` de <html> (I5b2, src/ui/tema.ts), no el sistema. */
   private observarTema(): void {
-    const consulta = matchMedia("(prefers-color-scheme: dark)");
-    const alCambiar = () => {
+    const observador = new MutationObserver(() => {
       this.leerColores();
       this.invalidarContenido();
-    };
-    consulta.addEventListener("change", alCambiar);
-    this.limpiezas.push(() => consulta.removeEventListener("change", alCambiar));
+    });
+    observador.observe(document.documentElement, { attributes: true, attributeFilter: ["data-tema"] });
+    this.limpiezas.push(() => observador.disconnect());
   }
 
   /** Los colores salen de las variables del tema (tema.css). */

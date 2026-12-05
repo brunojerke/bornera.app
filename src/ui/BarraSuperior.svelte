@@ -303,7 +303,7 @@
     gap: 4px;
     height: var(--alto-barra);
     padding: 0 6px 0 4px;
-    background: var(--superficie);
+    background: var(--barra);
     border-bottom: 1px solid var(--borde);
   }
 

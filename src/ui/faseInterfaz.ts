@@ -197,3 +197,72 @@ export function notasS12(m: MuestrasS12): string[] {
     "Los topes de la PC y el juicio de S12 (la regla de S6 y S12 ≤ 1,5 × S6) los aplica tests/bench/probar-webview2.mjs --interfaz.",
   ];
 }
+
+// ── S13 y S14 (I5b2, docs/plan-I5b.md §16, fijado antes de medir) ─────────
+// En la ventana real (las B y las S usan lienzos fuera de pantalla y no ven
+// las reglas): la escena de 2000 + cables en el lienzo, 120 cuadros de pan y
+// 120 de zoom (mitad acercando, mitad alejando), con 3 `pointermove` por
+// cuadro. S13: ms de redibujar las dos reglas en cada cuadro; decide la
+// mediana ≤ 1 ms en la PC, el máximo informa (la netbook se mira en C1).
+// S14: actualizaciones de la barra de estado por cuadro, máximo ≤ 1.
+
+/** Cuadros de pan medidos de S13 (y otros tantos de zoom). */
+export const CUADROS_S13 = 120;
+
+/** `pointermove` por cuadro durante S13 (para S14). */
+export const PUNTEROS_S14 = 3;
+
+/** Tope de S13 en la PC: mediana de ms por cuadro (decide). */
+export const TOPE_S13_PC = 1;
+
+/** Tope de S14: actualizaciones de la barra de estado en un cuadro (máx.). */
+export const TOPE_S14 = 1;
+
+/** Lo que miden S13 y S14 en la ventana real. */
+export interface MuestrasS13 {
+  /** ms de redibujar las reglas en cada cuadro (0 si ese cuadro no las redibujó). */
+  reglas: number[];
+  /** Actualizaciones de la barra de estado en cada cuadro. */
+  estado: number[];
+  /** Cuadros en que se redibujaron las reglas. */
+  dibujos: number;
+  /** Tamaño del lienzo real (px CSS). */
+  ancho: number;
+  alto: number;
+  componentes: number;
+  cables: number;
+}
+
+const dosDecimales = new Intl.NumberFormat("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false });
+const d = (n: number) => dosDecimales.format(n);
+
+/** Las filas S13 y S14 de una corrida. */
+export function filasS13(m: MuestrasS13): FilaEvaluada[] {
+  const medR = mediana(m.reglas);
+  const maxE = maximo(m.estado);
+  return [
+    {
+      id: "S13",
+      escenario: "Reglas: redibujar las dos por cuadro, pan y zoom en la escena 2000 + cables, ventana real",
+      medida: `mediana / máx. de ${m.reglas.length} cuadros`,
+      tope: `mediana ≤ ${e(TOPE_S13_PC)} ms (PC; netbook en C1)`,
+      valor: `${d(medR)} / ${d(maximo(m.reglas))} ms`,
+      resultado: m.reglas.length > 0 && medR <= TOPE_S13_PC ? "pasa" : "no pasa",
+    },
+    {
+      id: "S14",
+      escenario: `Barra de estado: actualizaciones por cuadro, con ${PUNTEROS_S14} pointermove por cuadro`,
+      medida: `mediana / máx. de ${m.estado.length} cuadros`,
+      tope: `máx. ≤ ${e(TOPE_S14)}`,
+      valor: `${e(mediana(m.estado))} / ${e(maxE)} por cuadro`,
+      resultado: m.estado.length > 0 && maxE <= TOPE_S14 ? "pasa" : "no pasa",
+    },
+  ];
+}
+
+/** La nota de S13 y S14 para debajo de la tabla. */
+export function notasS13(m: MuestrasS13): string[] {
+  return [
+    `S13 y S14: en el lienzo real de ${e(m.ancho)} × ${e(m.alto)} px, la escena de ${e(m.componentes)} componentes + ${e(m.cables)} cables encuadrada; ${e(CUADROS_S13)} cuadros de pan y ${e(CUADROS_S13)} de zoom (la mitad acercando), con ${e(PUNTEROS_S14)} pointermove por cuadro. Las reglas se redibujaron en ${e(m.dibujos)} cuadros. Después vuelve el documento con su vista.`,
+  ];
+}

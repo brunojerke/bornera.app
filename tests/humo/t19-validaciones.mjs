@@ -374,7 +374,7 @@ async function probar(p, comprobar, m, carpeta, archivos) {
   // En los dos temas, sin depender del de la máquina (la vista escucha el cambio y redibuja).
   try {
     for (const tema of ["light", "dark"]) {
-      await p.cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: tema }] });
+      await p.tema(tema === "light" ? "claro" : "oscuro"); // I5b2: el claro, por la opción interna
       await esperar(150);
       const enPrevia = await colores(cuerpo(LAMPARA, hH1.x, hH1.y));
       const enAviso = await colores(cajaNA);
@@ -386,7 +386,7 @@ async function probar(p, comprobar, m, carpeta, archivos) {
       await p.captura(`previa-y-aviso-${tema === "light" ? "claro" : "oscuro"}`);
     }
   } finally {
-    await p.cdp("Emulation.setEmulatedMedia", { features: [] });
+    await p.tema("oscuro");
     await esperar(150);
   }
   await p.esc();

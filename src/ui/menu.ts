@@ -38,6 +38,7 @@ export type IdOpcion =
   | "encuadrar"
   | "verComponentes"
   | "verPropiedades"
+  | "verReglas"
   | "cable"
   | "hojaNueva"
   | "renombrarHoja"
@@ -126,6 +127,7 @@ export function menus(recientes: readonly string[] | null): Menu[] {
         "separador",
         { id: "verComponentes", texto: "Panel Componentes", casilla: true },
         { id: "verPropiedades", texto: "Panel Propiedades", casilla: true },
+        { id: "verReglas", texto: "Reglas", casilla: true },
       ],
     },
     { id: "insertar", texto: "Insertar", letra: "i", entradas: [{ id: "cable", texto: "Cable", atajo: "W" }] },

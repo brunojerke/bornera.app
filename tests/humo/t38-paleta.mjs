@@ -104,7 +104,7 @@ export default async function (p, comprobar, { cargar }) {
   const porTema = {};
   try {
     for (const tema of ["light", "dark"]) {
-      await p.cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: tema }] });
+      await p.tema(tema === "light" ? "claro" : "oscuro"); // I5b2: el claro, por la opción interna
       await esperar(150);
       porTema[tema] = await dibujadas();
       comprobar(`en ${tema === "light" ? "claro" : "oscuro"}, las ${SIMBOLOS.length} siguen dibujadas`, porTema[tema].length === SIMBOLOS.length && enBlanco(porTema[tema]).length === 0, JSON.stringify(enBlanco(porTema[tema])));
@@ -116,11 +116,11 @@ export default async function (p, comprobar, { cargar }) {
     );
     await p.captura("paleta-oscuro");
   } finally {
-    await p.cdp("Emulation.setEmulatedMedia", { features: [] });
+    await p.tema("oscuro");
     await esperar(150);
   }
   const deVuelta = await dibujadas();
-  comprobar(`al volver al tema de la máquina, las ${SIMBOLOS.length} siguen dibujadas`, deVuelta.length === SIMBOLOS.length && enBlanco(deVuelta).length === 0, JSON.stringify(enBlanco(deVuelta)));
+  comprobar(`al volver al oscuro (el de siempre, I5b2), las ${SIMBOLOS.length} siguen dibujadas`, deVuelta.length === SIMBOLOS.length && enBlanco(deVuelta).length === 0, JSON.stringify(enBlanco(deVuelta)));
 
   // ── 2. Ancho: sin scroll horizontal, también con la barra de WebView2 ──
   const ancho = await p.evaluar(`(() => { const l = document.querySelector(".lista"), cs = getComputedStyle(l);

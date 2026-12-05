@@ -34,6 +34,7 @@
   import * as comandos from "../core/model/comandos";
   import * as cables from "../core/model/cables";
   import Rendimiento from "./Rendimiento.svelte";
+  import Reglas from "./Reglas.svelte";
   import type { EscenaDesarrollo, EstadoHojas, Modo } from "./tipos";
 
   let {
@@ -54,6 +55,7 @@
     hojas = $bindable(null),
     hojasDisparadas = $bindable([]),
     propiedadesAbierto = false,
+    reglas = true,
     modo = "editar",
     escena = "documento",
     rendimiento = false,
@@ -111,6 +113,8 @@
     hojasDisparadas?: readonly number[];
     /** El panel de propiedades está desplegado (I3): solo así se calcula `estadoComponente`. */
     propiedadesAbierto?: boolean;
+    /** Reglas en mm arriba y a la izquierda (I5b2, Ver › Reglas). */
+    reglas?: boolean;
     /** Modo de trabajo: en Simular, los atajos de edición no actúan. */
     modo?: Modo;
     /** Qué se dibuja: el documento o una escena de prueba. */
@@ -275,6 +279,8 @@
       /** La sesión de Simular del editor a la vista (T32, V-A); null en Editar. */
       simulacion: () => editor?.simulacion ?? null,
       diagnosticarArrastre,
+      /** Lo que se mostró una vez por cuadro (I5b2, S13 y S14): para el humo. */
+      contadoresMuestra,
     };
   }
 
@@ -316,10 +322,149 @@
     return new Escena([]);
   }
 
+  // ── Lo que se muestra, una vez por cuadro (I5b2, §6 y ajuste 2) ───────────
+  // La barra de estado (cursor y zoom) y las reglas se actualizan juntas en un
+  // solo rAF por cuadro, aunque lleguen varios `pointermove`. Es solo para
+  // mostrar: el cursor que usan el ajuste, el arrastre, la vista previa al
+  // colocar y el cable lo reciben las herramientas en cada evento, como antes.
+  let reglasUI: ReturnType<typeof Reglas> | undefined = $state();
+  /** El último cursor que mandó la navegación (unidades de grilla); se muestra en el próximo cuadro. */
+  let cursorEvento: Punto | null = null;
+  let cuadroMuestra = 0;
+  /** S14: cuántas veces se actualizó la barra de estado (cursor o zoom). */
+  let actualizacionesEstado = 0;
+  /** S13: ms de redibujar las reglas, acumulado, y cuántas veces se redibujaron. */
+  let msReglas = 0;
+  let dibujosReglas = 0;
+
+  function pedirMuestra() {
+    if (!cuadroMuestra) cuadroMuestra = requestAnimationFrame(mostrar);
+  }
+
+  function mostrar() {
+    if (cuadroMuestra) cancelAnimationFrame(cuadroMuestra);
+    cuadroMuestra = 0;
+    const v = vista;
+    if (!v) return;
+    const c = v.camara;
+    const ce = cursorEvento;
+    const previo = untrack(() => cursor);
+    let estado = false;
+    if (ce !== previo && (ce === null || previo === null || ce.x !== previo.x || ce.y !== previo.y)) {
+      cursor = ce;
+      estado = true;
+    }
+    if (untrack(() => zoom) !== c.zoom) {
+      zoom = c.zoom;
+      estado = true;
+    }
+    if (estado) actualizacionesEstado++;
+    const r = reglasUI;
+    if (!r) return;
+    const t0 = performance.now();
+    if (r.mostrar(c.x, c.y, c.zoom, v.ancho, v.alto, window.devicePixelRatio || 1)) {
+      msReglas += performance.now() - t0;
+      dibujosReglas++;
+    }
+    if (ce) {
+      const p = c.aPantalla(ce.x, ce.y);
+      r.moverCursor(p.x, p.y);
+    } else r.moverCursor(null, null);
+  }
+
+  /** Para S13 y S14 (Probar la fase Interfaz): los contadores de lo que se mostró. */
+  export function contadoresMuestra(): { actualizacionesEstado: number; msReglas: number; dibujosReglas: number; reglas: boolean } {
+    return { actualizacionesEstado, msReglas, dibujosReglas, reglas: reglasUI !== undefined && reglasUI !== null };
+  }
+
+  /** La vista de lo que se ve (esquina y zoom, en unidades de grilla), para volver a ella. */
+  export function vistaActual(): { x: number; y: number; zoom: number } | null {
+    const v = vista;
+    return v ? { x: v.camara.x, y: v.camara.y, zoom: v.camara.zoom } : null;
+  }
+
+  /** Vuelve a una vista guardada con `vistaActual`. */
+  export function ponerVista(g: { x: number; y: number; zoom: number }) {
+    const v = vista;
+    if (!v) return;
+    v.camara.x = g.x;
+    v.camara.y = g.y;
+    v.camara.zoom = g.zoom;
+    cambio();
+  }
+
+  /**
+   * S13 y S14 (I5b2, docs/plan-I5b.md §16) sobre lo que se ve, en el lienzo
+   * real: lo encuadra y hace `cuadros` de pan y otros tantos de zoom (la
+   * mitad acercando), cada uno con `punteros` pointermove sobre el lienzo.
+   * Devuelve, por cuadro, los ms de redibujar las reglas y las
+   * actualizaciones de la barra de estado. No vuelve la cámara: lo hace quien
+   * llama (`ponerVista`).
+   */
+  export async function medirMuestra(cuadros: number, punteros: number) {
+    const v = vista;
+    if (!v) throw new Error("No hay lienzo.");
+    const cuadro = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
+    // Primero, que se acomode el tamaño (sin pestañas, en una escena del banco).
+    await cuadro();
+    await cuadro();
+    encuadrar();
+    await cuadro();
+    await cuadro();
+    const caja = canvas.getBoundingClientRect();
+    const reglasMs: number[] = [];
+    const estado: number[] = [];
+    let dibujos = 0;
+    for (let i = 0; i < 2 * cuadros; i++) {
+      const a0 = actualizacionesEstado;
+      const m0 = msReglas;
+      const d0 = dibujosReglas;
+      if (i < cuadros) {
+        // Pan: ida y vuelta, en diagonal.
+        const ida = i % 40 < 20 ? 1 : -1;
+        v.camara.desplazar(7 * ida, 4 * ida);
+      } else {
+        const f = i - cuadros < cuadros / 2 ? 1.03 : 1 / 1.03;
+        v.camara.zoomEn(v.camara.zoom * f, v.ancho / 2, v.alto / 2);
+      }
+      cambio();
+      for (let k = 0; k < punteros; k++) {
+        canvas.dispatchEvent(
+          new PointerEvent("pointermove", {
+            clientX: caja.left + 20 + ((i * 7 + k * 31) % Math.max(1, caja.width - 40)),
+            clientY: caja.top + 20 + ((i * 5 + k * 17) % Math.max(1, caja.height - 40)),
+            pointerId: 1,
+            pointerType: "mouse",
+            isPrimary: true,
+            bubbles: true,
+          }),
+        );
+      }
+      await cuadro();
+      reglasMs.push(msReglas - m0);
+      estado.push(actualizacionesEstado - a0);
+      dibujos += dibujosReglas - d0;
+    }
+    return {
+      reglas: reglasMs,
+      estado,
+      dibujos,
+      ancho: v.ancho,
+      alto: v.alto,
+      componentes: editor?.escena.cantidad ?? 0,
+      cables: editor?.escena.cantidadCables ?? 0,
+    };
+  }
+
+  // Al mostrar u ocultar las reglas cambia el tamaño del lienzo; al volver, se dibujan de nuevo.
+  $effect(() => {
+    if (reglasUI) untrack(pedirMuestra);
+  });
+
   function cambio() {
     if (!vista) return;
     vista.invalidar();
-    zoom = vista.camara.zoom;
+    pedirMuestra();
     // La cámara se movió con el mouse quieto: la herramienta cable vuelve a mirar qué hay bajo el cursor.
     herramientas?.refrescar();
   }
@@ -571,6 +716,8 @@
     v.alDibujar = (m) => {
       medidor.registrar(performance.now(), m);
       marcarArranque(m); // P2 (T37): una sola vez, en el primer cuadro nítido
+      // Mismo cuadro: reglas al día con un cambio de tamaño, dpr o tema.
+      mostrar();
       if (rendimiento) programarResumen();
       if (esperasCuadro.length > 0) {
         const esperas = esperasCuadro;
@@ -582,7 +729,10 @@
       camara: v.camara,
       alCambiar: cambio,
       alEncuadrar: encuadrar,
-      alMoverCursor: (p) => (cursor = p),
+      alMoverCursor: (p) => {
+        cursorEvento = p;
+        pedirMuestra();
+      },
     });
     untrack(() => conectarEditor(v, ed));
     return () => {
@@ -591,6 +741,8 @@
       desconectar();
       editor?.desconectar();
       pedidoEstado.soltar();
+      if (cuadroMuestra) cancelAnimationFrame(cuadroMuestra);
+      cuadroMuestra = 0;
       v.destruir();
       vista = null;
       clearTimeout(temporizador);
@@ -643,20 +795,44 @@
   });
 </script>
 
-<div class="lienzo">
-  <canvas bind:this={canvas} aria-label="Lienzo del circuito"></canvas>
-  {#if rendimiento}
-    <Rendimiento {resumen} {memoriaCache} {detalle} sonda={diagnostico.sonda} />
+<div class="lienzo" class:con-reglas={reglas}>
+  {#if reglas}
+    <Reglas bind:this={reglasUI} />
   {/if}
+  <div class="area">
+    <canvas bind:this={canvas} aria-label="Lienzo del circuito"></canvas>
+    {#if rendimiento}
+      <Rendimiento {resumen} {memoriaCache} {detalle} sonda={diagnostico.sonda} />
+    {/if}
+  </div>
 </div>
 
 <style>
   .lienzo {
-    position: relative;
     flex: 1;
     min-width: 0;
     min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
     background: var(--lienzo);
+  }
+
+  /* Con reglas (I5b2): esquina y regla de arriba, regla de la izquierda y el lienzo. */
+  .lienzo.con-reglas {
+    grid-template-columns: 16px minmax(0, 1fr);
+    grid-template-rows: 16px minmax(0, 1fr);
+  }
+
+  .area {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .con-reglas .area {
+    grid-row: 2;
+    grid-column: 2;
   }
 
   /* Posición absoluta: el tamaño del canvas no empuja el layout. */

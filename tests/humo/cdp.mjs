@@ -166,6 +166,16 @@ export class Pagina {
     return r.result.value;
   }
 
+  /**
+   * Tema (I5b2): "oscuro" (el de siempre) o "claro" (la opción interna,
+   * `data-tema="claro"` en <html>). Vuelve después de dos cuadros: el lienzo
+   * y las reglas ya releyeron los colores.
+   */
+  async tema(t) {
+    await this.evaluar(`((t) => { const r = document.documentElement; if (t === "claro") r.dataset.tema = "claro"; else delete r.dataset.tema;
+      return new Promise((listo) => requestAnimationFrame(() => requestAnimationFrame(() => listo(true)))); })(${JSON.stringify(t)})`);
+  }
+
   /** Espera a que la expresión dé verdadero (o tira error al pasar `ms`). */
   async esperarA(expresion, ms = 15000) {
     const fin = Date.now() + ms;

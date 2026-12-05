@@ -1,6 +1,7 @@
 <script lang="ts">
-  // Barra de estado inferior: modo, coordenadas, zoom, la pista de la
-  // herramienta (cable: qué haría el próximo clic) y avisos.
+  // Barra de estado inferior: modo, coordenadas en mm, cuadrícula, ajuste,
+  // zoom, la pista de la herramienta (cable: qué haría el próximo clic) y
+  // avisos. Desde I5b2, cursor y zoom llegan una vez por cuadro (Lienzo).
   //
   // Avisos (T19): un contador fijo de las validaciones, «1 error · 3 avisos»
   // o «Sin avisos». El texto de 4 s de una acción que no se pudo hacer lo
@@ -9,6 +10,9 @@
   import type { Modo } from "./tipos";
   import type { Punto } from "../render/camara";
   import { textoContador } from "./propiedades";
+  import { textoCuadricula, textoMm } from "./escala";
+
+  const CUADRICULA = textoCuadricula();
 
   let {
     modo,
@@ -34,10 +38,12 @@
   <span class="modo" class:simulando={modo === "simular"}>
     {modo === "editar" ? "Edición" : "Simulación"}
   </span>
-  <span class="dato">
-    {cursor ? `X ${Math.round(cursor.x)} · Y ${Math.round(cursor.y)}` : "X – · Y –"}
+  <span class="dato coordenadas">
+    {cursor ? `X ${textoMm(cursor.x)} · Y ${textoMm(cursor.y)}` : "X – · Y –"}
   </span>
-  <span class="dato">Zoom {Math.round(zoom * 100)} %</span>
+  <span class="dato cuadricula">Cuadrícula: {CUADRICULA}</span>
+  <span class="dato ajuste">Ajuste: sí</span>
+  <span class="dato zoom">Zoom {Math.round(zoom * 100)} %</span>
   {#if pista}
     <span class="pista-herramienta" title={pista}>{pista}</span>
   {:else}
@@ -55,7 +61,7 @@
     gap: 16px;
     height: var(--alto-estado);
     padding: 0 10px;
-    background: var(--superficie);
+    background: var(--estado);
     border-top: 1px solid var(--borde);
     color: var(--texto-suave);
     font-size: 12px;
@@ -72,8 +78,14 @@
   }
 
   .dato {
+    font-size: 12px;
+  }
+
+  /* Ancho fijo para que no salte al moverse el mouse. */
+  .coordenadas {
     font-family: var(--fuente-mono);
     font-size: 11px;
+    min-width: 21ch;
   }
 
   .espacio {

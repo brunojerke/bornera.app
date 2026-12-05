@@ -684,3 +684,58 @@ export const traenS12 = (/** @type {readonly string[]} */ textos) => textos.leng
 
 /** La no regresión de S12 (cuando la base también la trae, desde I4b2): la de S6 con su tope. */
 export const noRegresionS12 = (/** @type {readonly string[]} */ base, /** @type {readonly string[]} */ head) => noRegresionS6(base, head, TOPES_S12_PC);
+
+// ── S13 y S14 (I5b2, docs/plan-I5b.md §16, fijado antes de medir) ─────────
+
+/** S13 en la PC: la mediana (de las calientes) de la mediana de ms por cuadro ≤ 1 ms decide; el máximo informa. */
+export const TOPE_S13_PC = 1;
+
+/** S14: actualizaciones de la barra de estado en un cuadro, máximo ≤ 1 en todas las corridas calientes. */
+export const TOPE_S14_PC = 1;
+
+/** Todas las corridas traen S13 (desde I5b2). En B (antes de las reglas) no está: cuenta 0. */
+export const traenS13 = (/** @type {readonly string[]} */ textos) => textos.length > 0 && textos.every((t) => filasS(t).has("S13"));
+
+/**
+ * La fila S14 de un texto: [mediana, máximo] de actualizaciones por cuadro
+ * («1 / 1 por cuadro»); null si no está.
+ * @param {string} texto
+ */
+export function filaS14(texto) {
+  for (const l of texto.split(/\r?\n/)) {
+    if (!/^\| S14 \|/.test(l)) continue;
+    const c = l.split("|").slice(1, -1).map((x) => x.trim());
+    const m = /^(\d+) \/ (\d+) por cuadro/.exec(c[4] ?? "");
+    if (m) return [Number(m[1]), Number(m[2])];
+  }
+  return null;
+}
+
+/**
+ * S13 y S14 de A en la PC.
+ * @param {readonly string[]} frias
+ * @param {readonly string[]} calientes
+ */
+export function juzgarS13(frias, calientes) {
+  const s13 = (/** @type {readonly string[]} */ ts) =>
+    ts.map((t) => {
+      const f = filasS(t).get("S13");
+      if (!f) throw new Error("Falta S13 en una corrida (¿es de I5b2?).");
+      return f;
+    });
+  const s14 = (/** @type {readonly string[]} */ ts) =>
+    ts.map((t) => {
+      const f = filaS14(t);
+      if (!f) throw new Error("Falta S14 en una corrida (¿es de I5b2?).");
+      return f[1] ?? NaN;
+    });
+  const cal = s13(calientes);
+  const medianas = cal.map((f) => f[0] ?? NaN);
+  const maximos = cal.map((f) => f[1] ?? NaN);
+  const med = mediana(medianas);
+  const reglas = { tope: TOPE_S13_PC, deciden: medianas, mediana: med, maximos, maximo: maximos.length ? Math.max(...maximos) : NaN, informan: s13(frias).map((f) => f[0] ?? NaN), pasa: medianas.length > 0 && med <= TOPE_S13_PC };
+  const deciden = s14(calientes);
+  const max = deciden.length ? Math.max(...deciden) : NaN;
+  const estado = { tope: TOPE_S14_PC, deciden, maximo: max, informan: s14(frias), pasa: deciden.length > 0 && max <= TOPE_S14_PC };
+  return { reglas, estado, pasa: reglas.pasa && estado.pasa };
+}

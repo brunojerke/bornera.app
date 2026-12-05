@@ -202,7 +202,7 @@
   .menu-principal {
     height: var(--alto-menu);
     padding: 0 4px;
-    background: var(--superficie);
+    background: var(--menu);
     border-bottom: 1px solid var(--borde);
   }
 

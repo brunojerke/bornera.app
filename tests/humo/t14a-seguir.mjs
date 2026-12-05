@@ -536,7 +536,8 @@ export default async function (p, comprobar) {
   n = await pasos();
   await tecla(W);
   for (const [x, y] of [[3, -10], [8, -10], [8, -7], [6, -7]]) await p.clic(await a(x, y));
-  const cruce = await a(6, -13);
+  // (6, −12) y no −13: con las reglas (I5b2) el lienzo tiene 16 px menos de alto.
+  const cruce = await a(6, -12);
   await p.mouse("mouseMoved", cruce.x, cruce.y);
   await esperar(30);
   const pistaW = (await pista()) ?? "";

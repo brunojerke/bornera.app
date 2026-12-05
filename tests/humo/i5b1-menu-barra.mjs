@@ -30,7 +30,7 @@ export default async function (p, comprobar) {
   try {
     await probar(p, comprobar);
   } finally {
-    await p.cdp("Emulation.setEmulatedMedia", { features: [] }).catch(() => undefined);
+    await p.tema("oscuro").catch(() => undefined);
   }
 }
 
@@ -272,7 +272,7 @@ async function probar(p, comprobar) {
     const lz = await p.caja("canvas[aria-label^=Lienzo]");
     info(`${que}: lienzo ${Math.round(lz.ancho)} × ${Math.round(lz.alto)}`);
     for (const tema of ["light", "dark"]) {
-      await p.cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: tema }] });
+      await p.tema(tema === "light" ? "claro" : "oscuro"); // I5b2: el claro, por la opción interna
       await tecla("e", "KeyE", 69, ALT);
       await p.captura(`i5b1-${ancho}-${tema}`);
       await p.esc();

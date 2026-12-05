@@ -163,8 +163,13 @@ async function probar(p, comprobar, m, carpeta, archivos) {
         if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2]) d++; }
       return d; })()`);
   };
-  /** Los dos datos de la barra de estado: "X 10 · Y 11" y "Zoom 100 %". */
-  const barra = () => p.evaluar(`[...document.querySelectorAll("footer.estado .dato")].map((e) => e.textContent.trim())`);
+  /** Coordenadas y zoom de la barra de estado: "X 25,0 mm · Y 27,5 mm" y "Zoom 100 %" (mm desde I5b2). */
+  const barra = () => p.evaluar(`["coordenadas", "zoom"].map((c) => document.querySelector("footer.estado .dato." + c)?.textContent.trim())`);
+  /** "X 25,0 mm · Y 27,5 mm" → [10, 11]: en unidades de grilla (2,5 mm por unidad), redondeadas como antes de I5b2. */
+  const enUnidades = (xy) => {
+    const b = /X (−?[\d,]+) mm · Y (−?[\d,]+) mm/.exec(xy ?? "");
+    return b ? [b[1], b[2]].map((t) => Number(t.replace("−", "-").replace(",", ".")) / 2.5).map(Math.round) : null;
+  };
   const avisoBarra = () => p.evaluar(`document.querySelector("footer.estado .avisos")?.textContent.trim() ?? null`);
   const zoomCamara = () => p.evaluar("bornera.editor.vista.camara.zoom");
   const colocacion = (c) => ({ x: c.x, y: c.y, rotacion: c.rot, espejado: c.espejado });
@@ -198,11 +203,11 @@ async function probar(p, comprobar, m, carpeta, archivos) {
   await p.mouse("mouseMoved", centroNA.x, centroNA.y);
   await esperar(60);
   const [xy] = await barra();
-  const enBarra = /X (-?\d+) · Y (-?\d+)/.exec(xy ?? "");
+  const enBarra = enUnidades(xy);
   const enFila = /\((-?\d+), (-?\d+)\)/.exec(fila1);
   comprobar(
-    "2. con el mouse en el centro del NA, la barra muestra los mismos números que la fila",
-    !!enBarra && !!enFila && enBarra[1] === enFila[1] && enBarra[2] === enFila[2],
+    "2. con el mouse en el centro del NA, la barra muestra los mismos números que la fila (en mm)",
+    !!enBarra && !!enFila && enBarra[0] === Number(enFila[1]) && enBarra[1] === Number(enFila[2]),
     `barra «${xy}», fila «${fila1}»`,
   );
 

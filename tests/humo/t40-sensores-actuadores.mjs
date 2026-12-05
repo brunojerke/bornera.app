@@ -181,7 +181,8 @@ export default async function (p, comprobar) {
     tender([y, "A2"], [n, "N"]); tender([y, "B2"], [n, "N"]);
     return { s1, s2, s3, y };`,
   );
-  await centrar(p, 2, 0, 0);
+  // Medio punto más abajo: con las reglas (I5b2) el lienzo tiene 16 px menos de alto y la punta de S1 quedaba afuera.
+  await centrar(p, 2, 0, -0.5);
   await reposo();
   await tecla(F5);
   await esperar(80);

@@ -119,7 +119,8 @@ function ayudantes(p, carpeta) {
   /** Las reglas de los avisos del editor, ordenadas ("R6", "R7", …). */
   const reglas = () => p.evaluar("bornera.editor.avisos.lista().map((a) => a.regla).sort()");
   const aviso = () => p.evaluar(`document.querySelector(".avisos")?.textContent.trim() ?? ""`);
-  const barra = () => p.evaluar(`[...document.querySelectorAll("footer.estado .dato")].map((e) => e.textContent.trim())`);
+  /** Las coordenadas de la barra de estado ("X 25,0 mm · Y 27,5 mm" desde I5b2). */
+  const barra = () => p.evaluar(`[document.querySelector("footer.estado .dato.coordenadas")?.textContent.trim()]`);
   /** Las líneas de la lista de `id` en la escena del editor (null si no tiene). */
   const lineas = (id) => p.evaluar(`(() => { const r = bornera.editor.escena.obtener(${JSON.stringify(id)})?.referencias; return r ? [...r] : null; })()`);
   const seleccion = () => p.evaluar("[...bornera.activo().seleccion].sort()");
@@ -426,8 +427,10 @@ async function armar(p, comprobar, h, m, archivos) {
     await p.mouse("mouseMoved", c.x, c.y);
     await esperar(60);
     const [xy] = await barra();
-    const b = /X (-?\d+) · Y (-?\d+)/.exec(xy ?? "");
-    if (!b || Number(b[1]) !== x || Number(b[2]) !== y) malBarra.push(`${fila}: barra «${xy}»`);
+    // En mm (I5b2): 2,5 mm por unidad, redondeado a la unidad como antes.
+    const b = /X (−?[\d,]+) mm · Y (−?[\d,]+) mm/.exec(xy ?? "");
+    const u = (t) => Math.round(Number(t.replace("−", "-").replace(",", ".")) / 2.5);
+    if (!b || u(b[1]) !== x || u(b[2]) !== y) malBarra.push(`${fila}: barra «${xy}»`);
   }
   comprobar("12. con el mouse en el centro de cada uno de los 4 contactos, la barra muestra las coordenadas de su fila", malBarra.length === 0, malBarra.join(" | "));
 

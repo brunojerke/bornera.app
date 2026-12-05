@@ -19,7 +19,8 @@ export default async function (p, comprobar) {
     });
     const cv = document.querySelector("canvas[aria-label^=Lienzo]");
     editor.vista.camara.zoom = 1;
-    editor.vista.camara.centrar(10, 0, cv.clientWidth, cv.clientHeight);
+    // 11 y no 10: con las reglas (I5b2) el lienzo tiene 16 px menos de ancho y, con el panel abierto, K3 quedaba en el borde.
+    editor.vista.camara.centrar(11, 0, cv.clientWidth, cv.clientHeight);
     editor.vista.invalidar();
     return ids;
   })()`);

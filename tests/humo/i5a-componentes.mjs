@@ -190,11 +190,11 @@ export default async function (p, comprobar, { cargar, url }) {
   comprobar("1024×600: el pie se ve entero", m1024.pieAbajo <= m1024.alto, JSON.stringify(m1024));
   info(`1024×600: lista ${m1024.lista} px de alto, lienzo ${m1024.lienzo} px de ancho`);
   for (const [tema, nombreTema] of [["light", "claro"], ["dark", "oscuro"]]) {
-    await p.cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: tema }] });
+    await p.tema(tema === "light" ? "claro" : "oscuro"); // I5b2: el claro, por la opción interna
     await esperar(150);
     await p.captura(`panel-${nombreTema}`);
   }
-  await p.cdp("Emulation.setEmulatedMedia", { features: [] });
+  await p.tema("oscuro");
 
   await abrirTalCual(800, 480);
   const m800 = await medidas();

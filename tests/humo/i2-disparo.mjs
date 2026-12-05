@@ -38,6 +38,7 @@ export default async function (p, comprobar) {
   } finally {
     await p.interceptarSelector(false).catch(() => undefined);
     await p.cdp("Emulation.setEmulatedMedia", { features: [] }).catch(() => undefined);
+    await p.tema("oscuro").catch(() => undefined);
     await p.cdp("Emulation.setDeviceMetricsOverride", { width: 1024, height: 600, deviceScaleFactor: 1, mobile: false }).catch(() => undefined);
   }
 }
@@ -254,7 +255,8 @@ async function probar(p, comprobar) {
   await p.evaluar("__reloj.avanzar(1000)");
   comprobar("a la vez: F2 disparado y K1 esperando el Paso", await p.evaluar(`bornera.editor.contornoDisparo("${f2b}") && bornera.editor.escena.obtener("${k1}").espera === true`));
   for (const [tema, nombreTema] of TEMAS) {
-    await medios([{ name: "prefers-color-scheme", value: tema }]);
+    await p.tema(tema === "light" ? "claro" : "oscuro"); // I5b2: el claro, por la opción interna
+    await medios([]);
     const todo = {};
     for (const [ancho, alto] of TAMANOS) {
       await tamano(ancho, alto);
@@ -301,7 +303,8 @@ async function probar(p, comprobar) {
   comprobar("a la vez: K1 oscila (a rayas) y F9 fundido (lleno)", await p.evaluar(`bornera.editor.escena.obtener("${ko}").marcado === true && bornera.editor.contornoDisparo("${suelto}")`));
   await centrar(ko, 1.2);
   for (const [tema, nombreTema] of TEMAS) {
-    await medios([{ name: "prefers-color-scheme", value: tema }]);
+    await p.tema(tema === "light" ? "claro" : "oscuro"); // I5b2: el claro, por la opción interna
+    await medios([]);
     const x = await p.evaluar(`(() => { const css = getComputedStyle(document.documentElement); const cv = document.querySelector("canvas[aria-label^=Lienzo]"); const d = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data;
       const n = { disparo: 0, oscila: 0 }; const c = { disparo: css.getPropertyValue("--sim-disparo").trim(), oscila: css.getPropertyValue("--conflicto").trim() };
       for (let i = 0; i < d.length; i += 4) { const h = "#" + [0, 1, 2].map((j) => d[i + j].toString(16).padStart(2, "0")).join(""); if (h === c.disparo) n.disparo++; else if (h === c.oscila) n.oscila++; } return n; })()`);

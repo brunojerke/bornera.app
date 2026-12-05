@@ -1,8 +1,8 @@
 // I1b: «Probar la fase Interfaz» del menú de desarrollo (docs/plan-I1b.md §4),
 // en `npm run dev` a 1024×600: está después de «Probar la fase 6b», la tabla
-// trae lo de la 6b en el mismo orden y al final S9, S10 (I2) y S12 (I4b; S11a
-// y S11b, con letra, no entran en esta lista), y la hoja queda
-// igual. Las líneas con «·» son lo medido (headless, por software): no se juzgan acá.
+// trae lo de la 6b en el mismo orden y al final S9, S10 (I2), S12 (I4b; S11a
+// y S11b, con letra, no entran en esta lista), S13 y S14 (I5b2, en el lienzo
+// real), y la hoja queda igual, con su vista y las reglas como estaban. Las líneas con «·» son lo medido (headless, por software): no se juzgan acá.
 
 import { isDeepStrictEqual } from "node:util";
 import { esperar } from "./cdp.mjs";
@@ -46,7 +46,8 @@ export default async function (p, comprobar) {
   comprobar("«Probar la fase Interfaz…» está en el menú de desarrollo, después de «Probar la fase 6b…»", i6 >= 0 && items[i6 + 1] === "Probar la fase Interfaz…", JSON.stringify(items));
 
   // ── Corre ──────────────────────────────────────────────────────────────
-  const antes = { documento: await documento(), pasos: await pasos(), titulo: await titulo() };
+  const vista = () => p.evaluar(`(() => { const c = bornera.activo().vista.camara; return [c.x, c.y, c.zoom, !!document.querySelector(".regla.sup")]; })()`);
+  const antes = { documento: await documento(), pasos: await pasos(), titulo: await titulo(), vista: await vista() };
   await clicEn(boton('[role="menu"] button', "Probar la fase Interfaz…"), "«Probar la fase Interfaz…» en el menú");
   const t0 = Date.now();
   await p.esperarA(`document.querySelector('${MODAL} textarea') !== null`, LIMITE_CORRIDA_MS);
@@ -62,8 +63,8 @@ export default async function (p, comprobar) {
     .split(/\r?\n/)
     .filter((l) => /^\| [BFSP]\d+ \|/.test(l))
     .map((l) => l.split("|")[1].trim());
-  const esperadas = [...Array.from({ length: 16 }, (_, i) => `B${i + 1}`), "F1", "F2", "F3", "S1", "S2", "S3", "S4", "S5", "S6", "P1", "P2", "S7", "S8", "S9", "S10", "S12"];
-  comprobar("las filas, en el orden de «Probar la fase 6b» y al final S9, S10 y S12", isDeepStrictEqual([...new Set(filas)], esperadas), JSON.stringify([...new Set(filas)]));
+  const esperadas = [...Array.from({ length: 16 }, (_, i) => `B${i + 1}`), "F1", "F2", "F3", "S1", "S2", "S3", "S4", "S5", "S6", "P1", "P2", "S7", "S8", "S9", "S10", "S12", "S13", "S14"];
+  comprobar("las filas, en el orden de «Probar la fase 6b» y al final S9, S10, S12, S13 y S14", isDeepStrictEqual([...new Set(filas)], esperadas), JSON.stringify([...new Set(filas)]));
   const s9 = celdas(texto, "S").find((c) => c[0] === "S9") ?? [];
   comprobar(
     "S9 con el tope de la netbook (≤ 33 / 100 ms), 40 Pasos, lo medido y sin K",
@@ -88,6 +89,16 @@ export default async function (p, comprobar) {
   );
   comprobar("la nota de S12 trae las 4 hojas y el desglose", texto.includes("S12: la escena de S6 en 4 hojas de 504, 504, 504, 488 componentes") && texto.includes("S12, desglose (máx. de cada parte, ms): R4 "));
   info(`S12: ${s12[4]} (${s12[5]})`);
+  const s13 = celdas(texto, "S").find((c) => c[0] === "S13") ?? [];
+  const s14 = celdas(texto, "S").find((c) => c[0] === "S14") ?? [];
+  comprobar(
+    "S13 (reglas por cuadro): 240 cuadros, mediana ≤ 1 ms de la PC, lo medido con dos decimales",
+    s13[2] === "mediana / máx. de 240 cuadros" && s13[3] === "mediana ≤ 1 ms (PC; netbook en C1)" && /^\d+,\d\d \/ \d+,\d\d ms$/.test(s13[4] ?? "") && ["pasa", "no pasa"].includes(s13[5]),
+    JSON.stringify(s13),
+  );
+  comprobar("S14 (barra de estado por cuadro): máx. ≤ 1 y pasa", s14[3] === "máx. ≤ 1" && /^\d+ \/ 1 por cuadro$/.test(s14[4] ?? "") && s14[5] === "pasa", JSON.stringify(s14));
+  comprobar("la nota de S13 trae la escena de 2000 en el lienzo real", texto.includes("S13 y S14: en el lienzo real de ") && texto.includes("la escena de 2000 componentes"));
+  info(`S13: ${s13[4]} (${s13[5]}) · S14: ${s14[4]}`);
 
   // ── La hoja quedó igual ────────────────────────────────────────────────
   comprobar(
@@ -96,6 +107,7 @@ export default async function (p, comprobar) {
     await titulo(),
   );
   comprobar("se sigue mostrando la hoja (no una escena del banco)", await p.evaluar("bornera.activo() === bornera.editor"));
+  comprobar("la hoja vuelve con su vista y las reglas como estaban (I5b2)", isDeepStrictEqual(await vista(), antes.vista), JSON.stringify({ antes: antes.vista, despues: await vista() }));
   await clicEn(boton(`${MODAL} button`, "Cerrar"), "el botón Cerrar");
   await esperar(100);
 }

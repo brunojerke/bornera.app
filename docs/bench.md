@@ -20,6 +20,26 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - Al final, el banco mide la copia de recuperación con 2000 + 3030 cables (F1 de T23), con la misma medición que «Medir la copia (F1)». En Chrome es informativa: F1 se juzga en WebView2 (`tests/bench/f1-webview2.mjs`).
 - **Escena oficial nueva desde `codosBanco` (2026-11-22).** La escena con cables (2000 + 3030) se tiende entera como W: 0 conexiones aparentes (antes 10 250) y ningún cable entra por el cuerpo (antes 1670). La usan B1–B14, B16, F1–F3 y S5, `npm run bench` (escenarios con cables), F1 de T23 y los `*-node.mjs`. **Un ABBA de un commit desde este contra uno anterior no compara la misma escena: se juzga con el criterio J-A** (`docs/plan-codosBanco.md`): B15 y S1–S4 con la regla de siempre (son el control); las filas con la escena, solo por su tope en A, y A − B informa.
 
+## Reglas, barra de estado y tema oscuro (fase Interfaz, I5b2) — 2026-12-05
+
+**Criterio escrito antes de medir** (`docs/plan-I5b.md` §16): ABBA `--interfaz --base-interfaz` (3 bloques) contra `f3f62e9`, con las reglas a la vista en A. Lo de siempre más **S13** (redibujar las dos reglas por cuadro, pan y zoom de la escena 2000 + cables en la ventana real: mediana ≤ 1 ms en la PC, el máx. informa; B sin reglas = 0) y **S14** (actualizaciones de la barra de estado por cuadro con 3 pointermove: máx. ≤ 1). Lienzo de A igual al de B (±1 px) para P2. Windows en oscuro.
+
+**Cómo se midió:** A `ee305ebf…` (árbol de I5b2, `--config` de ventana 1040×616 solo para medir); B `784b37f9…` (`f3f62e9`, worktree sin editar, ventana normal). Los dos `tauri build --no-bundle` con `0.1.8-alpha.1`, Edge 158. **Lienzo A 792 × 494, B 792 × 494** (dpr 1,25), medido en los dos exes. Windows ya en oscuro. Sin `msedge` ni otra Bornera.
+
+**Pasa a la primera (12:20–12:30):** calientes «nada sube», ningún «repetir».
+
+| Fila | B / A | Juicio |
+|---|---|---|
+| P1 | 0,5 / 0,5 | pasa |
+| P2 | 142,6 / 146,7 | pasa (límite 156,9) |
+| S6 | 17,4 / 17,4 | pasa |
+| S12 | 13,9 / 14,2 | pasa |
+| S13 | — / 0,1 (máx. 0,4) | pasa (tope 1 ms de mediana) |
+| S14 | — / 1 | pasa (máx. ≤ 1) |
+| S1 (informa, R-A) | 18,7 / 18,4 | por tope pasa (54,5) |
+
+**`npm run bench`** (1366×768, Edge 158, software): 0 cuadros lentos en las 4 escenas; F1 2,8 ms (tope 9). I5b2 toca `render/vista.ts` solo para escuchar el tema por `data-tema`.
+
 ## Menú y barra de íconos (fase Interfaz, I5b1) — 2026-12-05
 
 **Criterio escrito antes de medir** (`docs/plan-I5b.md` §10 y ajuste 3): ABBA `--interfaz --base-interfaz` (3 bloques) contra `5f4f192`. B1–B16, S1–S12, P1 (A ≤ B + 1 ms) y P2 (A ≤ B + máx(1 ms, 10 %)) con la regla vigente. Repetición como I5a. Antes: lienzo de A igual al de B (±1 px) o frenar; Windows en oscuro; sin `msedge`. Más `npm run bench`.

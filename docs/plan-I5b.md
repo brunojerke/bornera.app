@@ -46,3 +46,32 @@ Base `5f4f192`. No toca `.brn` ni `sim/`. Opus alto. De la maqueta: menú, barra
 - **Cable:** quedó también en la paleta («Cable (W)»); sacarlo de ahí, a decidir.
 - **Verificado:** `npm test` 3444 (155 archivos), check sin errores, `cargo test` 7, `npm run bench` sin cuadros lentos, humo 1702 de 1702 (t14b corregido y vuelto a correr: 55 de 55), ABBA arriba.
 - **Pendiente para C1 (netbook):** menú y barra a 1024×600 (Alt, F10, Alt+F4 en WebView2 157), P2 con el menú.
+
+## 16. I5b2: lo fijado antes de medir (aprobado por Bruno el 2026-12-05)
+- **Medición (fija):**
+  - **S13 (reglas):** las filas B y S usan lienzos fuera de pantalla, así que no ven las reglas. S13 va en «Probar la fase Interfaz» sobre la ventana real: muestra la escena de 2000 + cables en el lienzo, hace 120 cuadros de pan y 120 de zoom (mitad acercando, mitad alejando), mide el tiempo de redibujar las dos reglas en cada cuadro y vuelve al documento. Mediana y máximo. **Tope en la PC: mediana ≤ 1 ms por cuadro** (decide); el máximo informa. B no tiene reglas: cuenta 0. En la netbook se mira en C1.
+  - **S14 (barra de estado):** en los mismos cuadros, con 3 `pointermove` por cuadro sobre el lienzo, se cuentan las actualizaciones de la barra de estado por cuadro. **Máximo ≤ 1** (decide).
+  - `probar-webview2.mjs --interfaz` juzga S13 y S14 si A las trae (como S10); en B no existen.
+  - **ABBA:** `--interfaz --base-interfaz`, B = exe de `f3f62e9` compilado, con la ventana normal (1024×600); A con las reglas visibles y la ventana agrandada solo para igualar el lienzo de P2 (B 792×494, ±1 px). Windows en oscuro en A y B; al terminar, como estaba. Lo demás como el punto 10.
+- **Menús y P2 (revisado sin medir):** los desplegables de `MenuPrincipal`, `MenuRecientes` y `MenuDesarrollo` ya se montan solo al abrirse (`{#if}`). Nada que cambiar. Las reglas se montan solo si están visibles. Supuesto: el +3 a +5 ms de P2 en I5b1 viene de los 18 íconos y los 6 títulos siempre presentes.
+- **Guardar en Simular:** en `5f4f192`, `accionArchivo` cortaba todo en Simular salvo Exportar: Ctrl+S no guardaba. Guardar sigue gris en Simular.
+- **Cable (decisión de Bruno):** sale del panel Componentes; queda en la barra, en Insertar y en W.
+- **Ajustes al aprobar:**
+  1. Colores de fondo, paneles, reglas y barra de estado tomados de la maqueta («Editor de esquemas eléctricos profesional.png»); el ΔE00 del punto 7 manda sobre ella.
+  2. El cuadro único (rAF) es solo para mostrar (barra de estado y reglas). El cursor que usan el ajuste, el arrastre, la vista previa al colocar y el cable se sigue actualizando en cada evento; un humo lo comprueba.
+  3. Espaciado mínimo fijo entre marcas en `reglas.ts`, con test en varios zooms.
+
+## 17. I5b2: ABBA contra `f3f62e9` (2026-12-05, 12:20–12:30): pasa a la primera
+- **Antes:** Windows en oscuro (apps y sistema), sin tocar. Sin `msedge`, otra Bornera ni servidor (6 `msedgewebview2` de otras apps). B `784b37f9…` (worktree de `f3f62e9` sin editar, `node_modules` enlazado, `target` del repo), ventana normal. A `ee305ebf…` (árbol de I5b2) con `--config` de ventana 1040×616 solo para medir. **Lienzo medido en los dos exes: A 792×494 (reglas a la vista), B 792×494**, dpr 1,25.
+- **Resultado:** calientes «nada sube»; S, S6, P1, S7–S12 y no regresiones, todo pasa; ningún «repetir».
+- **P2:** A 146,7 (mediana de 6 aperturas) / B 142,6, límite 156,9: pasa (+4,1 ms, como en I5b1). **P1:** 0,5 / 0,5. **S6:** 17,4 / 17,4. **S12:** 14,2 / 13,9. **S1 (informa):** 18,4 / 18,7.
+- **S13 (reglas por cuadro, ventana real, 240 cuadros):** mediana 0,1 ms en las 6 calientes (tope 1 ms), máx. 0,4 (informa). B sin reglas = 0. **S14:** 1 actualización por cuadro como máximo en todas las corridas.
+- `npm run bench` (Edge, software): 0 cuadros lentos; F1 2,8 ms. Detalle en `docs/bench.md`.
+
+## 18. Cierre de I5b2 (2026-12-05)
+- **Hecho:** `reglas.ts` (pasos y marcas, puro; espaciado mínimo fijo de **6 px** entre marcas y 48 px entre números: marcas cada 2,5 / 5 / 10 mm y números cada 10 / 50 / 100 mm según el zoom) y `Reglas.svelte` (dos canvas de 16 px, se redibujan solo si cambia cámara, tamaño, dpr o tema; la posición del mouse es una línea movida por CSS). Ver › Reglas, recordado en `localStorage` (`bornera.reglas`). `escala.ts`: barra de estado con «X 215,4 mm · Y 72,8 mm», «Cuadrícula: 2,5 mm», «Ajuste: sí» y zoom. Cursor, zoom y reglas se muestran en un solo rAF por cuadro; las herramientas siguen recibiendo cada evento (ajuste 2, comprobado en el humo). Tema oscuro siempre; el claro por `data-tema="claro"` (`tema.ts`; también `localStorage["bornera.tema"]`), que escuchan la vista y las miniaturas. Cable fuera del panel Componentes. S13 y S14 en «Probar la fase Interfaz» y en `--interfaz`.
+- **Colores de la maqueta** (muestreados de la imagen): lienzo `#090b0e`, menú y fondo `#101216`, barra de íconos `#191c21`, paneles `#16181d`, buscador `#0f1115`, carpeta abierta (hover) `#1e2128`, bordes `#2c3039`, reglas `#0e1013` con marcas `#576570` y números `#b5c2cf`, barra de estado `#171a20`, acento `#3f8ffe`. El `#0f1013` del punto 7 era el de las reglas, no el del lienzo. Los colores del circuito no cambian. **ΔE00 contra el lienzo pintado:** fase 56,1, neutro 62,9, espera 73,7, disparo 54,5, selección 50,6, borne 62,1, encendida 55,3 (≥ 30); disparo/conflicto 21,2 y encendida/borne 18,6 (≥ 15).
+- **Alto del lienzo a 1024×600:** 494 → 478 (y 792 → 776 de ancho), con las reglas.
+- **Menús y P2 (punto 3):** sin cambios; ya se montaban al abrirse (§16).
+- **Humos cambiados (con motivo):** i1b, i2, i5a, i5b1, t19, t38: el claro por la opción interna (`p.tema`) en vez de emular el sistema. t18 y cierre3b-inversion: coordenadas en mm. t13: el botón Cable de la barra. i1b-probar-interfaz: S13 y S14, y que la vista y las reglas vuelvan. t08, t13, t14a y t40: un punto quedaba fuera del lienzo 16 px más chico (cámara corrida o un punto más cerca). `correr.mjs` saltea `color.mjs` (ΔE00). Nuevo `i5b2-reglas-estado.mjs`.
+- **Pendiente para C1 (netbook):** S13 y S14 en WebView2 157; reglas, menú y barra a 1024×600; P2 con menú y reglas.

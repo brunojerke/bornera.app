@@ -46,7 +46,8 @@ export default async function (p, comprobar) {
   const aviso = () => p.evaluar(`document.querySelector(".avisos")?.textContent.trim() ?? null`);
   const pista = () => p.evaluar(`document.querySelector("footer .pista-herramienta")?.textContent.trim() ?? null`);
   const deshacerActivo = () => p.evaluar(`!document.querySelector('button[aria-label="Deshacer"]').disabled`);
-  const botonCable = () => p.evaluar(`document.querySelector(".herramienta")?.getAttribute("aria-pressed") === "true"`);
+  // El botón Cable está en la barra de íconos desde I5b2 (salió del panel Componentes).
+  const botonCable = () => p.evaluar(`document.querySelector('header.barra button[aria-label="Cable"]')?.getAttribute("aria-pressed") === "true"`);
   const cursor = () => p.evaluar(`document.querySelector("canvas[aria-label^=Lienzo]").parentElement.style.cursor`);
   /** Clic en el punto de grilla (gx, gy). */
   const clic = async (gx, gy) => p.clic(await p.punto(gx, gy));
@@ -93,7 +94,8 @@ export default async function (p, comprobar) {
   await p.esc();
   await esperar(150);
   await p.evaluar(`(() => { const cv = document.querySelector("canvas[aria-label^=Lienzo]"); const v = bornera.editor.vista;
-    v.camara.zoom = 1; v.camara.centrar(5, -1, cv.clientWidth, cv.clientHeight); v.invalidar(); })()`);
+    v.camara.zoom = 1; v.camara.centrar(5, -1.5, cv.clientWidth, cv.clientHeight); v.invalidar(); })()`);
+  // (5, −1,5) y no (5, −1): con las reglas (I5b2) el lienzo tiene 16 px menos de alto y el codo en y = −13 quedaba afuera.
   await afuera();
   await foto("base");
   const base = await hojas();

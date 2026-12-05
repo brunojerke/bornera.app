@@ -1,6 +1,8 @@
 <script lang="ts">
   // Esqueleto de la ventana: menú, barra de íconos, paleta, lienzo, propiedades y estado.
   import "./tema.css";
+  import { aplicarTemaGuardado } from "./tema";
+  import { almacenLocal, guardarReglasVisibles, leerReglasVisibles } from "./reglas";
   import MenuPrincipal from "./MenuPrincipal.svelte";
   import BarraSuperior from "./BarraSuperior.svelte";
   import type { IdOpcion } from "./menu";
@@ -37,6 +39,7 @@
   import { probarFase6 as correrFase6 } from "./probarFase6";
   import { probarFase6b as correrFase6b } from "./probarFase6b";
   import { probarInterfaz as correrInterfaz } from "./probarInterfaz";
+  import { CUADROS_S13, PUNTEROS_S14, type MuestrasS13 } from "./faseInterfaz";
   import { medirCopia as correrMedirCopia, motor } from "./medirCopia";
   import { Autoguardado, avisoFallo } from "./autoguardado";
   import { abrirBase, almacenIndexedDB, candadosWebLocks, idInstancia, motivoFallo, type AlmacenCopias } from "./respaldo";
@@ -70,10 +73,14 @@
 
   /** Corre dentro de Tauri (el escritorio); si no, es el navegador (`npm run dev` y el humo). */
   const enEscritorio = isTauri();
+  // Oscuro siempre; el claro, por la opción interna (I5b2). Antes de que el lienzo lea los colores.
+  aplicarTemaGuardado();
 
   let modo = $state<Modo>("editar");
   let paletaAbierta = $state(true);
   let propiedadesAbierto = $state(false);
+  /** Ver › Reglas (I5b2, D-4 A): se recuerda como el plegado de las carpetas (I5a). */
+  let reglasVisibles = $state(leerReglasVisibles(almacenLocal()));
   /** En Simular (I3), el estado del componente del panel; lo da el lienzo. */
   let estadoComponente = $state<EstadoComponente | null>(null);
   /** El usuario plegó el panel con el botón: no se vuelve a abrir solo. */
@@ -543,7 +550,31 @@
   /** «Probar la fase 6b» (T47): lo de la fase 6 más S7 y S8 (solo el motor, escena de potencia 2000). */
   const probarFase6b = () => probarFase("Probar la fase 6b", correrFase6b);
   /** «Probar la fase Interfaz» (I1b): lo de la fase 6b más S9 (un Paso con dibujo en la cadena de 100) y S10 (el parpadeo de un disparo, I2). */
-  const probarInterfaz = () => probarFase("Probar la fase Interfaz", correrInterfaz);
+  const probarInterfaz = () => probarFase("Probar la fase Interfaz", (progreso) => correrInterfaz(progreso, medirS13));
+
+  /**
+   * S13 y S14 (I5b2): en el lienzo real, con las reglas a la vista, la escena
+   * de 2000 + cables como la del menú de desarrollo. Al terminar vuelven la
+   * escena, la vista de la hoja y Ver › Reglas como estaban (sin guardarlo).
+   */
+  async function medirS13(): Promise<MuestrasS13> {
+    const escenaPrevia = escena;
+    const reglasPrevias = reglasVisibles;
+    const vistaPrevia = lienzo.vistaActual();
+    reglasVisibles = true;
+    escena = "cables";
+    await tick();
+    try {
+      return await lienzo.medirMuestra(CUADROS_S13, PUNTEROS_S14);
+    } finally {
+      escena = escenaPrevia;
+      reglasVisibles = reglasPrevias;
+      await tick();
+      // Las pestañas vuelven y el lienzo cambia de tamaño (la cámara se acomoda): la vista, después.
+      for (let i = 0; i < 2; i++) await new Promise<void>((r) => requestAnimationFrame(() => r()));
+      if (vistaPrevia) lienzo.ponerVista(vistaPrevia);
+    }
+  }
 
   async function probarFase(titulo: string, correr: (progreso: (t: string) => void) => Promise<string>) {
     // No en Simular (T32, paso 5).
@@ -687,6 +718,7 @@
       case "encuadrar":
       case "verComponentes":
       case "verPropiedades":
+      case "verReglas":
         return true;
       case "hojaNueva":
       case "renombrarHoja":
@@ -708,7 +740,7 @@
 
   /** Las casillas de Ver: los paneles abiertos. */
   function opcionMarcada(id: IdOpcion): boolean {
-    return id === "verComponentes" ? paletaAbierta : id === "verPropiedades" ? propiedadesAbierto : false;
+    return id === "verComponentes" ? paletaAbierta : id === "verPropiedades" ? propiedadesAbierto : id === "verReglas" ? reglasVisibles : false;
   }
 
   /** Una opción del menú: lo mismo que su botón o su tecla. */
@@ -740,6 +772,10 @@
       case "verPropiedades":
         propiedadesAbierto = !propiedadesAbierto;
         propiedadesPlegadoPorUsuario = !propiedadesAbierto;
+        return;
+      case "verReglas":
+        reglasVisibles = !reglasVisibles;
+        guardarReglasVisibles(almacenLocal(), reglasVisibles);
         return;
       case "cable":
         lienzo.alternarCable();
@@ -904,9 +940,6 @@
       activo={colocando}
       desactivada={escena !== "documento"}
       onelegir={(def, e) => lienzo.iniciarColocar(def, e)}
-      {cableActivo}
-      cableDesactivado={modo === "simular" || editorActivo === null}
-      oncable={() => lienzo.alternarCable()}
     />
     <div class="columna">
       <Lienzo
@@ -928,6 +961,7 @@
         bind:estadoComponente
         bind:activo={editorActivo}
         {propiedadesAbierto}
+        reglas={reglasVisibles}
         {modo}
         {escena}
         {rendimiento}

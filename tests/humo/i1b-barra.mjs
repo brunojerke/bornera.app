@@ -34,7 +34,7 @@ export default async function (p, comprobar) {
     await probar(p, comprobar);
   } finally {
     await p.interceptarSelector(false).catch(() => undefined);
-    await p.cdp("Emulation.setEmulatedMedia", { features: [] }).catch(() => undefined);
+    await p.tema("oscuro").catch(() => undefined);
   }
 }
 
@@ -215,13 +215,13 @@ async function probar(p, comprobar) {
   await dice("S1 mantenido", "Pausa · Espera K1 (entra)");
   comprobar("K1 con el contorno de espera y sin el de la detención", (await contornos()) === '[["K1"],[]]', await contornos());
   for (const tema of ["light", "dark"]) {
-    await p.cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: tema }] });
+    await p.tema(tema === "light" ? "claro" : "oscuro"); // I5b2: el claro, por la opción interna
     await esperar(250);
     const px = await verdes();
     comprobar(`${tema === "light" ? "claro" : "oscuro"}: el contorno de K1 está dibujado en el color de espera (${px} píxeles)`, px >= 20, String(px));
     await p.captura(`espera-${tema === "light" ? "claro" : "oscuro"}`);
   }
-  await p.cdp("Emulation.setEmulatedMedia", { features: [] });
+  await p.tema("oscuro");
   await mantener(F8);
   await dice("F8 con S1 mantenido (D5 B), mantenida: un solo Paso", "Paso 1: entró K1 · Nada espera");
   comprobar("K1 entró y ya no tiene contorno", (await bobinas()) === '["K1"]' && (await contornos()) === "[[],[]]", `${await bobinas()} ${await contornos()}`);
@@ -268,7 +268,7 @@ async function probar(p, comprobar) {
 
   // ── 7. El color de «espera» ──
   for (const tema of ["light", "dark"]) {
-    await p.cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: tema }] });
+    await p.tema(tema === "light" ? "claro" : "oscuro"); // I5b2: el claro, por la opción interna
     await esperar(100);
     const cerca = await p.evaluar(`(() => { const css = getComputedStyle(document.documentElement);
       const lab = (n) => { const h = css.getPropertyValue(n).trim().replace("#", ""); const t = h.length === 3 ? [...h].map((x) => x + x).join("") : h;

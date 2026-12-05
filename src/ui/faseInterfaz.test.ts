@@ -3,7 +3,7 @@ import { bancoMando } from "../editor/bancoMando";
 import { Editor } from "../editor/editor";
 import { celdaK, textoFase4 } from "./fase4";
 import type { MuestraS4 } from "./fase5";
-import { DISPAROS_S10, filasInterfaz, filasS10, notasInterfaz, notasS10, PASOS_S9, TOPES_INTERFAZ_NETBOOK } from "./faseInterfaz";
+import { CUADROS_S13, DISPAROS_S10, filasInterfaz, filasS10, filasS13, notasInterfaz, notasS10, notasS13, PASOS_S9, TOPES_INTERFAZ_NETBOOK, type MuestrasS13 } from "./faseInterfaz";
 
 const escena = { componentes: 2000, cables: 2200, cadena: 100 };
 const m = (cuadro: number, gesto: number): MuestraS4 => ({ cuadro, gesto, cuadros: 3 });
@@ -63,5 +63,25 @@ describe("la escena de S9", () => {
       movidos.push(/^Paso \d+: entró (\S+) /.exec(ed.simulacion!.textoEstado()!)![1]!);
     }
     expect(movidos).toEqual(banco.cadena.bobinas);
+  });
+});
+
+describe("S13 y S14 (I5b2): reglas y barra de estado en la ventana real", () => {
+  const m = (reglas: number[], estado: number[]): MuestrasS13 => ({ reglas, estado, dibujos: reglas.filter((x) => x > 0).length, ancho: 776, alto: 478, componentes: 2000, cables: 1980 });
+
+  it("S13 decide la mediana ≤ 1 ms; S14, el máximo ≤ 1 actualización por cuadro", () => {
+    const [s13, s14] = filasS13(m([0.2, 0.3, 0.25, 2.5], [1, 1, 0, 1]));
+    expect(s13).toMatchObject({ id: "S13", valor: "0,30 / 2,50 ms", resultado: "pasa" });
+    expect(s14).toMatchObject({ id: "S14", valor: "1 / 1 por cuadro", resultado: "pasa" });
+    expect(filasS13(m([1.2, 1.3, 0.2], [1, 2, 1]))[0]!.resultado).toBe("no pasa");
+    expect(filasS13(m([1.2, 1.3, 0.2], [1, 2, 1]))[1]!.resultado).toBe("no pasa");
+    expect(filasS13(m([], []))[0]!.resultado).toBe("no pasa");
+  });
+
+  it("el formato de S13 lo lee filasS de compararB (mediana / máx. ms)", () => {
+    const [s13] = filasS13(m([0.12, 0.34], [1, 1]));
+    expect(s13!.valor).toMatch(/^[\d,]+ \/ [\d,]+ ms$/);
+    expect(CUADROS_S13).toBe(120);
+    expect(notasS13(m([0.1], [1]))[0]).toContain("120 cuadros de pan");
   });
 });

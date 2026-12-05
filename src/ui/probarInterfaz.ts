@@ -2,7 +2,8 @@
 // lo de «Probar la fase 6b» (B1–B16, F1–F3, S1–S8, P1 y P2, con el mismo texto
 // y en el mismo orden) y después S9 (un Paso con dibujo), S10 (I2: el
 // parpadeo de un disparo), S11a y S11b (I4a: cambiar de hoja) y S12 (I4b:
-// entrar a Simular con 4 hojas). No toca la hoja ni
+// entrar a Simular con 4 hojas). Desde I5b2, al final S13 y S14 (reglas y
+// barra de estado) en la ventana real, con la función que pasa Ventana. No toca la hoja ni
 // su copia de recuperación, los recientes, el título ni «modificado».
 //
 // El juicio de la PC lo hace `tests/bench/probar-webview2.mjs --interfaz`.
@@ -12,7 +13,7 @@ import { filasS, notasS } from "./fase5";
 import { SIMBOLOS } from "../core/symbols";
 import { filasFase6, notasFase6, type MuestrasFase6 } from "./fase6";
 import { filasFase6b, notasFase6b } from "./fase6b";
-import { filasInterfaz, filasS10, filasS11, filasS12, notasInterfaz, notasS10, notasS11, notasS12 } from "./faseInterfaz";
+import { filasInterfaz, filasS10, filasS11, filasS12, filasS13, notasInterfaz, notasS10, notasS11, notasS12, notasS13, type MuestrasS13 } from "./faseInterfaz";
 import { medirFase6b } from "./medirFase6b";
 import { medirS10, medirS11, medirS12, medirS9 } from "./medirInterfaz";
 import { medirMiniaturas } from "./medirMiniaturas";
@@ -20,8 +21,11 @@ import { medirMando } from "./medirMando";
 import { medirPotencia } from "./medirPotencia";
 import { medirFase4 } from "./probarFase4";
 
-/** Corre B1–B16, F1–F3, S1–S6, P1, P2, S7, S8, S9, S10, S11a, S11b y S12, y devuelve la tabla para copiar. */
-export async function probarInterfaz(progreso: (paso: string) => void = () => {}): Promise<string> {
+/**
+ * Corre B1–B16, F1–F3, S1–S6, P1, P2, S7, S8, S9, S10, S11a, S11b, S12 y, con
+ * `medirS13` (la ventana real), S13 y S14; devuelve la tabla para copiar.
+ */
+export async function probarInterfaz(progreso: (paso: string) => void = () => {}, medirS13: (() => Promise<MuestrasS13>) | null = null): Promise<string> {
   const inicio = performance.now();
   const f4 = await medirFase4(progreso);
   const mando = await medirMando(f4.doc, f4.ancho, f4.alto, progreso);
@@ -37,10 +41,15 @@ export async function probarInterfaz(progreso: (paso: string) => void = () => {}
   const s11 = await medirS11(f4.ancho, f4.alto);
   progreso("S12: entrar a Simular con 4 hojas");
   const s12 = await medirS12(f4.ancho, f4.alto);
+  let s13: MuestrasS13 | null = null;
+  if (medirS13) {
+    progreso("S13 y S14: reglas y barra de estado en el lienzo real");
+    s13 = await medirS13();
+  }
   const segundos = Math.round((performance.now() - inicio) / 1000);
   return textoFase4(
-    [...f4.filas, ...filasS(mando.muestras), ...filasFase6(muestras, SIMBOLOS.length), ...filasFase6b(b6.muestras, b6.escena), ...filasInterfaz(s9, escena), ...filasS10(s10), ...filasS11(s11), ...filasS12(s12)],
+    [...f4.filas, ...filasS(mando.muestras), ...filasFase6(muestras, SIMBOLOS.length), ...filasFase6b(b6.muestras, b6.escena), ...filasInterfaz(s9, escena), ...filasS10(s10), ...filasS11(s11), ...filasS12(s12), ...(s13 ? filasS13(s13) : [])],
     `Probar la fase Interfaz · ${f4.condiciones} · ${segundos} s`,
-    [...f4.notas, ...notasS(mando.muestras, mando.escena), ...notasFase6(muestras, potencia.escena), ...notasFase6b(b6.muestras, b6.escena), ...notasInterfaz(s9, escena), ...notasS10(s10), ...notasS11(s11), ...notasS12(s12), ""],
+    [...f4.notas, ...notasS(mando.muestras, mando.escena), ...notasFase6(muestras, potencia.escena), ...notasFase6b(b6.muestras, b6.escena), ...notasInterfaz(s9, escena), ...notasS10(s10), ...notasS11(s11), ...notasS12(s12), ...(s13 ? notasS13(s13) : []), ""],
   );
 }

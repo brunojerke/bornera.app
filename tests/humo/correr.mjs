@@ -48,7 +48,8 @@ const filtros = args.filter((a) => !a.startsWith("--"));
 /** Pruebas de la carpeta, en orden: fuentes-simbolos, t06-…, t07-…, t08-… */
 function pruebas() {
   return readdirSync(AQUI)
-    .filter((f) => f.endsWith(".mjs") && f !== "correr.mjs" && f !== "cdp.mjs")
+    // Los ayudantes no son pruebas: cdp.mjs y color.mjs (ΔE00, I5b2).
+    .filter((f) => f.endsWith(".mjs") && !["correr.mjs", "cdp.mjs", "color.mjs"].includes(f))
     .filter((f) => filtros.length === 0 || filtros.some((x) => f.startsWith(x)))
     .sort();
 }
