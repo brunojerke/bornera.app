@@ -253,8 +253,16 @@ export default async function (p, comprobar) {
       const modo = conMosaicos ? "en mosaicos" : "dibujo directo";
       await camara(zoom, 13, 6);
       const vCen = await cortes(e.verticales.map((u) => ({ eje: "fila", x: u.x, y: u.y, d: 0 })));
-      await camara(zoom, 46, 12);
-      const hCen = await cortes(e.horizontales.map((u) => ({ eje: "columna", x: u.x, y: u.y, d: 0 })));
+      // Las 5 T horizontales ocupan 24 unidades (480 px a 100 %, más el margen de lectura): desde I5b1 el lienzo
+      // mide 494 px de alto a 1024×600 (menú y barra), así que se leen en dos tandas: y = 0, 6, 12 y y = 18, 24.
+      const hCen = [];
+      for (const [cy, tanda] of [
+        [6, e.horizontales.slice(0, 3)],
+        [21, e.horizontales.slice(3)],
+      ]) {
+        await camara(zoom, 46, cy);
+        hCen.push(...(await cortes(tanda.map((u) => ({ eje: "columna", x: u.x, y: u.y, d: 0 })))));
+      }
       if (zoom === 0.58 && conMosaicos) await p.captura("58");
       if ([...vCen, ...hCen].some((c) => c === null)) {
         comprobar(`${pct} %, ${modo}: los cortes de las T caen dentro del lienzo`, false);

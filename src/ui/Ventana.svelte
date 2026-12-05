@@ -1,7 +1,10 @@
 <script lang="ts">
-  // Esqueleto de la ventana: barra superior, paleta, lienzo, propiedades y estado.
+  // Esqueleto de la ventana: menú, barra de íconos, paleta, lienzo, propiedades y estado.
   import "./tema.css";
+  import MenuPrincipal from "./MenuPrincipal.svelte";
   import BarraSuperior from "./BarraSuperior.svelte";
+  import type { IdOpcion } from "./menu";
+  import type { Accion } from "../editor/atajos";
   import Paleta from "./Paleta.svelte";
   import Lienzo from "./Lienzo.svelte";
   import PanelPropiedades from "./PanelPropiedades.svelte";
@@ -637,6 +640,141 @@
     if (botones.paso.activo) lienzo.pasoSimulacion();
   }
 
+  // ── Menú y barra de íconos (I5b1, docs/plan-I5b.md §2 y §3) ──────────────
+  /** Las pestañas: Proyecto › Renombrar hoja empieza a escribir en la de la hoja a la vista. */
+  let pestanas: ReturnType<typeof PestanasHojas> | undefined = $state();
+  /** Se edita algo: en Editar y con un editor (no en las escenas sin editor). */
+  const editando = $derived(modo === "editar" && editorActivo !== null);
+
+  /** Si una acción del editor (Editar en el menú y la barra) anda ahora. El editor igual decide al hacerla. */
+  function accionHabilitada(a: Accion): boolean {
+    if (!editando) return false;
+    switch (a) {
+      case "deshacer":
+        return puedeDeshacer;
+      case "rehacer":
+        return puedeRehacer;
+      case "rotar":
+      case "rotarAntihorario":
+      case "espejar":
+        return seleccion.cantidad > 0 || colocando !== null;
+      case "cortar":
+      case "copiar":
+      case "duplicar":
+      case "borrar":
+      case "borrarAtras":
+        return seleccion.cantidad > 0;
+      case "pegar":
+      case "cable":
+        return true;
+    }
+  }
+
+  /** Si una opción del menú anda ahora; si no, queda gris (y el teclado la saltea). */
+  function opcionHabilitada(id: IdOpcion): boolean {
+    if (id.startsWith("reciente:")) return puedeAbrir;
+    switch (id) {
+      case "nuevo":
+      case "abrir":
+        return puedeAbrir;
+      case "guardar":
+      case "guardarComo":
+        return editando;
+      case "exportar":
+        return editorActivo !== null;
+      case "acercar":
+      case "alejar":
+      case "encuadrar":
+      case "verComponentes":
+      case "verPropiedades":
+        return true;
+      case "hojaNueva":
+      case "renombrarHoja":
+        return hojas !== null && modo === "editar";
+      case "borrarHoja":
+        return hojas !== null && modo === "editar" && hojas.nombres.length > 1;
+      case "hojaAnterior":
+        return hojaVecina(hojas, -1) !== null;
+      case "hojaSiguiente":
+        return hojaVecina(hojas, 1) !== null;
+      case "play":
+      case "pausa":
+      case "paso":
+      case "detener":
+        return botones[id].activo;
+    }
+    return accionHabilitada(id as Accion);
+  }
+
+  /** Las casillas de Ver: los paneles abiertos. */
+  function opcionMarcada(id: IdOpcion): boolean {
+    return id === "verComponentes" ? paletaAbierta : id === "verPropiedades" ? propiedadesAbierto : false;
+  }
+
+  /** Una opción del menú: lo mismo que su botón o su tecla. */
+  function hacerOpcion(id: IdOpcion) {
+    if (id.startsWith("reciente:")) {
+      void operaciones.abrirReciente(id.slice("reciente:".length));
+      return;
+    }
+    switch (id) {
+      case "nuevo":
+      case "abrir":
+      case "guardar":
+      case "guardarComo":
+      case "exportar":
+        accionArchivo(id);
+        return;
+      case "acercar":
+        lienzo.acercar();
+        return;
+      case "alejar":
+        lienzo.alejar();
+        return;
+      case "encuadrar":
+        lienzo.encuadrar();
+        return;
+      case "verComponentes":
+        paletaAbierta = !paletaAbierta;
+        return;
+      case "verPropiedades":
+        propiedadesAbierto = !propiedadesAbierto;
+        propiedadesPlegadoPorUsuario = !propiedadesAbierto;
+        return;
+      case "cable":
+        lienzo.alternarCable();
+        return;
+      case "hojaNueva":
+        agregarHoja();
+        return;
+      case "renombrarHoja":
+        if (hojas) pestanas?.renombrar(hojas.activa);
+        return;
+      case "borrarHoja":
+        if (hojas) pedirBorrarHoja(hojas.activa);
+        return;
+      case "hojaAnterior":
+      case "hojaSiguiente": {
+        const i = hojaVecina(hojas, id === "hojaAnterior" ? -1 : 1);
+        if (i !== null) elegirHoja(i);
+        return;
+      }
+      case "play":
+        play();
+        return;
+      case "pausa":
+        pausa();
+        return;
+      case "paso":
+        paso();
+        return;
+      case "detener":
+        cambiarModo("editar");
+        return;
+    }
+    lienzo.accionEditor(id as Accion);
+  }
+
   function alTecla(e: KeyboardEvent) {
     // F5: alterna Editar/Simular, también con el foco en el campo del panel.
     // La tecla es siempre nuestra: sin esto, el WebView recarga y se pierde el documento.
@@ -714,6 +852,7 @@
 <svelte:window onkeydown={alTecla} onbeforeunload={alSalir} onstorage={() => recientes && (listaRecientes = recientes.lista())} />
 
 <div class="ventana">
+  <MenuPrincipal recientes={listaRecientes} habilitada={opcionHabilitada} marcada={opcionMarcada} onhacer={hacerOpcion} />
   <BarraSuperior
     {modo}
     {botones}
@@ -740,6 +879,11 @@
     puedeRehacer={modo === "editar" && puedeRehacer}
     ondeshacer={() => lienzo.deshacer()}
     onrehacer={() => lienzo.rehacer()}
+    habilitada={accionHabilitada}
+    onaccion={(a) => lienzo.accionEditor(a)}
+    {cableActivo}
+    puedeCable={editando}
+    oncable={() => lienzo.alternarCable()}
     bind:escena
     bind:rendimiento
     bind:opciones
@@ -796,6 +940,7 @@
       />
       {#if hojas}
         <PestanasHojas
+          bind:this={pestanas}
           nombres={hojas.nombres}
           activa={hojas.activa}
           bloqueado={modo === "simular"}
@@ -868,7 +1013,7 @@
 <style>
   .ventana {
     display: grid;
-    grid-template-rows: auto 1fr auto;
+    grid-template-rows: auto auto 1fr auto;
     /* Una columna que no crece con lo que tiene adentro (I4a: muchas pestañas no empujan el panel). */
     grid-template-columns: minmax(0, 1fr);
     height: 100vh;

@@ -31,3 +31,18 @@ Base `5f4f192`. No toca `.brn` ni `sim/`. Opus alto. De la maqueta: menú, barra
 | D-4 espacio | Lo del punto 8 + Ver › Reglas | Solo punto 8 |
 | D-5 sesiones | Partir en I5b1 e I5b2 | Una. Contra: no entra |
 | D-6 PDF gris | Sale de la barra hasta que ande | Queda gris |
+
+## 14. I5b1: ABBA contra `5f4f192` (2026-12-05): la 1.ª no pasa (B5 2.º); la repetición pasa: ruido supuesto
+- **Antes (punto 10):** Windows ya estaba oscuro (apps y sistema): no se tocó nada. Sin `msedge`, otra Bornera ni servidor (6 `msedgewebview2` de otras apps). B `eec334ac…` (worktree de `5f4f192` sin editar, `node_modules` enlazado, `target` del repo). A `8027d813…` (árbol de I5b1) con `--config` de ventana 1024×617, solo para medir: con 618 daba 619 lógicos (dpr 1,25) y lienzo 513,2 (fuera de ±1 px). **Lienzo: A 792×511,6, B 792×512.**
+- **Corrección del supuesto del punto 10:** B1–B16 y S1–S12 corren en lienzos fuera de pantalla de tamaño fijo (`probarFase3b.ts`, 1366×768): no dependen de la ventana. La que sí: P2 (primer cuadro nítido del lienzo real). Se igualó igual.
+- **1.ª (11:25–11:34):** no pasa B5 2.º (2,5 → 4,0; rango A 2,2–7,5). Todo lo demás pasa. **Repetición (11:35–11:44): pasa completa** (B5 2.º 2,9 → 2,3; B2 2.º «sube» 10,3 → 11,4, informa: decide B2 1.º, igual). Por la regla: «ruido supuesto». Es la misma fila que en la 1.ª de I5a.
+- **P1:** 0,5 / 0,6 y 0,5 / 0,5. **P2:** B 143,3 → A 146,3 (límite 157,7) y 140,3 → 145,0 (154,3): pasa; +3 a +5 ms con el menú (DOM), para mirar en C1. **S1 (informa):** 19,9 → 20,4 y 20,5 → 18,6. **S6:** 18,9 → 17,1 y 18,6 → 17,1. **S12:** 13,2 → 13,2 y 13,6 → 13,2.
+- Detalle en `docs/bench.md`.
+
+## 15. Cierre de I5b1 (2026-12-05)
+- **Hecho:** `menu.ts` (estructura y teclado, puro) y `MenuPrincipal.svelte` (24 px): Archivo (con hasta 5 recientes en el escritorio), Editar, Ver, Insertar, Proyecto, Simulación; grises cuando no andan; F10 y Alt sola abren Archivo, Alt+letra el suyo, flechas saltean grises, Esc devuelve el foco y no deselecciona, Alt+F4 sigue de largo. Barra (34 px): Archivo · Historial · Edición · Girar y espejar · Cable · Zoom · Simular; Lucide 20 px con trazo de 1,5 px real (`absoluteStrokeWidth`): file-plus, folder-open, save, save-all, file-braces, undo-2, redo-2, scissors, copy, clipboard-paste, trash-2, rotate-cw, rotate-ccw, flip-horizontal-2, cable, zoom-out, zoom-in, scan; sin PDF ni «Bornera». <1100 px Simular sin texto; <900 px sin Edición.
+- **Alto del lienzo a 1024×600:** 512 → 494 (−18). Reglas (−16) quedan para I5b2.
+- **Humos cambiados (con motivo):** i1b: texto de Simular desde 1100 (antes 900) y «sin Exportar PDF» (antes «PDF gris»). t14b: las 5 T horizontales (480 px a 100 %) no entraban en 494 px; se leen en dos tandas de cámara, mismas comprobaciones. Nuevo `i5b1-menu-barra.mjs` (64).
+- **Cable:** quedó también en la paleta («Cable (W)»); sacarlo de ahí, a decidir.
+- **Verificado:** `npm test` 3444 (155 archivos), check sin errores, `cargo test` 7, `npm run bench` sin cuadros lentos, humo 1702 de 1702 (t14b corregido y vuelto a correr: 55 de 55), ABBA arriba.
+- **Pendiente para C1 (netbook):** menú y barra a 1024×600 (Alt, F10, Alt+F4 en WebView2 157), P2 con el menú.

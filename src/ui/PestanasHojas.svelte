@@ -138,6 +138,11 @@
     campo?.select();
   }
 
+  /** Menú Proyecto › Renombrar hoja (I5b1): como el doble clic en la pestaña. */
+  export function renombrar(i: number) {
+    void empezarRenombrar(i);
+  }
+
   /** Enter: si el nombre no entra, avisa y sigue editando. */
   function confirmar() {
     const i = editando;

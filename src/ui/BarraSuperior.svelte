@@ -1,18 +1,29 @@
 <script lang="ts">
-  // Barra de herramientas superior. Andan Nuevo, Abrir, Guardar y Guardar
-  // como (T15a), Exportar sin comprimir (T21), Abrir reciente (T24, solo en el escritorio), el historial (deshacer y rehacer, desactivados si no hay
-  // nada), el zoom y los 4 botones de Simular (I1b, docs/plan-I1b.md): están
-  // siempre y el que no se usa queda gris (D10 A). Debajo de 900 px quedan
-  // solo con el icono; el nombre y la tecla, en el tooltip. Exportar PDF
-  // todavía no hace nada: gris.
+  // Barra de íconos (I5b1, docs/plan-I5b.md §3), por grupos separados por una
+  // línea: Archivo (Nuevo, Abrir, Abrir reciente en el escritorio, Guardar,
+  // Guardar como, Exportar sin comprimir), Historial, Edición (Cortar, Copiar,
+  // Pegar, Borrar), Girar y Espejar, Cable, Zoom y, a la derecha, los 4
+  // botones de Simular (I1b: están siempre y el que no se usa queda gris, D10
+  // A). Íconos Lucide de 20 px con trazo de 1,5 px, como la maqueta; el nombre
+  // y la tecla, en el tooltip. Exportar PDF no está (ajuste 2), ni nada para
+  // dibujar líneas o textos (fase futura).
+  // Ancho: debajo de 1100 px, Simular solo con el ícono; debajo de 900, el
+  // grupo Edición se oculta (queda en el menú Editar).
   import FilePlus from "@lucide/svelte/icons/file-plus";
   import FolderOpen from "@lucide/svelte/icons/folder-open";
   import Save from "@lucide/svelte/icons/save";
   import SaveAll from "@lucide/svelte/icons/save-all";
   import FileBraces from "@lucide/svelte/icons/file-braces";
-  import FileDown from "@lucide/svelte/icons/file-down";
   import Undo2 from "@lucide/svelte/icons/undo-2";
   import Redo2 from "@lucide/svelte/icons/redo-2";
+  import Scissors from "@lucide/svelte/icons/scissors";
+  import Copy from "@lucide/svelte/icons/copy";
+  import ClipboardPaste from "@lucide/svelte/icons/clipboard-paste";
+  import Trash2 from "@lucide/svelte/icons/trash-2";
+  import RotateCw from "@lucide/svelte/icons/rotate-cw";
+  import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
+  import FlipHorizontal2 from "@lucide/svelte/icons/flip-horizontal-2";
+  import Cable from "@lucide/svelte/icons/cable";
   import ZoomOut from "@lucide/svelte/icons/zoom-out";
   import ZoomIn from "@lucide/svelte/icons/zoom-in";
   import Scan from "@lucide/svelte/icons/scan";
@@ -24,6 +35,7 @@
   import MenuRecientes from "./MenuRecientes.svelte";
   import type { OpcionesCapas } from "../render/capas";
   import type { DiagnosticoArrastre } from "../editor/editor";
+  import type { Accion } from "../editor/atajos";
   import type { EscenaDesarrollo, Modo } from "./tipos";
   import type { botonesSimulacion } from "./modo";
   import { mostrarMenuDesarrollo, VERSION } from "./version";
@@ -54,6 +66,11 @@
     puedeRehacer = false,
     ondeshacer,
     onrehacer,
+    habilitada = () => false,
+    onaccion,
+    cableActivo = false,
+    puedeCable = false,
+    oncable,
     escena = $bindable("documento"),
     rendimiento = $bindable(false),
     opciones = $bindable(),
@@ -103,6 +120,14 @@
     puedeRehacer?: boolean;
     ondeshacer?: () => void;
     onrehacer?: () => void;
+    /** Cortar, Copiar, Pegar, Borrar, Girar y Espejar: si andan ahora (lo mismo que en el menú Editar). */
+    habilitada?: (a: Accion) => boolean;
+    /** Lo mismo que la tecla (Ctrl+X, Supr, R…). */
+    onaccion?: (a: Accion) => void;
+    /** La herramienta cable está puesta. */
+    cableActivo?: boolean;
+    puedeCable?: boolean;
+    oncable?: () => void;
     /** Menú de desarrollo (en `npm run dev` / `tauri dev` y en las prereleases). */
     escena?: EscenaDesarrollo;
     rendimiento?: boolean;
@@ -127,24 +152,24 @@
     oncopias?: () => void;
   } = $props();
 
-  const TAM = 18;
+  /** Íconos como los de la maqueta: 20 px y trazo de 1,5 px (sin escalar con el tamaño). */
+  const TAM = 20;
+  const TRAZO = 1.5;
 </script>
 
 <header class="barra">
-  <span class="marca">Bornera</span>
-
   <div class="grupo" role="group" aria-label="Archivo">
     <button class="boton-icono" title="Nuevo (Ctrl+N)" aria-label="Nuevo" disabled={!puedeAbrir} onclick={onnuevo}>
-      <FilePlus size={TAM} />
+      <FilePlus size={TAM} strokeWidth={TRAZO} absoluteStrokeWidth />
     </button>
     <button class="boton-icono" title="Abrir (Ctrl+O)" aria-label="Abrir" disabled={!puedeAbrir} onclick={onabrir}>
-      <FolderOpen size={TAM} />
+      <FolderOpen size={TAM} strokeWidth={TRAZO} absoluteStrokeWidth />
     </button>
     {#if recientes}
       <MenuRecientes rutas={recientes} desactivado={!puedeAbrir} onabrir={onabrirreciente} onmostrar={onmostrarrecientes} />
     {/if}
     <button class="boton-icono" title="Guardar (Ctrl+S)" aria-label="Guardar" disabled={!puedeGuardar} onclick={onguardar}>
-      <Save size={TAM} />
+      <Save size={TAM} strokeWidth={TRAZO} absoluteStrokeWidth />
     </button>
     <button
       class="boton-icono"
@@ -153,7 +178,7 @@
       disabled={!puedeGuardar}
       onclick={onguardarcomo}
     >
-      <SaveAll size={TAM} />
+      <SaveAll size={TAM} strokeWidth={TRAZO} absoluteStrokeWidth />
     </button>
     <button
       class="boton-icono"
@@ -162,26 +187,72 @@
       disabled={!puedeExportar}
       onclick={onexportar}
     >
-      <FileBraces size={TAM} />
+      <FileBraces size={TAM} strokeWidth={TRAZO} absoluteStrokeWidth />
     </button>
-    <button class="boton-icono" title="Exportar PDF (Ctrl+P)" aria-label="Exportar PDF" disabled><FileDown size={TAM} /></button>
   </div>
 
   <div class="grupo" role="group" aria-label="Historial">
     <button class="boton-icono" title="Deshacer (Ctrl+Z)" aria-label="Deshacer" disabled={!puedeDeshacer} onclick={ondeshacer}>
-      <Undo2 size={TAM} />
+      <Undo2 size={TAM} strokeWidth={TRAZO} absoluteStrokeWidth />
     </button>
     <button class="boton-icono" title="Rehacer (Ctrl+Y)" aria-label="Rehacer" disabled={!puedeRehacer} onclick={onrehacer}>
-      <Redo2 size={TAM} />
+      <Redo2 size={TAM} strokeWidth={TRAZO} absoluteStrokeWidth />
+    </button>
+  </div>
+
+  <div class="grupo edicion" role="group" aria-label="Edición">
+    <button class="boton-icono" title="Cortar (Ctrl+X)" aria-label="Cortar" disabled={!habilitada("cortar")} onclick={() => onaccion?.("cortar")}>
+      <Scissors size={TAM} strokeWidth={TRAZO} absoluteStrokeWidth />
+    </button>
+    <button class="boton-icono" title="Copiar (Ctrl+C)" aria-label="Copiar" disabled={!habilitada("copiar")} onclick={() => onaccion?.("copiar")}>
+      <Copy size={TAM} strokeWidth={TRAZO} absoluteStrokeWidth />
+    </button>
+    <button class="boton-icono" title="Pegar (Ctrl+V)" aria-label="Pegar" disabled={!habilitada("pegar")} onclick={() => onaccion?.("pegar")}>
+      <ClipboardPaste size={TAM} strokeWidth={TRAZO} absoluteStrokeWidth />
+    </button>
+    <button class="boton-icono" title="Borrar (Supr)" aria-label="Borrar" disabled={!habilitada("borrar")} onclick={() => onaccion?.("borrar")}>
+      <Trash2 size={TAM} strokeWidth={TRAZO} absoluteStrokeWidth />
+    </button>
+  </div>
+
+  <div class="grupo" role="group" aria-label="Girar y espejar">
+    <button class="boton-icono" title="Girar a la derecha (R)" aria-label="Girar a la derecha" disabled={!habilitada("rotar")} onclick={() => onaccion?.("rotar")}>
+      <RotateCw size={TAM} strokeWidth={TRAZO} absoluteStrokeWidth />
+    </button>
+    <button
+      class="boton-icono"
+      title="Girar a la izquierda (Mayús+R)"
+      aria-label="Girar a la izquierda"
+      disabled={!habilitada("rotarAntihorario")}
+      onclick={() => onaccion?.("rotarAntihorario")}
+    >
+      <RotateCcw size={TAM} strokeWidth={TRAZO} absoluteStrokeWidth />
+    </button>
+    <button class="boton-icono" title="Espejar (M)" aria-label="Espejar" disabled={!habilitada("espejar")} onclick={() => onaccion?.("espejar")}>
+      <FlipHorizontal2 size={TAM} strokeWidth={TRAZO} absoluteStrokeWidth />
+    </button>
+  </div>
+
+  <div class="grupo" role="group" aria-label="Herramientas">
+    <button
+      class="boton-icono"
+      class:marcado={cableActivo}
+      title="Cable (W)"
+      aria-label="Cable"
+      aria-pressed={cableActivo}
+      disabled={!puedeCable}
+      onclick={oncable}
+    >
+      <Cable size={TAM} strokeWidth={TRAZO} absoluteStrokeWidth />
     </button>
   </div>
 
   <div class="grupo" role="group" aria-label="Zoom">
-    <button class="boton-icono" title="Alejar" aria-label="Alejar" onclick={onalejar}><ZoomOut size={TAM} /></button>
+    <button class="boton-icono" title="Alejar" aria-label="Alejar" onclick={onalejar}><ZoomOut size={TAM} strokeWidth={TRAZO} absoluteStrokeWidth /></button>
     <span class="zoom" aria-label="Zoom actual">{Math.round(zoom * 100)} %</span>
-    <button class="boton-icono" title="Acercar" aria-label="Acercar" onclick={onacercar}><ZoomIn size={TAM} /></button>
+    <button class="boton-icono" title="Acercar" aria-label="Acercar" onclick={onacercar}><ZoomIn size={TAM} strokeWidth={TRAZO} absoluteStrokeWidth /></button>
     <button class="boton-icono" title="Encuadrar todo (F)" aria-label="Encuadrar todo" onclick={onencuadrar}>
-      <Scan size={TAM} />
+      <Scan size={TAM} strokeWidth={TRAZO} absoluteStrokeWidth />
     </button>
   </div>
 
@@ -203,7 +274,7 @@
       disabled={!botones.play.activo}
       onclick={onplay}
     >
-      <Play size={16} /> <span class="texto-boton">Play</span>
+      <Play size={18} strokeWidth={TRAZO} absoluteStrokeWidth /> <span class="texto-boton">Play</span>
     </button>
     <button
       class="simular pausa"
@@ -214,13 +285,13 @@
       disabled={!botones.pausa.activo}
       onclick={onpausa}
     >
-      <Pause size={16} /> <span class="texto-boton">Pausa</span>
+      <Pause size={18} strokeWidth={TRAZO} absoluteStrokeWidth /> <span class="texto-boton">Pausa</span>
     </button>
     <button class="paso" title="Paso (F8)" aria-label="Paso" disabled={!botones.paso.activo} onclick={onpaso}>
-      <StepForward size={16} /> <span class="texto-boton">Paso</span>
+      <StepForward size={18} strokeWidth={TRAZO} absoluteStrokeWidth /> <span class="texto-boton">Paso</span>
     </button>
     <button class="detener" title="Detener (F5)" aria-label="Detener" disabled={!botones.detener.activo} onclick={ondetener}>
-      <Square size={16} /> <span class="texto-boton">Detener</span>
+      <Square size={18} strokeWidth={TRAZO} absoluteStrokeWidth /> <span class="texto-boton">Detener</span>
     </button>
   </div>
 </header>
@@ -231,23 +302,28 @@
     align-items: center;
     gap: 4px;
     height: var(--alto-barra);
-    padding: 0 6px 0 12px;
+    padding: 0 6px 0 4px;
     background: var(--superficie);
     border-bottom: 1px solid var(--borde);
   }
 
-  .marca {
-    font-weight: 700;
-    letter-spacing: 0.02em;
-    margin-right: 8px;
-  }
-
+  /* Los grupos, separados por una línea (como la maqueta); el primero, sin línea. */
   .grupo {
     display: flex;
     align-items: center;
     gap: 1px;
-    padding: 0 6px;
+    height: 22px;
+    padding: 0 5px;
     border-left: 1px solid var(--borde);
+  }
+
+  .grupo:first-child {
+    border-left: 0;
+  }
+
+  .marcado {
+    background: var(--hover);
+    color: var(--acento);
   }
 
   .zoom {
@@ -279,7 +355,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    height: 28px;
+    height: 26px;
     padding: 0 8px;
     border: 0;
     border-radius: var(--radio);
@@ -304,9 +380,15 @@
     color: var(--acento-texto);
   }
 
-  /* La ventana puede achicarse hasta 800 px: ahí solo entran los iconos. */
-  @media (max-width: 899px) {
+  /* Debajo de 1100 px, Simular solo con el ícono; debajo de 900 (la ventana llega a 800), sin el grupo Edición. */
+  @media (max-width: 1099px) {
     .texto-boton {
+      display: none;
+    }
+  }
+
+  @media (max-width: 899px) {
+    .edicion {
       display: none;
     }
   }

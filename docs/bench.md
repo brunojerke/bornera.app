@@ -20,6 +20,24 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - Al final, el banco mide la copia de recuperación con 2000 + 3030 cables (F1 de T23), con la misma medición que «Medir la copia (F1)». En Chrome es informativa: F1 se juzga en WebView2 (`tests/bench/f1-webview2.mjs`).
 - **Escena oficial nueva desde `codosBanco` (2026-11-22).** La escena con cables (2000 + 3030) se tiende entera como W: 0 conexiones aparentes (antes 10 250) y ningún cable entra por el cuerpo (antes 1670). La usan B1–B14, B16, F1–F3 y S5, `npm run bench` (escenarios con cables), F1 de T23 y los `*-node.mjs`. **Un ABBA de un commit desde este contra uno anterior no compara la misma escena: se juzga con el criterio J-A** (`docs/plan-codosBanco.md`): B15 y S1–S4 con la regla de siempre (son el control); las filas con la escena, solo por su tope en A, y A − B informa.
 
+## Menú y barra de íconos (fase Interfaz, I5b1) — 2026-12-05
+
+**Criterio escrito antes de medir** (`docs/plan-I5b.md` §10 y ajuste 3): ABBA `--interfaz --base-interfaz` (3 bloques) contra `5f4f192`. B1–B16, S1–S12, P1 (A ≤ B + 1 ms) y P2 (A ≤ B + máx(1 ms, 10 %)) con la regla vigente. Repetición como I5a. Antes: lienzo de A igual al de B (±1 px) o frenar; Windows en oscuro; sin `msedge`. Más `npm run bench`.
+
+**Cómo se midió:** A `8027d813…` (árbol de I5b1, `--config` de ventana 1024×617 solo para medir: con 618 daba lienzo 513,2); B `eec334ac…` (`5f4f192`, worktree sin editar con `node_modules` enlazado y el `target` del repo). Los dos `tauri build --no-bundle` con `0.1.8-alpha.1`, Edge 158. **Lienzo A 792 × 511,6, B 792 × 512** (dpr 1,25). Windows ya en oscuro (apps y sistema). Sin `msedge`, otra Bornera ni servidor (6 `msedgewebview2` de otras apps). B1–B16 y las S usan lienzos fuera de pantalla de tamaño fijo: no dependen de la ventana; sí P2.
+
+**1.ª (11:25–11:34): no pasa B5 2.º** (2,5 → 4,0; rango A 2,2–7,5). Todo lo demás pasa. **Repetición (11:35–11:44): pasa completa** (B5 2.º 2,9 → 2,3; B2 2.º 10,3 → 11,4 «sube», informa: decide B2 1.º, 9,9 → 10,3 igual): «ruido supuesto».
+
+| Fila | 1.ª B / A | Repetición B / A | Juicio |
+|---|---|---|---|
+| P1 | 0,5 / 0,6 | 0,5 / 0,5 | A ≤ B + 1 ms: pasa |
+| P2 | 143,3 / 146,3 | 140,3 / 145,0 | pasa (límites 157,7 y 154,3) |
+| S6 | 18,9 / 17,1 | 18,6 / 17,1 | pasa |
+| S12 | 13,2 / 13,2 | 13,6 / 13,2 | pasa |
+| S1 (informa, R-A) | 19,9 / 20,4 | 20,5 / 18,6 | por tope pasa (54,5) |
+
+**`npm run bench`** (1366×768, Edge 158, software): 0 cuadros lentos en las 4 escenas (100, 500, 2000 y 2000 + 3000 cables); F1 2,7 ms (tope 9). I5b1 no toca `render/`.
+
 ## Panel Componentes (fase Interfaz, I5a) — 2026-12-05
 
 **Criterio escrito antes de medir** (`docs/plan-I5a.md` §10, con los ajustes de Bruno): ABBA `--interfaz --base-interfaz` (3 bloques) contra `4413133`. B1–B16, S1–S12 y P2 con la regla vigente (controles B15, S1–S4). **P1: A ≤ B + 1 ms** (mediana de las calientes); el tope 9,1 informa. Una repetición: si pasa, «ruido supuesto»; si falla la misma fila, frenar; si falla otra, revisar el diff sin medir y avisar. Antes: el ancho del lienzo en A y en B con la ventana del banco; si difiere, frenar.

@@ -1,7 +1,7 @@
 // I1b: Play, Pausa, Paso y Detener en la app real (docs/plan-I1b.md §5).
 //  1. Los 4 botones en los 4 estados, sin cortarse, encimarse ni cambiar de
-//     lugar, a 1024×600 y a 800×480; a 800, solo el icono, con nombre y tecla
-//     en el tooltip.
+//     lugar, a 1024×600 y a 800×480; solo el icono (desde I5b1, debajo de
+//     1100 px), con nombre y tecla en el tooltip.
 //  2. F5, F6 y F8: desde el lienzo, desde un campo y mantenidas; no recargan.
 //  3. Entrar en Pausa desde Editar (D9 A); con una etiqueta repetida no entra.
 //  4. oscilante.brn con F8 hasta «Oscila: K1».
@@ -154,7 +154,8 @@ async function probar(p, comprobar) {
     await clicEn("detener");
     comprobar(`${que}: ningún botón cambia de lugar entre estados`, new Set(lugares).size === 1, String(new Set(lugares).size));
     const nombres = await p.evaluar(`JSON.stringify([...document.querySelectorAll(".modo button")].map((b) => [b.title, b.getAttribute("aria-label"), getComputedStyle(b.querySelector(".texto-boton")).display !== "none"]))`);
-    const visible = ancho >= 900;
+    // Desde I5b1 (docs/plan-I5b.md §3) el texto aparece desde 1100 px: a 1024 y a 800, solo el ícono.
+    const visible = ancho >= 1100;
     comprobar(
       `${que}: ${visible ? "con texto" : "solo el icono"}, y el tooltip dice el nombre y la tecla`,
       nombres === JSON.stringify([["Play (F5)", "Play", visible], ["Pausa (F6)", "Pausa", visible], ["Paso (F8)", "Paso", visible], ["Detener (F5)", "Detener", visible]]),
@@ -162,13 +163,15 @@ async function probar(p, comprobar) {
     );
     await p.captura(`barra-${ancho}`);
   }
-  await tamano(899, 600);
-  const en899 = await barra();
-  await tamano(900, 600);
-  const en900 = await barra();
-  comprobar("a 899 (iconos) y a 900 (texto) entra", en899.mal.length === 0 && en900.mal.length === 0, JSON.stringify([en899.mal, en900.mal]));
+  // I5b1: a 899 se oculta el grupo Edición y a 1100 aparece el texto de Simular.
+  const bordes = [];
+  for (const ancho of [899, 900, 1099, 1100]) {
+    await tamano(ancho, 600);
+    bordes.push((await barra()).mal);
+  }
+  comprobar("a 899, 900, 1099 y 1100 entra", bordes.every((m) => m.length === 0), JSON.stringify(bordes));
   await tamano(1024, 600);
-  comprobar("Exportar PDF, gris", await p.evaluar(`document.querySelector('[aria-label="Exportar PDF"]').disabled`));
+  comprobar("sin Exportar PDF (I5b1, ajuste 2)", !(await p.evaluar(`!!document.querySelector('[aria-label="Exportar PDF"]')`)));
 
   // ── 2. Teclas ──
   await tecla(F8);

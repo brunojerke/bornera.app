@@ -10,6 +10,7 @@
   import { conectarNavegacion } from "../editor/navegacion";
   import { conectarHerramientas, type Herramientas } from "../editor/punteros";
   import type { DefinicionSimbolo } from "../core/symbols";
+  import type { Accion } from "../editor/atajos";
   import { PX_POR_UNIDAD, type Punto } from "../render/camara";
   import { OPCIONES_OPTIMIZADAS, type OpcionesCapas } from "../render/capas";
   import { nivelDetalle } from "../render/detalle";
@@ -330,6 +331,11 @@
 
   export function rehacer() {
     if (modo === "editar") editor?.accion("rehacer");
+  }
+
+  /** Barra de íconos y menú Editar (I5b1): lo mismo que la tecla (Ctrl+X, Supr, R…), solo en Editar. */
+  export function accionEditor(a: Accion) {
+    if (modo === "editar") editor?.accion(a);
   }
 
   /** Botón de la paleta: lo mismo que W. */
