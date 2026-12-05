@@ -156,6 +156,8 @@ La interfaz tiene que ser cómoda en una pantalla de 1024×600: lienzo grande, p
 - **Derecha:** propiedades del elemento seleccionado (etiqueta, tensión, rotación). Plegable; se abre solo al seleccionar. Sin selección muestra el botón "Etiquetar los vacíos" (T17). Desde I3 (2026-12-04): una bobina lista sus contactos (las filas de sus referencias, o «Sin contactos asociados»); en Simular el clic acciona y además selecciona, el panel no se abre solo y muestra el estado del componente en solo lectura (con tensión, accionado, cada polo, protección, motor). Desde I4b2 un contacto seguidor muestra dónde está su bobina, con la hoja si es otra (`(1: 0, 24)`), o «Sin bobina»; dos si está repetida. Ese estado se calcula solo con el panel desplegado y como máximo una vez por cuadro (`src/ui/estadoPanel.ts`); no se guarda en el `.brn`. Para los parámetros de la 6c queda una sección oculta (`docs/plan-I3.md`).
 - **Abajo:** barra de estado (coordenadas, zoom, avisos de simulación). Desde I4b (2026-12-04) se simulan todas las hojas juntas (sale «Simulando solo la hoja N» de I4a): ver «Redes entre hojas».
 
+> Nota (2026-12-05, I5c): la letra de la interfaz es IBM Plex Sans 400 y 600, empaquetada en `static/fuentes/` (woff2 oficiales sin modificar, OFL 1.1; Latin1 y Greek, 61 KB) y sin pedidos de red; números con cifras tabulares, piso de 11 px y reglas a 10 px. El lienzo sigue en Helvetica/Arial. Plan en `docs/plan-I5c.md`.
+
 **Funciones del editor:**
 
 - Arrastrar desde la paleta y soltar con ajuste a la grilla.
@@ -320,6 +322,7 @@ Carpetas separadas por responsabilidad, para que Claude Code trabaje en un módu
 │   ├── editor/            herramientas, selección, índice espacial; modo Simular (`simulacion.ts`) y su dibujo (`dibujoSimulacion.ts`); escenas del banco (`banco.ts`, `bancoMando.ts`, `bancoPotencia.ts`)
 │   ├── ui/                paneles, barras, diálogos (Svelte)
 │   └── routes/            punto de entrada de SvelteKit (+page.svelte)
+├── static/fuentes/       letra de la interfaz (IBM Plex Sans, woff2 sin modificar, OFL.txt)
 ├── tests/
 │   ├── circuitos/         .brn de referencia con resultado esperado
 │   ├── bench/             pruebas de rendimiento

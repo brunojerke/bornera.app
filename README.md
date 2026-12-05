@@ -49,3 +49,5 @@ Bornera no envía datos por red: no tiene telemetría, cuentas ni actualizacione
 ## Licencia
 
 Bornera es software libre bajo la [Licencia Pública General de GNU, versión 3](LICENSE) (GPL-3.0).
+
+Fuentes de terceros: la letra de la interfaz es [IBM Plex Sans](https://github.com/IBM/plex) (© IBM Corp.), bajo la [SIL Open Font License 1.1](static/fuentes/OFL.txt); va dentro de la app, sin modificar.

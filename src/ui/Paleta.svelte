@@ -248,7 +248,9 @@
     align-items: center;
     gap: 6px;
     margin: 0 8px 6px;
-    padding: 0 8px;
+    /* 7 px y el campo sin relleno (I5c): con Plex, «Buscar: nombre o K, Q…» entra entero
+       (con la × oculta mientras está vacío, abajo). */
+    padding: 0 7px;
     height: 26px;
     border: 1px solid var(--borde);
     border-radius: var(--radio);
@@ -263,9 +265,16 @@
   .buscador input {
     flex: 1;
     min-width: 0;
+    padding: 0;
     border: 0;
     outline: 0;
     background: transparent;
+  }
+
+  /* Vacío, sin la × de borrar: WebView2 le guarda lugar aunque no se vea y
+     cortaba «Q…» del placeholder (I5c). Con texto, la × vuelve. */
+  .buscador input:placeholder-shown::-webkit-search-cancel-button {
+    display: none;
   }
 
   /* Filtro: tres botones pegados, el elegido con el acento. */
@@ -353,8 +362,8 @@
     border-radius: 8px;
     background: var(--superficie-2);
     color: var(--texto-suave);
-    font-size: 10px;
-    font-weight: 500;
+    font-size: 11px;
+    font-weight: 600;
     text-align: center;
   }
 
@@ -454,7 +463,7 @@
     padding: 0 4px;
     border: 1px solid var(--borde);
     border-radius: 3px;
-    font-family: var(--fuente-mono);
+    font-variant-numeric: tabular-nums;
     color: var(--texto-suave);
   }
 

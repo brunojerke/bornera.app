@@ -532,7 +532,7 @@
     height: 28px;
     padding: 0 6px;
     font: inherit;
-    font-family: var(--fuente-mono);
+    font-variant-numeric: tabular-nums;
     color: var(--texto);
     background: var(--fondo, var(--superficie));
     border: 1px solid var(--borde);
@@ -608,7 +608,7 @@
   .valor {
     flex: 1;
     min-width: 0;
-    font-family: var(--fuente-mono);
+    font-variant-numeric: tabular-nums;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

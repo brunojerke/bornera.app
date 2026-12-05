@@ -13,6 +13,13 @@ export const ANCHO_REGLA = 16;
  */
 export const ESPACIO_MIN_MARCAS = 6;
 
+/**
+ * Letra de los números (I5c, D-5: 10 px; antes 9 px de sistema). La misma
+ * familia que la interfaz (`--fuente` de tema.css), con el respaldo del
+ * sistema. I5d la cambia acá.
+ */
+export const FUENTE_REGLAS = "10px 'IBM Plex Sans', system-ui, 'Segoe UI', sans-serif";
+
 /** Espaciado mínimo entre dos números (px CSS): «−1500» entra holgado, y al zoom mínimo van cada 100 mm. */
 export const ESPACIO_MIN_NUMEROS = 48;
 
@@ -125,7 +132,7 @@ export function dibujarRegla(
   else ctx.fillRect(a - 1, 0, 1, largo);
   // Números, a la derecha de su marca (abajo, en la de la izquierda).
   ctx.fillStyle = colores.texto;
-  ctx.font = "9px system-ui, 'Segoe UI', sans-serif";
+  ctx.font = FUENTE_REGLAS;
   ctx.textBaseline = "top";
   for (const m of marcas) {
     if (m.tipo !== "numero") continue;

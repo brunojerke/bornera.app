@@ -14,7 +14,7 @@ const esperando: (() => void)[] = [];
 export function marcarArranque(medida: { pendiente: boolean; esperar: number }): void {
   if (marcada || medida.pendiente || medida.esperar > 0) return;
   marcada = true;
-  performance.mark(MARCA_ARRANQUE);
+  performance.mark(MARCA_ARRANQUE, { detail: fuentesAlArrancar() });
   // Fuera del cuadro que se está dibujando: lo que espera no lo alarga.
   if (esperando.length > 0) setTimeout(() => esperando.splice(0).forEach((f) => f()), 0);
 }
@@ -27,6 +27,28 @@ export function marcarArranque(medida: { pendiente: boolean; esperar: number }):
 export function despuesDelArranque(f: () => void): void {
   if (marcada) setTimeout(f, 0);
   else esperando.push(f);
+}
+
+/** Cómo estaban las letras de la interfaz en el primer cuadro nítido (I5c). */
+export interface FuentesAlArrancar {
+  /** `document.fonts.status`. Informa: pasa a «loaded» en una tarea posterior, así que puede decir «loading» con `cargando` vacía. */
+  estado: string;
+  /** IBM Plex Sans 400 y 600 ya cargadas (no se veía la del sistema). */
+  normal: boolean;
+  negrita: boolean;
+  /** Las que seguían cargando («familia peso»), para saber cuáles. */
+  cargando: string[];
+}
+
+/** Una sola vez, al marcar; en Node (tests) no hay `document`. */
+function fuentesAlArrancar(): FuentesAlArrancar | null {
+  if (typeof document === "undefined" || !document.fonts) return null;
+  const f = document.fonts;
+  const cargando: string[] = [];
+  f.forEach((c) => {
+    if (c.status === "loading") cargando.push(`${c.family} ${c.weight} ${c.unicodeRange.slice(0, 12)}`);
+  });
+  return { estado: f.status, normal: f.check("13px 'IBM Plex Sans'"), negrita: f.check("600 13px 'IBM Plex Sans'"), cargando };
 }
 
 /** Los ms desde `timeOrigin` hasta la marca, o null si todavía no hubo cuadro nítido. */

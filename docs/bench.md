@@ -20,6 +20,28 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - Al final, el banco mide la copia de recuperación con 2000 + 3030 cables (F1 de T23), con la misma medición que «Medir la copia (F1)». En Chrome es informativa: F1 se juzga en WebView2 (`tests/bench/f1-webview2.mjs`).
 - **Escena oficial nueva desde `codosBanco` (2026-11-22).** La escena con cables (2000 + 3030) se tiende entera como W: 0 conexiones aparentes (antes 10 250) y ningún cable entra por el cuerpo (antes 1670). La usan B1–B14, B16, F1–F3 y S5, `npm run bench` (escenarios con cables), F1 de T23 y los `*-node.mjs`. **Un ABBA de un commit desde este contra uno anterior no compara la misma escena: se juzga con el criterio J-A** (`docs/plan-codosBanco.md`): B15 y S1–S4 con la regla de siempre (son el control); las filas con la escena, solo por su tope en A, y A − B informa.
 
+## Tipografía IBM Plex Sans (fase Interfaz, I5c) — 2026-12-05
+
+**Criterio escrito antes de medir** (`docs/plan-I5c.md` §4 y §7): ABBA `--interfaz --base-interfaz` (3 bloques) contra `32ab1bb`, regla vigente (piso ≤ 1 ms, lentos ±1). **P2: mediana A − mediana B ≤ 5 ms en ambas tandas** (excepción explícita al piso de 1 ms; si falla, frenar). Lienzo de A igual al de B (±1 px). Más `npm run bench` y memoria D13 con A y con B (informa).
+
+**Cómo se midió:** B `460ab27b…` (`32ab1bb`, worktree sin editar); A `0f4b33d9…` (tandas 1 y 2) y `5402b5ad…` (tanda 3: suma la regla CSS del buscador). `tauri build --no-bundle` con `0.1.8-alpha.1`, Edge 158. **Lienzo A y B 776 × 478** (dpr 1,25), ventana normal en los dos. Sin `msedge` headless ni otra Bornera.
+
+**Tanda 1 pasa completa; tanda 2 no pasa B1 2.º** (53,1 → 60,0; rangos B 48,8–56,0, A 52,5–67,4; «Duplicar todo» no usa la letra de la interfaz); **tanda 3, con el exe final, pasa completa**: ruido supuesto.
+
+| Fila | T1 B / A | T2 B / A | T3 B / A | Juicio |
+|---|---|---|---|---|
+| P2 | 146,9 / 144,3 | 145,4 / 137,8 | 144,3 / 139,9 | A − B ≤ 5 ms: pasa en las tres |
+| P1 | 0,5 / 0,5 | 0,5 / 0,5 | 0,5 / 0,5 | pasa |
+| S6 | 17,1 / 16,9 | 16,9 / 16,7 | 17,4 / 16,7 | pasa |
+| S12 | 13,4 / 13,5 | 13,3 / 13,2 | 13,4 / 13,4 | pasa |
+| S13 | 0,1 / 0,1 | 0,1 / 0,1 | 0,1 / 0,1 | pasa |
+| S14 | 1 / 1 | 1 / 1 | 1 / 1 | pasa |
+| S1 (informa, R-A) | 18,0 / 17,6 | 18,0 / 17,8 | 19,6 / 18,8 | por tope pasa (54,5) |
+
+**`npm run bench`** (1366×768, Edge 158, software): 0 cuadros lentos; F1 3,0 ms (tope 9). I5c no toca `render/`.
+
+**Memoria D13** (mediana de 3 aperturas, 1 / 4 hojas): A JS 12,1 / 12,5 MB, privada 210,2 / 211,6 MB; B JS 12,0 / 12,5 MB, privada 210,2 / 211,6 MB. Las woff2 suman 61 504 B.
+
 ## Reglas, barra de estado y tema oscuro (fase Interfaz, I5b2) — 2026-12-05
 
 **Criterio escrito antes de medir** (`docs/plan-I5b.md` §16): ABBA `--interfaz --base-interfaz` (3 bloques) contra `f3f62e9`, con las reglas a la vista en A. Lo de siempre más **S13** (redibujar las dos reglas por cuadro, pan y zoom de la escena 2000 + cables en la ventana real: mediana ≤ 1 ms en la PC, el máx. informa; B sin reglas = 0) y **S14** (actualizaciones de la barra de estado por cuadro con 3 pointermove: máx. ≤ 1). Lienzo de A igual al de B (±1 px) para P2. Windows en oscuro.

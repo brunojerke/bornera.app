@@ -329,7 +329,7 @@
   .zoom {
     min-width: 44px;
     text-align: center;
-    font-family: var(--fuente-mono);
+    font-variant-numeric: tabular-nums;
     font-size: 12px;
     color: var(--texto-suave);
   }

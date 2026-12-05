@@ -5,7 +5,8 @@
   // llama a `mostrar` una vez por cuadro (con la barra de estado) y acá solo
   // se redibuja si cambió la cámara, el tamaño, el dpr o el tema. La posición
   // del mouse es una línea que se mueve por CSS, sin redibujar.
-  import { ANCHO_REGLA, dibujarRegla, type ColoresRegla } from "./reglas";
+  import { onMount } from "svelte";
+  import { ANCHO_REGLA, dibujarRegla, FUENTE_REGLAS, type ColoresRegla } from "./reglas";
   import { temaActual } from "./tema";
 
   let sup: HTMLCanvasElement;
@@ -14,6 +15,26 @@
   let lineaIzq: HTMLDivElement;
 
   let clave = "";
+  /** Lo último que se dibujó, para redibujar una vez si la letra llega después (I5c). */
+  let ultimo: [number, number, number, number, number, number] | null = null;
+
+  // El canvas no espera a la letra como el texto del DOM: si el primer cuadro
+  // salió con la del sistema, se redibuja una sola vez cuando llega.
+  onMount(() => {
+    let vivo = true;
+    if (document.fonts.check(FUENTE_REGLAS, "0123456789")) return;
+    document.fonts
+      .load(FUENTE_REGLAS, "0123456789")
+      .then(() => {
+        if (!vivo || !ultimo) return;
+        clave = "";
+        mostrar(...ultimo);
+      })
+      .catch(() => undefined);
+    return () => {
+      vivo = false;
+    };
+  });
   let tema = "";
   let colores: ColoresRegla = { fondo: "#000", marca: "#888", texto: "#ccc" };
 
@@ -44,6 +65,7 @@
     const k = `${x}|${y}|${zoom}|${ancho}|${alto}|${dpr}|${t}`;
     if (k === clave) return false;
     clave = k;
+    ultimo = [x, y, zoom, ancho, alto, dpr];
     if (t !== tema) {
       tema = t;
       leerColores();

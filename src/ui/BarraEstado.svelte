@@ -83,7 +83,7 @@
 
   /* Ancho fijo para que no salte al moverse el mouse. */
   .coordenadas {
-    font-family: var(--fuente-mono);
+    font-variant-numeric: tabular-nums;
     font-size: 11px;
     min-width: 21ch;
   }
