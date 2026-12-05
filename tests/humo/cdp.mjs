@@ -181,9 +181,10 @@ export class Pagina {
    * lienzo esté listo. Antes pasa por about:blank y borra IndexedDB del
    * origen (T23): una copia de recuperación de la página anterior abriría el
    * diálogo «Bornera no se cerró bien». Con `conservarCopias`, recarga sin
-   * borrar (las pruebas de recuperar).
+   * borrar (las pruebas de recuperar). Después abre todas las carpetas de la
+   * paleta (I5a, ajuste 6), salvo con `abrirCarpetas: false`.
    */
-  async abrir(url, ancho = 1024, alto = 600, { conservarCopias = false } = {}) {
+  async abrir(url, ancho = 1024, alto = 600, { conservarCopias = false, abrirCarpetas = true } = {}) {
     this.errores = [];
     await this.cdp("Emulation.setDeviceMetricsOverride", { width: ancho, height: alto, deviceScaleFactor: 1, mobile: false });
     if (!conservarCopias) {
@@ -195,6 +196,28 @@ export class Pagina {
     await this.cdp("Page.navigate", { url });
     await this.esperarA("!!globalThis.bornera?.editor?.vista");
     await esperar(100);
+    if (abrirCarpetas) await this.abrirCarpetas();
+  }
+
+  /**
+   * Abre todas las carpetas (y grupos) plegados de la paleta, de afuera hacia
+   * adentro, con un clic en cada título (I5a, ajuste 6): los humos que buscan
+   * un `.item` lo encuentran a la vista sin abrir su carpeta. Espera a que la
+   * página aplique cada clic antes del siguiente; si uno no abre, para.
+   * Devuelve cuántas abrió.
+   */
+  async abrirCarpetas() {
+    return this.evaluar(`(async () => {
+      const cerrada = () => document.querySelector('aside[aria-label="Paleta de componentes"] details:not([open]) > summary');
+      let n = 0;
+      for (let s = cerrada(); s; s = cerrada()) {
+        s.click();
+        await new Promise((r) => setTimeout(r, 0));
+        if (!s.parentElement.open) break;
+        n++;
+      }
+      return n;
+    })()`);
   }
 
   /** Caja de un elemento en la página ({x, y, ancho, alto, cx, cy}), o null. */
