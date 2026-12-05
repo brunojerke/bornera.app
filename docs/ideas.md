@@ -5,6 +5,7 @@ Ideas anotadas por Bruno. No son tareas ni tienen plan: cuando una entra en una 
 ## Orden de la hoja de ruta
 - **Orden** (Bruno, 2026-11-27): 6a (cerrada) → biblioteca 2 (cerrada, 2026-11-28) → 6b → temporizadores → Automatización industrial → instrumentos y analógicos. Desde el 2026-11-28 (Bruno), 6c va entre 6b y temporizadores (`docs/plan-fase6b.md`).
 - **Orden nuevo** (Bruno, 2026-11-28 y 2026-12-03): 6b (cerrada, C4 2026-12-03) → fase Interfaz → 6c → temporizadores → Fluídica → Automatización industrial → instrumentos y analógicos. Las fases 7 (Exportación) y 8 (Distribución) siguen sin ubicar.
+- **Suma** (Bruno, 2026-12-05): «Dibujo y documentación» va entre temporizadores y Fluídica.
 - Las fases 7 (Exportación) y 8 (Distribución) quedan sin ubicar.
 - Versiones (D12 de `docs/plan-fase6.md`, cambiada el 2026-11-27): `0.1.6` estable sale al cerrar 6a y 6b sale como `0.1.7`.
 
@@ -86,6 +87,12 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
 - **Suma (Bruno, 2026-11-28):** disparo por falta de fase con retardo. En 6b el guardamotor y el térmico no se disparan solos por falta de fase (necesitan corriente y tiempo).
 - **Cuándo:** después de 6c (desde el 2026-11-28; antes, después de 6b).
 
+## Dibujo y documentación (fase propia)
+- **Qué** (Bruno, 2026-12-05): elementos de dibujo en la hoja: líneas, rectángulos, texto libre, rótulo o cajetín (ver «Rótulo o cajetín del plano») y quizás cotas.
+- **No son eléctricos:** no tienen bornes, no unen redes ni entran en la netlist ni en la simulación.
+- **Formato:** cambia el `.brn` (elementos nuevos en la hoja); se planea la versión del formato y qué hace una versión vieja al abrirlo.
+- **Cuándo:** después de Temporizadores y antes de Fluídica.
+
 ## Fluídica (fase propia)
 - **Qué** (Bruno, 2026-12-03): neumática y electroneumática. Tubos como dominio aparte de los cables (aire sí o no por vía). Símbolos ISO 1219: cilindro de simple y doble efecto, válvulas 3/2 y 5/2, fuente de aire, escape, regulador. El vástago tarda en moverse, así que necesita el reloj de Temporizadores. Acople con lo que ya existe: la bobina de la EV mueve la válvula y el vástago acciona el final de carrera (ver «Finales de carrera»).
 - **Etiquetado en grupo** (Bruno, 2026-12-04): al poner un cilindro y sus finales de carrera, acción rápida para etiquetarlos juntos (1A, 1S1 adentro, 1S2 afuera, 1V1; estilo ISO 1219). Requiere saber qué final pertenece a qué cilindro y en qué posición.
@@ -105,7 +112,7 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
 ## Rótulo o cajetín del plano
 - **Qué:** el cuadro de datos del plano dibujado en la hoja, con título, autor, fecha, revisión y hoja.
 - **Relación:** la fase 7 (Exportación) ya pide el PDF «con rótulo y marco». El `.brn` ya guarda título, autor y fecha.
-- **Cuándo:** sin fecha; a más tardar, con la fase 7.
+- **Cuándo:** en la fase «Dibujo y documentación» (Bruno, 2026-12-05); a más tardar, con la fase 7.
 
 ## PLC genérico como símbolo
 - **Qué:** un PLC como componente de la hoja, con sus bornes de entradas y salidas, que se dibuja y se cablea como cualquier símbolo. Sin programa ni simulación.
