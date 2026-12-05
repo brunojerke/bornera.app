@@ -7,7 +7,7 @@
 //     (K2 cae), y otro clic los cierra y rearma. Capturas de cada estado.
 //  2. Selector y seta enclavados (D7-A, ajuste 3): un clic acciona y queda, otro
 //     libera; la seta abre su NC. La bocina se enciende como la lámpara.
-//  3. Paleta: los 8 nuevos, cada uno en su grupo (Mando o Señalización),
+//  3. Paleta: los 8 nuevos, cada uno en su carpeta (desde I5a),
 //     arrastrados a un lugar libre: entran con su prefijo y el menor número
 //     libre de esta hoja (S3, F3, H3: ya están S0–S2, S5, S6, F1, F2, H1, H2,
 //     H5 y H6); 95-96 y 97-98 sin etiqueta (siguen al térmico: solo R1). Una captura por símbolo,
@@ -26,14 +26,14 @@ const CIRCUITOS = resolve(dirname(fileURLToPath(import.meta.url)), "../circuitos
 
 /** Los 8 de T36: texto en la paleta, tipo, grupo y etiqueta con que entran en esta hoja (el menor libre). */
 const NUEVOS = [
-  ["Selector NA", "mando.selector", "Mando", "S3"],
-  ["Seta NC", "mando.seta", "Mando", "S3"],
-  ["Final de carrera NA", "mando.final_na", "Mando", "S3"],
-  ["Final de carrera NC", "mando.final_nc", "Mando", "S3"],
-  ["Contacto del térmico NC", "termico.contacto_nc", "Mando", ""],
-  ["Contacto del térmico NA", "termico.contacto_na", "Mando", ""],
-  ["Fusible", "proteccion.fusible", "Mando", "F3"],
-  ["Bocina", "senalizacion.bocina", "Señalización", "H3"],
+  ["Selector NA", "mando.selector", "Maniobra", "S3"],
+  ["Seta NC", "mando.seta", "Maniobra", "S3"],
+  ["Final de carrera NA", "mando.final_na", "Sensores", "S3"],
+  ["Final de carrera NC", "mando.final_nc", "Sensores", "S3"],
+  ["Contacto del térmico NC", "termico.contacto_nc", "Protección", ""],
+  ["Contacto del térmico NA", "termico.contacto_na", "Protección", ""],
+  ["Fusible", "proteccion.fusible", "Protección", "F3"],
+  ["Bocina", "senalizacion.bocina", "Cargas", "H3"],
 ];
 
 const ETIQUETA = ["R1", "R2", "R3", "R4", "R5", "R9"];
@@ -41,7 +41,7 @@ const ETIQUETA = ["R1", "R2", "R3", "R4", "R5", "R9"];
 const item = (p, texto) =>
   p.evaluar(`(() => { const e = [...document.querySelectorAll(".item")].find((x) => x.textContent.trim() === ${JSON.stringify(texto)});
     if (!e) return null; e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect();
-    // Desde T38, el lugar es «Grupo › Subgrupo» («Mando › Entradas»).
+    // Desde I5a, el lugar es la carpeta («Maniobra»).
     const g = []; for (let d = e.closest("details"); d; d = d.parentElement?.closest("details")) g.unshift(d.querySelector(":scope > summary")?.textContent.trim() ?? "");
     return { x: r.left + r.width / 2, y: r.top + r.height / 2, grupo: g.join(" › ") }; })()`);
 

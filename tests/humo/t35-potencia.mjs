@@ -1,5 +1,5 @@
 // T35: símbolos de potencia en la app real a 1024×600 (docs/plan-T35.md).
-//  1. Paleta: los 14 nuevos, cada uno en su grupo (Fuentes o Potencia).
+//  1. Paleta: los 14 nuevos, cada uno en su carpeta (desde I5a).
 //     Arrastrar cada uno al centro: entra con su prefijo (Q1, F1, M1; D9-A),
 //     la trifásica con neutro sin etiqueta y la tierra con «PE». Sin avisos de
 //     etiqueta (R1 a R5, R9). Una captura por símbolo, con su tipo de nombre
@@ -19,24 +19,24 @@ const F5 = ["F5", "F5", 116];
 /** Los 14 de T35: texto en la paleta, tipo, grupo y etiqueta con que entran. */
 const NUEVOS = [
   ["Fuente trifásica con neutro", "fuente.trifasica_n", "Fuentes", ""],
-  ["Tierra (PE)", "fuente.tierra", "Fuentes", "PE"],
-  ["Termomagnética unipolar", "proteccion.termomagnetica_unipolar", "Potencia", "Q1"],
-  ["Termomagnética bipolar", "proteccion.termomagnetica_bipolar", "Potencia", "Q1"],
-  ["Termomagnética tripolar", "proteccion.termomagnetica_tripolar", "Potencia", "Q1"],
-  ["Termomagnética tetrapolar", "proteccion.termomagnetica_tetrapolar", "Potencia", "Q1"],
-  ["Diferencial bipolar", "proteccion.diferencial_bipolar", "Potencia", "Q1"],
-  ["Diferencial tetrapolar", "proteccion.diferencial_tetrapolar", "Potencia", "Q1"],
-  ["Guardamotor", "proteccion.guardamotor", "Potencia", "Q1"],
-  ["Seccionador", "maniobra.seccionador", "Potencia", "Q1"],
-  ["Fusible tripolar", "proteccion.fusible_tripolar", "Potencia", "F1"],
-  ["Relé térmico", "proteccion.termico", "Potencia", "F1"],
-  ["Motor trifásico", "motor.trifasico", "Potencia", "M1"],
-  ["Motor estrella-triángulo", "motor.estrella_triangulo", "Potencia", "M1"],
+  ["Tierra (PE)", "fuente.tierra", "Otros", "PE"],
+  ["Termomagnética unipolar", "proteccion.termomagnetica_unipolar", "Protección", "Q1"],
+  ["Termomagnética bipolar", "proteccion.termomagnetica_bipolar", "Protección", "Q1"],
+  ["Termomagnética tripolar", "proteccion.termomagnetica_tripolar", "Protección", "Q1"],
+  ["Termomagnética tetrapolar", "proteccion.termomagnetica_tetrapolar", "Protección", "Q1"],
+  ["Diferencial bipolar", "proteccion.diferencial_bipolar", "Protección", "Q1"],
+  ["Diferencial tetrapolar", "proteccion.diferencial_tetrapolar", "Protección", "Q1"],
+  ["Guardamotor", "proteccion.guardamotor", "Protección", "Q1"],
+  ["Seccionador", "maniobra.seccionador", "Maniobra", "Q1"],
+  ["Fusible tripolar", "proteccion.fusible_tripolar", "Protección", "F1"],
+  ["Relé térmico", "proteccion.termico", "Protección", "F1"],
+  ["Motor trifásico", "motor.trifasico", "Cargas", "M1"],
+  ["Motor estrella-triángulo", "motor.estrella_triangulo", "Cargas", "M1"],
 ];
 
 const ETIQUETA = ["R1", "R2", "R3", "R4", "R5", "R9"];
 
-/** El ítem de la paleta con ese texto, desplazado a la vista: centro y su lugar («Potencia › Protección», T38). */
+/** El ítem de la paleta con ese texto, desplazado a la vista: centro y su carpeta («Protección», desde I5a). */
 const item = (p, texto) =>
   p.evaluar(`(() => { const e = [...document.querySelectorAll(".item")].find((x) => x.textContent.trim() === ${JSON.stringify(texto)});
     if (!e) return null; e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect();

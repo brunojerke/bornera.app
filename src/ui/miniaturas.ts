@@ -1,9 +1,9 @@
 // Miniaturas de la paleta (fase 6, T38; D10-A y D29-A): cada ítem registra su
 // canvas, que la paleta monta después del primer cuadro nítido del lienzo
-// (C1); las 32 se dibujan de una vez en la tarea siguiente
-// (`despuesDelArranque`), también las de grupos plegados (el <details>
-// conserva el DOM), y la búsqueda solo las oculta. Se rehacen solo con un
-// tema o un dpr nuevo. Nada corre por cuadro.
+// (C1). Desde I5a solo se montan las de carpetas que se vieron abiertas: una
+// carpeta que se abre después del arranque dibuja las suyas al registrarse;
+// plegarla no las desmonta y la búsqueda solo las oculta. Se rehacen solo
+// con un tema o un dpr nuevo. Nada corre por cuadro.
 
 import type { DefinicionSimbolo } from "../core/symbols";
 import { dibujarMiniatura } from "../render/miniatura";

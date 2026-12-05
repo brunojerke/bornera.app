@@ -287,9 +287,11 @@ async function armar(p, comprobar, h, m, archivos) {
   );
 
   // ── 4. El NC desde la paleta en (0, 17), con "K2" en el panel ──
+  const nombreNC = m.buscarSimbolo(NC)?.nombre;
+  // Desde I5a el ítem puede quedar debajo de lo visible (todas las carpetas abiertas): se lo trae a la vista.
+  await p.evaluar(`[...document.querySelectorAll(".item")].find((e) => e.textContent.trim() === ${JSON.stringify(nombreNC)})?.scrollIntoView({ block: "nearest" })`);
   const items = await p.evaluar(`[...document.querySelectorAll(".item")].map(e => { const r = e.getBoundingClientRect();
     return { texto: e.textContent.trim(), x: r.left + r.width / 2, y: r.top + r.height / 2 }; })`);
-  const nombreNC = m.buscarSimbolo(NC)?.nombre;
   const item = items.find((i) => i.texto === nombreNC);
   if (!item) throw new Error(`No está «${nombreNC}» en la paleta.`);
   await aLaVista(-3, 14, 4, 20, "colocar el NC");

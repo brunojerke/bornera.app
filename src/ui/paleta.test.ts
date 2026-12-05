@@ -1,112 +1,149 @@
 import { describe, expect, it } from "vitest";
-import { SIMBOLOS, SUBGRUPOS } from "../core/symbols";
-import { GRUPOS, Plegado, SUBGRUPOS_PALETA, agruparSimbolos, normalizar } from "./paleta";
+import { CARPETAS, SIMBOLOS, SUBGRUPOS, type DefinicionSimbolo } from "../core/symbols";
+import { CLAVE_CARPETAS, GRUPO_DE, NOMBRES_CARPETA, Plegado, agruparPorCarpeta, normalizar, type AlmacenCarpetas, type Filtro } from "./paleta";
 
-/** Nombres por subgrupo, «Grupo › Subgrupo»: lo que muestra la paleta. */
-function lugares(filtro = ""): Record<string, string[]> {
+/** Nombres por carpeta, como los muestra el panel. */
+function carpetas(busqueda = "", filtro: Filtro = "todos"): Record<string, string[]> {
   const r: Record<string, string[]> = {};
-  for (const g of agruparSimbolos(SIMBOLOS, filtro)) for (const s of g.subgrupos) r[`${g.nombre} › ${s.nombre}`] = s.simbolos.map((x) => x.nombre);
+  for (const c of agruparPorCarpeta(SIMBOLOS, busqueda, filtro)) r[c.nombre] = c.simbolos.map((x) => x.nombre);
   return r;
 }
 
-describe("agruparSimbolos (T38, D26-A)", () => {
-  it("la tabla de la paleta tiene cada subgrupo del core una vez, y los ids no chocan con los de grupo", () => {
-    expect(Object.keys(SUBGRUPOS_PALETA).sort()).toEqual([...SUBGRUPOS].sort());
-    const ids = [...GRUPOS.map((g) => g.id), ...SUBGRUPOS];
-    expect(new Set(ids).size).toBe(ids.length);
+describe("agruparPorCarpeta (I5a)", () => {
+  it("las tablas de la UI cubren cada subgrupo y cada carpeta del core", () => {
+    expect(Object.keys(GRUPO_DE).sort()).toEqual([...SUBGRUPOS].sort());
+    expect(Object.keys(NOMBRES_CARPETA)).toEqual([...CARPETAS]);
   });
 
-  it("cada uno de los 53 (T46) queda en un solo subgrupo, con el orden y la ubicación del plan", () => {
+  it("los 53 quedan cada uno en una carpeta, en el orden del plan", () => {
     expect(SIMBOLOS).toHaveLength(53);
-    const tipos = agruparSimbolos(SIMBOLOS).flatMap((g) => g.subgrupos.flatMap((s) => s.simbolos.map((x) => x.tipo)));
-    expect(tipos).toHaveLength(53);
+    const tipos = agruparPorCarpeta(SIMBOLOS).flatMap((c) => c.simbolos.map((s) => s.tipo));
     expect(new Set(tipos).size).toBe(53);
-    expect(lugares()).toEqual({
-      "Mando › Alimentación": ["Fase (L)", "Neutro (N)", "Fusible", "Fuente de continua 12/24 V", "Fuente variable", "Fuente conmutada (riel)"],
-      "Mando › Entradas": ["Pulsador NA", "Pulsador NC", "Selector NA", "Seta NC", "Final de carrera NA", "Final de carrera NC"],
-      "Mando › Sensores": [
-        "Sensor inductivo PNP",
-        "Sensor capacitivo PNP",
-        "Sensor fotoeléctrico PNP",
-        "Presostato NA",
-        "Presostato NC",
-        "Termostato NA",
-        "Termostato NC",
-      ],
-      "Mando › Contactos": ["Contacto auxiliar NA", "Contacto auxiliar NC", "Contacto del térmico NC", "Contacto del térmico NA", "Contacto de relé NA", "Contacto de relé NC"],
-      "Mando › Bobinas": ["Bobina de contactor"],
-      "Mando › Actuadores": ["Electroválvula monoestable", "Electroválvula biestable"],
-      "Mando › Señalización": ["Lámpara", "Bocina"],
-      "Potencia › Protección": [
-        "Termomagnética unipolar",
-        "Termomagnética bipolar",
-        "Termomagnética tripolar",
-        "Termomagnética tetrapolar",
-        "Diferencial bipolar",
-        "Diferencial tetrapolar",
-        "Guardamotor",
-        "Fusible tripolar",
-        "Relé térmico",
-        "Diferencial tripolar",
-        "Relé de control de fases",
-        "Relé de sobrecorriente",
-      ],
-      "Potencia › Maniobra": ["Contactos principales", "Seccionador"],
-      "Potencia › Cargas": ["Motor trifásico", "Motor estrella-triángulo", "Motor de continua"],
-      "Potencia › Fuentes": ["Fuente trifásica", "Fuente trifásica con neutro", "Tierra (PE)"],
-      "Potencia › Transformación": ["Transformador monofásico", "Transformador trifásico", "Variac"],
+    const todo = carpetas();
+    expect(Object.keys(todo)).toEqual(["Fuentes", "Protección", "Maniobra", "Cargas", "Sensores", "Otros"]);
+    expect(todo["Otros"]).toEqual(["Tierra (PE)"]);
+    expect(todo["Maniobra"]).toEqual([
+      "Pulsador NA",
+      "Pulsador NC",
+      "Selector NA",
+      "Seta NC",
+      "Bobina de contactor",
+      "Contactos principales",
+      "Contacto auxiliar NA",
+      "Contacto auxiliar NC",
+      "Seccionador",
+    ]);
+    expect(todo["Fuentes"]![0]).toBe("Fase (L)");
+  });
+
+  it("un tipo sin fila en la tabla cae en Otros, al final", () => {
+    const nuevo = { ...SIMBOLOS[0]!, tipo: "nuevo.simbolo", nombre: "Nuevo" } as DefinicionSimbolo;
+    const otros = agruparPorCarpeta([...SIMBOLOS, nuevo]).find((c) => c.id === "otros")!;
+    expect(otros.simbolos.map((s) => s.nombre)).toEqual(["Tierra (PE)", "Nuevo"]);
+  });
+
+  it("busca por nombre sin tildes ni mayúsculas y omite carpetas vacías", () => {
+    expect(carpetas("LAMPARA")).toEqual({ Cargas: ["Lámpara"] });
+    expect(carpetas("motor")).toEqual({ Protección: ["Guardamotor"], Cargas: ["Motor trifásico", "Motor estrella-triángulo", "Motor de continua"] });
+    expect(carpetas("termo")).toEqual({
+      Protección: ["Termomagnética unipolar", "Termomagnética bipolar", "Termomagnética tripolar", "Termomagnética tetrapolar"],
+      Sensores: ["Termostato NA", "Termostato NC"],
     });
-    // El orden de las claves es el de la paleta.
-    expect(Object.keys(lugares())[0]).toBe("Mando › Alimentación");
-    expect(Object.keys(lugares()).at(-1)).toBe("Potencia › Transformación");
   });
 
-  it("buscar «termo» deja las 4 termomagnéticas y los 2 termostatos (T40), cada uno en su subgrupo", () => {
-    expect(Object.keys(lugares("termo"))).toEqual(["Mando › Sensores", "Potencia › Protección"]);
-    expect(lugares("termo")["Mando › Sensores"]).toEqual(["Termostato NA", "Termostato NC"]);
-    expect(lugares("termo")["Potencia › Protección"]).toHaveLength(4);
+  it("busca por sinónimo", () => {
+    expect(carpetas("disyuntor")["Protección"]).toEqual(
+      expect.arrayContaining(["Diferencial bipolar", "Diferencial tripolar", "Diferencial tetrapolar", "Guardamotor"]),
+    );
+    expect(carpetas("piloto")).toEqual({ Cargas: ["Lámpara"] });
+    expect(carpetas("sirena")).toEqual({ Cargas: ["Bocina"] });
+    expect(carpetas("fin de carrera")).toEqual({ Sensores: ["Final de carrera NA", "Final de carrera NC"] });
+    expect(carpetas("emergencia")).toEqual({ Maniobra: ["Seta NC"] });
+    expect(carpetas("trafo")).toEqual({ Fuentes: ["Transformador monofásico", "Transformador trifásico", "Variac"] });
+    expect(carpetas("contactor")["Maniobra"]).toEqual(["Bobina de contactor", "Contactos principales", "Contacto auxiliar NA", "Contacto auxiliar NC"]);
+    expect(Object.keys(carpetas("rele"))).toEqual(["Protección", "Maniobra"]);
   });
 
-  it("filtra por nombre sin distinguir tildes ni mayúsculas, y omite grupos y subgrupos vacíos", () => {
-    expect(lugares("LAMPARA")).toEqual({ "Mando › Señalización": ["Lámpara"] });
-    expect(lugares(" pulsador ")).toEqual({ "Mando › Entradas": ["Pulsador NA", "Pulsador NC"] });
-    // «motor»: los tres motores y el guardamotor, en dos subgrupos.
-    expect(lugares("motor")).toEqual({ "Potencia › Protección": ["Guardamotor"], "Potencia › Cargas": ["Motor trifásico", "Motor estrella-triángulo", "Motor de continua"] });
-    // «fusible»: uno en cada grupo.
-    expect(lugares("fusible")).toEqual({ "Mando › Alimentación": ["Fusible"], "Potencia › Protección": ["Fusible tripolar"] });
+  it("una etiqueta típica busca solo por etiqueta", () => {
+    expect(carpetas("k")).toEqual({ Maniobra: ["Bobina de contactor", "Contactos principales", "Contacto auxiliar NA", "Contacto auxiliar NC"] });
+    expect(carpetas("M")).toEqual({ Cargas: ["Motor trifásico", "Motor estrella-triángulo", "Motor de continua"] });
+    expect(carpetas("pe")).toEqual({ Otros: ["Tierra (PE)"] });
+    // «f»: los F, no todo lo que tenga una efe (Fase, Fuente…).
+    const f = Object.values(carpetas("f")).flat();
+    expect(f).toContain("Relé térmico");
+    expect(f).toContain("Contacto del térmico NC");
+    expect(f).not.toContain("Fase (L)");
+    expect(carpetas("q")["Protección"]).toContain("Guardamotor");
+    expect(carpetas("q")["Maniobra"]).toEqual(["Seccionador"]);
   });
 
-  it("sin coincidencias, no hay grupos", () => {
-    expect(agruparSimbolos(SIMBOLOS, "osciloscopio")).toEqual([]);
+  it("el filtro deja los de mando o los de potencia, y se combina con la búsqueda", () => {
+    const mando = Object.values(carpetas("", "mando")).flat();
+    const potencia = Object.values(carpetas("", "potencia")).flat();
+    expect(mando.length + potencia.length).toBe(53);
+    expect(mando).toContain("Pulsador NA");
+    expect(mando).toContain("Fusible");
+    expect(potencia).toContain("Guardamotor");
+    expect(potencia).not.toContain("Lámpara");
+    expect(carpetas("fusible", "mando")).toEqual({ Protección: ["Fusible"] });
+    expect(carpetas("fusible", "potencia")).toEqual({ Protección: ["Fusible tripolar"] });
+  });
+
+  it("sin coincidencias, no hay carpetas", () => {
+    expect(agruparPorCarpeta(SIMBOLOS, "osciloscopio")).toEqual([]);
   });
 });
 
-describe("Plegado (D28-A)", () => {
-  it("arranca todo abierto y alterna", () => {
-    const p = new Plegado();
-    expect(p.abierto("mando")).toBe(true);
-    p.alternar("mando");
-    expect(p.abierto("mando")).toBe(false);
-    p.alternar("mando");
-    expect(p.abierto("mando")).toBe(true);
+/** Un almacén en memoria. */
+function almacen(inicial: Record<string, string> = {}): AlmacenCarpetas & { datos: Record<string, string> } {
+  const datos = { ...inicial };
+  return { datos, getItem: (c) => datos[c] ?? null, setItem: (c, v) => void (datos[c] = v) };
+}
+
+describe("Plegado (D-I5a-3 A)", () => {
+  it("la primera vez todas cerradas; alterna y lo recuerda", () => {
+    const a = almacen();
+    const p = new Plegado(a);
+    expect(CARPETAS.some((c) => p.abierto(c))).toBe(false);
+    p.alternar("maniobra");
+    expect(p.abierto("maniobra")).toBe(true);
+    expect(JSON.parse(a.datos[CLAVE_CARPETAS]!)).toEqual(["maniobra"]);
+    // Otra apertura de la app lee lo guardado.
+    expect(new Plegado(a).abierto("maniobra")).toBe(true);
+    p.alternar("maniobra");
+    expect(new Plegado(a).abierto("maniobra")).toBe(false);
   });
 
-  it("con búsqueda todo se ve abierto; al borrarla vuelve el plegado de antes", () => {
-    const p = new Plegado();
-    p.alternar("potencia");
-    p.alternar("entradas");
+  it("lo guardado ilegible, o un almacén que falla, deja todo cerrado y sigue en memoria", () => {
+    expect(new Plegado(almacen({ [CLAVE_CARPETAS]: "{roto" })).abierto("fuentes")).toBe(false);
+    expect(new Plegado(almacen({ [CLAVE_CARPETAS]: '{"a":1}' })).abierto("fuentes")).toBe(false);
+    const falla: AlmacenCarpetas = {
+      getItem: () => {
+        throw new Error("bloqueado");
+      },
+      setItem: () => {
+        throw new Error("lleno");
+      },
+    };
+    const p = new Plegado(falla);
+    p.alternar("cargas");
+    expect(p.abierto("cargas")).toBe(true);
+  });
+
+  it("con búsqueda todo se ve abierto; lo plegado en ella se olvida; al borrarla vuelve lo de antes sin guardar", () => {
+    const a = almacen();
+    const p = new Plegado(a);
+    p.alternar("cargas");
     p.filtrar("motor");
-    expect(p.abierto("potencia")).toBe(true);
-    expect(p.abierto("entradas")).toBe(true);
-    // Lo plegado durante la búsqueda se olvida al cambiarla.
+    expect(p.abierto("proteccion")).toBe(true);
     p.alternar("cargas");
     expect(p.abierto("cargas")).toBe(false);
     p.filtrar("motor t");
     expect(p.abierto("cargas")).toBe(true);
     p.filtrar("  ");
-    expect(p.abierto("potencia")).toBe(false);
-    expect(p.abierto("entradas")).toBe(false);
     expect(p.abierto("cargas")).toBe(true);
+    expect(p.abierto("proteccion")).toBe(false);
+    expect(JSON.parse(a.datos[CLAVE_CARPETAS]!)).toEqual(["cargas"]);
   });
 });
 

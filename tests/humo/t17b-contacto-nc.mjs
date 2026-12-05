@@ -104,6 +104,8 @@ async function probar(p, comprobar, buscarSimbolo, cantidad, carpeta, archivos) 
   const soltarFuera = () => p.evaluar(`document.activeElement?.blur()`);
 
   // ── 1. Paleta ──
+  // Desde I5a el ítem puede quedar debajo de lo visible (todas las carpetas abiertas): se lo trae a la vista.
+  await p.evaluar(`[...document.querySelectorAll(".item")].find((e) => e.textContent.trim() === ${JSON.stringify("Contacto auxiliar NC")})?.scrollIntoView({ block: "nearest" })`);
   const lista = await items();
   const textos = lista.map((i) => i.texto);
   const iNA = textos.indexOf("Contacto auxiliar NA");

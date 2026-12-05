@@ -1,7 +1,7 @@
 // T39: fuentes propias (G) y trafos (T) en la app real a 1024×600
 // (docs/plan-T39.md).
-//  1. Paleta: los 6 nuevos, las G en Mando › Alimentación y las T en
-//     Potencia › Transformación. Arrastrar cada uno al lienzo: entran G1, G2,
+//  1. Paleta: los 6 nuevos, todos en Fuentes (desde I5a).
+//     Arrastrar cada uno al lienzo: entran G1, G2,
 //     G3, T1, T2 y T3 (prefijo, D-B7), sin avisos de etiqueta. Una captura
 //     de cada uno; al final, la hoja se vacía.
 //  2. Simular (F5) con G1: H1 entre L+ y M enciende, sin red ni avisos.
@@ -20,17 +20,17 @@ const CTRL = 2;
 
 /** Los 6 de T39: texto en la paleta, tipo, lugar y la etiqueta con que entran. */
 const NUEVOS = [
-  ["Fuente de continua 12/24 V", "fuente.continua", "Mando › Alimentación", "G1"],
-  ["Fuente variable", "fuente.variable", "Mando › Alimentación", "G2"],
-  ["Fuente conmutada (riel)", "fuente.conmutada", "Mando › Alimentación", "G3"],
-  ["Transformador monofásico", "transformador.monofasico", "Potencia › Transformación", "T1"],
-  ["Transformador trifásico", "transformador.trifasico", "Potencia › Transformación", "T2"],
-  ["Variac", "transformador.variac", "Potencia › Transformación", "T3"],
+  ["Fuente de continua 12/24 V", "fuente.continua", "Fuentes", "G1"],
+  ["Fuente variable", "fuente.variable", "Fuentes", "G2"],
+  ["Fuente conmutada (riel)", "fuente.conmutada", "Fuentes", "G3"],
+  ["Transformador monofásico", "transformador.monofasico", "Fuentes", "T1"],
+  ["Transformador trifásico", "transformador.trifasico", "Fuentes", "T2"],
+  ["Variac", "transformador.variac", "Fuentes", "T3"],
 ];
 
 const ETIQUETA = ["R1", "R2", "R3", "R4", "R5", "R9"];
 
-/** El ítem de la paleta con ese texto, desplazado a la vista: centro y su lugar («Grupo › Subgrupo»). */
+/** El ítem de la paleta con ese texto, desplazado a la vista: centro y su carpeta (desde I5a). */
 const item = (p, texto) =>
   p.evaluar(`(() => { const e = [...document.querySelectorAll(".item")].find((x) => x.textContent.trim() === ${JSON.stringify(texto)});
     if (!e) return null; e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect();

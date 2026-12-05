@@ -1,7 +1,7 @@
 // T40: sensores, presostato, termostato, electroválvulas, motor de continua y
 // diferencial 3P en la app real a 1024×600 (docs/plan-T40.md).
-//  1. Paleta: los 11 nuevos en Mando › Sensores, Mando › Actuadores,
-//     Potencia › Cargas y Potencia › Protección. Arrastrar cada uno al lienzo:
+//  1. Paleta: los 11 nuevos en Sensores, Cargas y Protección (desde
+//     I5a). Arrastrar cada uno al lienzo:
 //     entran Q1, B1 a B7, Y1, Y2 y M1, sin avisos de etiqueta. Una captura de
 //     cada uno; al final, la hoja se vacía.
 //  2. El circuito de la sección 0 del plan: T1 (L1-N) da 24 V a B1 (PNP) →
@@ -24,22 +24,22 @@ const CTRL = 2;
 
 /** Los 11 de T40: texto en la paleta, tipo, lugar y la etiqueta con que entran. */
 const NUEVOS = [
-  ["Diferencial tripolar", "proteccion.diferencial_tripolar", "Potencia › Protección", "Q1"],
-  ["Sensor inductivo PNP", "sensor.inductivo", "Mando › Sensores", "B1"],
-  ["Sensor capacitivo PNP", "sensor.capacitivo", "Mando › Sensores", "B2"],
-  ["Sensor fotoeléctrico PNP", "sensor.fotoelectrico", "Mando › Sensores", "B3"],
-  ["Presostato NA", "sensor.presostato_na", "Mando › Sensores", "B4"],
-  ["Presostato NC", "sensor.presostato_nc", "Mando › Sensores", "B5"],
-  ["Termostato NA", "sensor.termostato_na", "Mando › Sensores", "B6"],
-  ["Termostato NC", "sensor.termostato_nc", "Mando › Sensores", "B7"],
-  ["Electroválvula monoestable", "valvula.monoestable", "Mando › Actuadores", "Y1"],
-  ["Electroválvula biestable", "valvula.biestable", "Mando › Actuadores", "Y2"],
-  ["Motor de continua", "motor.continua", "Potencia › Cargas", "M1"],
+  ["Diferencial tripolar", "proteccion.diferencial_tripolar", "Protección", "Q1"],
+  ["Sensor inductivo PNP", "sensor.inductivo", "Sensores", "B1"],
+  ["Sensor capacitivo PNP", "sensor.capacitivo", "Sensores", "B2"],
+  ["Sensor fotoeléctrico PNP", "sensor.fotoelectrico", "Sensores", "B3"],
+  ["Presostato NA", "sensor.presostato_na", "Sensores", "B4"],
+  ["Presostato NC", "sensor.presostato_nc", "Sensores", "B5"],
+  ["Termostato NA", "sensor.termostato_na", "Sensores", "B6"],
+  ["Termostato NC", "sensor.termostato_nc", "Sensores", "B7"],
+  ["Electroválvula monoestable", "valvula.monoestable", "Cargas", "Y1"],
+  ["Electroválvula biestable", "valvula.biestable", "Cargas", "Y2"],
+  ["Motor de continua", "motor.continua", "Cargas", "M1"],
 ];
 
 const ETIQUETA = ["R1", "R2", "R3", "R4", "R5", "R9"];
 
-/** El ítem de la paleta con ese texto, desplazado a la vista: centro y su lugar («Grupo › Subgrupo»). */
+/** El ítem de la paleta con ese texto, desplazado a la vista: centro y su carpeta (desde I5a). */
 const item = (p, texto) =>
   p.evaluar(`(() => { const e = [...document.querySelectorAll(".item")].find((x) => x.textContent.trim() === ${JSON.stringify(texto)});
     if (!e) return null; e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect();

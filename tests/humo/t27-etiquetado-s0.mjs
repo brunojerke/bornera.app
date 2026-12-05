@@ -70,7 +70,8 @@ export default async function (p, comprobar) {
   /** Clic en la paleta: deja la herramienta en modo clic. */
   const elegir = async (nombreItem) => {
     const item = await p.evaluar(`(() => { const e = [...document.querySelectorAll(".item")].find((x) => x.textContent.trim() === ${JSON.stringify(nombreItem)});
-      if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+      // Desde I5a puede quedar debajo de lo visible (todas las carpetas abiertas): se lo trae a la vista.
+      if (!e) return null; e.scrollIntoView({ block: "nearest" }); const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
     if (!item) throw new Error(`No está «${nombreItem}» en la paleta.`);
     await p.clic(item);
     await esperar(30);

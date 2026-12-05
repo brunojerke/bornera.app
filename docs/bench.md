@@ -20,6 +20,22 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - Al final, el banco mide la copia de recuperación con 2000 + 3030 cables (F1 de T23), con la misma medición que «Medir la copia (F1)». En Chrome es informativa: F1 se juzga en WebView2 (`tests/bench/f1-webview2.mjs`).
 - **Escena oficial nueva desde `codosBanco` (2026-11-22).** La escena con cables (2000 + 3030) se tiende entera como W: 0 conexiones aparentes (antes 10 250) y ningún cable entra por el cuerpo (antes 1670). La usan B1–B14, B16, F1–F3 y S5, `npm run bench` (escenarios con cables), F1 de T23 y los `*-node.mjs`. **Un ABBA de un commit desde este contra uno anterior no compara la misma escena: se juzga con el criterio J-A** (`docs/plan-codosBanco.md`): B15 y S1–S4 con la regla de siempre (son el control); las filas con la escena, solo por su tope en A, y A − B informa.
 
+## Panel Componentes (fase Interfaz, I5a) — 2026-12-05
+
+**Criterio escrito antes de medir** (`docs/plan-I5a.md` §10, con los ajustes de Bruno): ABBA `--interfaz --base-interfaz` (3 bloques) contra `4413133`. B1–B16, S1–S12 y P2 con la regla vigente (controles B15, S1–S4). **P1: A ≤ B + 1 ms** (mediana de las calientes); el tope 9,1 informa. Una repetición: si pasa, «ruido supuesto»; si falla la misma fila, frenar; si falla otra, revisar el diff sin medir y avisar. Antes: el ancho del lienzo en A y en B con la ventana del banco; si difiere, frenar.
+
+**Cómo se midió:** A `983ee2a0…` (árbol de I5a); B `d3448b4f…` (`4413133`, worktree sin editar con `node_modules` enlazado, `svelte-kit sync` y el `target` del repo). Los dos `tauri build --no-bundle` con `0.1.8-alpha.1`. Lienzo 792 × 512 en los dos (ventana 1024 × 600, dpr 1,25). Sin `msedge`, otra Bornera ni servidor (6 `msedgewebview2` de otras apps). Sin `npm run bench` (no toca `render/`).
+
+**1.ª: no pasa B5 2.º** (calientes 2,3 → 3,4; rango A 2,0–4,3). Todo lo demás pasa. **Repetición: pasa completa** (B5 2.º 2,3 → 2,2): «ruido supuesto».
+
+| Fila | 1.ª B / A | Repetición B / A | Juicio |
+|---|---|---|---|
+| P1 (las 53) | 0,6 / 0,6 | 0,5 / 0,5 | A ≤ B + 1 ms: pasa |
+| P2 | 142,2 / 144,2 | 142,3 / 142,6 | pasa (límites 156,4 y 156,5) |
+| S6 | 16,9 / 16,9 | — | pasa |
+| S12 | 13,7 / 12,8 | — | pasa |
+| S1 (informa, R-A) | 18,4 / 20,3 | 17,9 / 20,3 | por tope pasa (54,5); para mirar en C1 |
+
 ## Referencias entre hojas (fase Interfaz, I4b2) — 2026-12-04
 
 **Criterio escrito antes de medir** (Bruno, al pedir I4b2): ABBA contra `dca7323` con la misma regla que I4b1 (`--interfaz --base-interfaz`, 3 bloques; B1–B16, S1–S12 y P2). Una sola repetición: si pasa, «causa supuesta: ruido»; si falla la misma fila, frenar.

@@ -1,5 +1,5 @@
 // T46: relés de control de fases y de sobrecorriente en la app real a 1024×600 (docs/plan-T46.md).
-//  1. Paleta: los 4 nuevos en su lugar (Potencia › Protección y Mando › Contactos); cada uno entra
+//  1. Paleta: los 4 nuevos en su carpeta (Protección, desde I5a); cada uno entra
 //     desde la paleta (los relés como F1, los contactos sin etiqueta, con R1), una captura y se borra.
 //  2. Relé de sobrecorriente con los comandos de la app: trifásica → F4 → M1 y, desde una Fase L1, su
 //     11-14 a H1. F5: M1 gira y H1 apagada; clic en F4: «F4 disparó (sobrecorriente)», contorno, H1 prendida
@@ -24,10 +24,10 @@ const CIRCUITOS = resolve(dirname(fileURLToPath(import.meta.url)), "../circuitos
 
 /** Los 4 de T46: texto en la paleta, tipo, lugar y etiqueta con que entran. */
 const NUEVOS = [
-  ["Relé de control de fases", "rele.fases", "Potencia › Protección", "F1"],
-  ["Relé de sobrecorriente", "proteccion.sobrecorriente", "Potencia › Protección", "F1"],
-  ["Contacto de relé NA", "rele.contacto_na", "Mando › Contactos", ""],
-  ["Contacto de relé NC", "rele.contacto_nc", "Mando › Contactos", ""],
+  ["Relé de control de fases", "rele.fases", "Protección", "F1"],
+  ["Relé de sobrecorriente", "proteccion.sobrecorriente", "Protección", "F1"],
+  ["Contacto de relé NA", "rele.contacto_na", "Protección", ""],
+  ["Contacto de relé NC", "rele.contacto_nc", "Protección", ""],
 ];
 
 /** El ítem de la paleta con ese texto, desplazado a la vista: centro y su lugar (como en t35). */

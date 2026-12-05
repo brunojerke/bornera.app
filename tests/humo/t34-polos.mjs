@@ -34,13 +34,13 @@ export default async function (p, comprobar) {
   const tri = lista.find((i) => i.texto.includes("Fuente trifásica"));
   const principal = lista.find((i) => i.texto.includes("Contactos principales"));
   comprobar("la paleta tiene «Fuente trifásica» y «Contactos principales»", tri !== undefined && principal !== undefined, lista.map((i) => i.texto).join(", "));
-  // Desde T38, el lugar es «Grupo › Subgrupo» (la trifásica en Potencia › Fuentes).
+  // Desde I5a, el lugar es la carpeta (la trifásica en Fuentes, los principales en Maniobra).
   const grupos = await p.evaluar(`[...document.querySelectorAll(".item")].map(e => { const g = []; for (let d = e.closest("details"); d; d = d.parentElement?.closest("details")) g.unshift(d.querySelector(":scope > summary")?.textContent.trim() ?? ""); return g.join(" › "); })`);
   const grupoDe = (texto) => grupos[lista.findIndex((i) => i.texto.includes(texto))] ?? "";
-  comprobar("la trifásica va en Fuentes y los principales en Potencia", grupoDe("Fuente trifásica").includes("Fuentes") && grupoDe("Contactos principales").includes("Potencia"), `${grupoDe("Fuente trifásica")} / ${grupoDe("Contactos principales")}`);
+  comprobar("la trifásica va en Fuentes y los principales en Maniobra", grupoDe("Fuente trifásica") === "Fuentes" && grupoDe("Contactos principales") === "Maniobra", `${grupoDe("Fuente trifásica")} / ${grupoDe("Contactos principales")}`);
 
   const destino = await p.punto(0, -2);
-  // Desde T38 la trifásica está al final (Potencia › Fuentes): se la trae a la vista antes de arrastrar.
+  // Se trae la trifásica a la vista antes de arrastrar (con todas las carpetas abiertas puede quedar abajo).
   const triVisible = await p.evaluar(`(() => { const e = [...document.querySelectorAll(".item")].find((x) => x.textContent.trim() === "Fuente trifásica");
     if (!e) return null; e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
   if (triVisible) await p.arrastrar(triVisible, destino);
