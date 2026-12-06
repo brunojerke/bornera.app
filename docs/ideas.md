@@ -35,12 +35,13 @@ De `docs/plan-fase6b.md` (ajuste 5 de Bruno, 2026-11-28):
 - **Dato (T47, 2026-11-29):** AA `7d2e7bd` contra sí mismo, todo «igual» (B1 2.º 57,7 → 55,4, rangos 53,7–69,9 | 53,6–59,0); la repetición del ABBA de T46 falló en otra fila (B5 2.º, máx. del paso). La fila que falla cambia entre corridas: ruido en los máximos (Bruno, `docs/bench.md`, T46).
 - **Dato (T47, 2026-11-29; dato, no causa):** en la repetición del ABBA de T46 (`ac518eb` contra `7d2e7bd`), las cuatro aperturas de 64–67 s (la 1, 4, 9 y 12) salieron solo con el exe de `ac518eb`; las de `7d2e7bd`, 41–42 s. En el AA de `7d2e7bd` contra sí mismo, ninguna larga (40–42 s).
 
-- **Pendiente del banco (C1 de la fase Interfaz, 2026-12-06; tarea aparte, no ahora):** «Probar: que A y B lleguen a B1–B16 con la misma carga previa y GC forzadas o marcadas (como `r11-tramos-node`)». En el ABBA contra 0.1.7, B1 2.º y B16 por gesto subieron solo en WebView2; Node y Chrome headless dan igual (`docs/bench.md`, C1).
+- **Pendiente del banco (C1 de la fase Interfaz, 2026-12-06; tarea aparte, no ahora):** «Probar: que A y B lleguen a B1–B16 con la misma carga previa y GC forzadas o marcadas (como `r11-tramos-node`)». En el ABBA contra 0.1.7, B1 2.º y B16 por gesto subieron solo en WebView2; Node y Chrome headless dan igual (`docs/bench.md`, C1). Causa supuesta, no probada: la carga previa de S9–S14 y la GC, no el código (como en I2 e I5c). Fuera de las notas de la 0.1.8.
 
 ## P2 más lento en la netbook con la 0.1.7-alpha.1
 - **Qué:** la app tarda más en abrir (P2): 1226 ms contra 851,8 de 6a (+44 %). Aperturas: 1226 / 1248 / 877. En la PC bajó a 137,6 (6a: 159,4). Datos en `docs/bench.md` (fase 6b, C3).
 - **Causa:** sin investigar.
 - **Cuándo:** después de la fase Interfaz (Bruno, 2026-12-03); en Interfaz, P2 de la netbook se mide al principio y al final, solo informa, para separar su efecto del de la 6b.
+- **Estado (2026-12-06):** la fase Interfaz cerró (sale en 0.1.8). Queda la investigación de P2 en la netbook, como tarea aparte; fuera de las notas de la 0.1.8.
 
 ## Regulador de continua
 - **Qué:** el regulador de la lista original de la biblioteca 2 (fuentes y transformación); quedó afuera.
