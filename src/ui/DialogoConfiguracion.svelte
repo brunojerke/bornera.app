@@ -115,6 +115,11 @@
 
       <section aria-labelledby="config-edicion">
         <h3 id="config-edicion">Edición</h3>
+        <label class="fila casilla">
+          <span>Etiquetado automático</span>
+          <input type="checkbox" checked={config.etiquetado} onchange={(e) => cambiar({ etiquetado: e.currentTarget.checked })} />
+        </label>
+        <p class="nota">Apagado, lo que colocás o pegás llega sin etiqueta (salvo Fase y Neutro). Herramientas › Renumerar todo las ordena.</p>
         <label class="fila" class:pisada={liviano}>
           <span>Parpadeo de lo disparado{liviano ? MARCA_LIVIANO : ""}</span>
           <select value={ef.parpadeo} disabled={liviano} onchange={(e) => cambiar({ parpadeo: e.currentTarget.value as Configuracion["parpadeo"] })}>

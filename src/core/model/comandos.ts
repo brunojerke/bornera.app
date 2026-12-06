@@ -854,6 +854,14 @@ export class CambiarEtiquetas implements Comando {
   }
 }
 
+/**
+ * «Renumerar todo» (I5d2): un `CambiarEtiquetas` de todo el documento. Es
+ * su propia clase para que quien tiene las hojas (`DocumentoAbierto`) lo
+ * reconozca al hacerlo, deshacerlo y rehacerlo: toca componentes de varias
+ * hojas y cada editor tiene que enterarse de los suyos.
+ */
+export class RenumerarTodo extends CambiarEtiquetas {}
+
 // ── Grupo ──────────────────────────────────────────────────────────────────
 
 /** Varios comandos como uno solo: un único paso de deshacer. */

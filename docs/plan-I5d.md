@@ -60,3 +60,27 @@
 - Leer y aplicar la config (marca `bornera:configuracion`) en el exe: 0,7 ms ≤ 1 ms: pasa. No suma a P2.
 - Liviano (informa; A, D L L D, mediana de las calientes): S6 17,2 → 18,3, S10 1,4 → 1,2, S13 0,1 → 0,1 ms: sin ahorro medible (la grilla va en mosaicos y S13 fuerza las reglas). En la netbook se ve en C1.
 - Ctrl+, con tecla real (`keybd_event`, Ctrl + VK_OEM_COMMA) en el exe: llega `,`/`Comma` con Ctrl, abre la configuración; Esc la cierra. WebView2 no lo toma.
+
+## 14. I5d2: medición (reglas fijadas el 2026-12-06, antes de medir)
+- `npm run bench` (informa: 0 lentos; F1 con su tope de 9 ms). ABBA en WebView2: `probar-webview2.mjs --exe=A,B --interfaz --base-interfaz`, 3 bloques, fría + caliente. A = exe del árbol de I5d2; B = exe de `ec7626f` (worktree limpio, `node_modules` enlazado, `target` propio).
+- Regla vigente, la del script, sin cambios: B1–B16 y S1–S14 (calientes ≤ 1 ms o ±10 %, lentos ±1, B9 mismo escalón; S1 y S4 por tope, su no regresión informa). Filas que se informan: P1, P2, S1, S6, S12, S13. P1: A ≤ B + 1 ms. P2: A ≤ B + máx(1 ms, 10 %). S6: mediana ≤ 54,5 (máx. ≤ 60,0 aparte). S12: mediana ≤ 54,5 y máx. ≤ 60,0, S12 ≤ 1,5 × S6 de A, y no regresión contra B. S13: mediana ≤ 1 ms por cuadro.
+- Antes de cada tanda: borrar `bornera.config`, `bornera.tema` y `bornera.reglas` del perfil (compartido por A y B); 0 `msedge` ocultos; A arranca por defecto (etiquetado encendido).
+- Si la 1.ª tanda no pasa: una sola repetición con las mismas reglas. Si vuelve a fallar, frenar y avisar. Las reglas no se cambian después de medir.
+- Renumerar 2000 (`tests/bench/renumerar-node.mjs`): informa.
+
+### 14.1 Resultados (2026-12-06, PC, WebView2 Edg/158)
+- `npm test` 3535 pasan; `npm run check` 0 errores. `npm run humo` completo: 1828 de 1829; la que no pasó fue «marca de la configuración ≤ 1 ms» de I5d1 (1,1 ms con todo el humo corriendo); sola, 3 veces: 0,5–0,6 ms, pasa. No se tocó el tope: se anota como ruido de carga. `i5d2-etiquetado.mjs`: 24 de 24.
+- `npm run bench`: 0 lentos; F1 2,9 ms (tope 9).
+- Exes: A `bornera-a-i5d2.exe` (árbol de I5d2), B `bornera-b-ec7626f.exe` (worktree limpio en `ec7626f`, `target` propio, borrado después junto con el worktree). Perfil preparado antes de la tanda (sin `bornera.config`, `bornera.tema` ni `bornera.reglas`); 0 `msedge`; los únicos `msedgewebview2` abiertos eran de la búsqueda de Windows.
+- ABBA 1.ª tanda: pasa completa (calientes: nada sube; aperturas de 50–51 s parejas). No hizo falta repetir.
+  | Fila | A (I5d2) | B (ec7626f) | Regla | Juicio |
+  |---|---:|---:|---|---|
+  | P1 | 0,5 | 0,5 | A ≤ B + 1 ms | pasa |
+  | P2 | 139,6 | 139,3 | límite 153,2 | pasa |
+  | S1 | 18,1 (máx. 24,0) | 19,0 | tope 54,5 / 60,0 | pasa |
+  | S6 | 17,6 (máx. 20,0) | 17,1 | 54,5 / 60,0; no regresión 18,9 | pasa |
+  | S12 | 13,2 (máx. 14,7) | 13,8 | 54,5 / 60,0; ≤ 1,5 × S6 = 26,5; no regresión 15,2 | pasa |
+  | S13 | 0,1 ms (máx. 8,2, informa) | (la trae; no se juzga contra B) | mediana ≤ 1 ms | pasa |
+- Lo demás de la tanda también pasa: S2–S5, S7–S11, S14 1 por cuadro; F1 2,9 / F2 ≤ 63,2 / F3 ≤ 81,7 ms (C1 en la PC).
+- Renumerar 2000 (Node, informa; plan + aplicar, mediana / máx.): 1 hoja 2,1 / 3,0 ms (2000 + cables; cambian ~1126 titulares y 88 contactos); 4 hojas de 500: 2,5 / 2,8 ms.
+- Queda para C1 (netbook): el mismo ABBA y «Renumerar todo» a mano con el banco de 2000.

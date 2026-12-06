@@ -19,6 +19,8 @@
   import { ESCENA_PRUEBA } from "../render/escenaPrueba";
   import { Editor, SIN_SELECCION, type DiagnosticoArrastre, type ResumenSeleccion } from "../editor/editor";
   import { DocumentoAbierto, type ResumenHoja } from "../editor/documentoAbierto";
+  import type { Renumerado } from "../editor/armarEtiquetas";
+  import type { RenumerarTodo } from "../core/model/comandos";
   import type { Hoja } from "../core/model/documento";
   import { textoNoSimula } from "../editor/simulacion";
   import { relojDeVentana } from "./relojParpadeo";
@@ -239,6 +241,8 @@
     };
     ed.vista = v;
     ed.relojParpadeo = relojDeVentana(window, () => config.parpadeo);
+    // I5d2: el etiquetado automático se lee al colocar o pegar.
+    ed.etiquetas.automatico = () => config.etiquetado;
     ed.alCambiarHerramienta = () => {
       colocando = ed.colocar?.def.tipo ?? null;
       cableActivo = ed.cable !== null;
@@ -639,6 +643,22 @@
   /** Lleva la hoja `desde` a `hasta`. */
   export function moverHoja(desde: number, hasta: number): boolean {
     return modo === "editar" && escena === "documento" && documentoAbierto.mover(desde, hasta);
+  }
+
+  /**
+   * «Renumerar todo» (I5d2): el plan de todo el documento, para el diálogo.
+   * Null si no se puede ahora (Simular, las escenas, un gesto o un tramo).
+   */
+  export function planRenumerar(): Renumerado | null {
+    if (modo !== "editar" || escena !== "documento" || documentoAbierto.bloqueado) return null;
+    const ed = documentoAbierto.editor;
+    if (ed.enGesto || ed.enTramo) return null;
+    return documentoAbierto.planRenumerar();
+  }
+
+  /** Hace el renumerado del plan (quien llama ya preguntó). */
+  export function renumerar(comando: RenumerarTodo): boolean {
+    return modo === "editar" && escena === "documento" && documentoAbierto.renumerar(comando);
   }
 
   /** Nombre y contenido de la hoja `i` (para preguntar antes de borrarla); null si no existe. */

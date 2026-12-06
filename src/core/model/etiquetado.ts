@@ -270,3 +270,156 @@ export function planRenombrarBobina(hoja: ConComponentes, id: string, nueva: str
   }
   return { cambios, arrastre, motivo: null };
 }
+
+// ── Etiquetado apagado (I5d2) ──────────────────────────────────────────────
+
+/**
+ * Con el etiquetado automático apagado (I5d2, D-6 A): las etiquetas de un
+ * lote que se pega quedan vacías en los titulares con prefijo y en los
+ * seguidores. Las fuentes (su etiqueta es el nombre de la red) y los
+ * titulares sin prefijo (el símbolo desconocido, D2) conservan. Devuelve id
+ * del lote → "" solo para lo que cambia.
+ */
+export function vaciarLote(lote: readonly Componente[]): Map<string, string> {
+  const cambios = new Map<string, string>();
+  for (const c of lote) {
+    if (c.etiqueta === "") continue;
+    const def = buscarSimbolo(c.tipo);
+    if (def === undefined || esFuente(def)) continue;
+    if (prefijoDe(def) !== null || esSeguidor(def)) cambios.set(c.id, "");
+  }
+  return cambios;
+}
+
+// ── Renumerar todo (I5d2) ──────────────────────────────────────────────────
+
+/** Lo que daría «Renumerar todo». */
+export interface PlanRenumerar {
+  /** Id → etiqueta nueva, normalizada, de todas las hojas: solo lo que cambia. Vacío si hay `repetida`. */
+  cambios: Map<string, string>;
+  /** Cuántos titulares y cuántos seguidores cambian. */
+  titulares: number;
+  contactos: number;
+  /** Etiqueta de un grupo con R4 en error (una bobina, lámpara o desconocido repetido): no se renumera nada. */
+  repetida: string | null;
+}
+
+/** Un componente con su hoja y su posición en ella, para ordenar (hoja, x, y) y, a igualdad, por la lista. */
+interface Ubicado {
+  c: Componente;
+  def: DefinicionSimbolo | undefined;
+  hoja: number;
+  orden: number;
+}
+
+const antes = (a: Ubicado, b: Ubicado): number => a.hoja - b.hoja || a.c.x - b.c.x || a.c.y - b.c.y || a.orden - b.orden;
+
+/** Contacto a mano (pulsador o selector): un titular con accionamiento. Como en R4 (validaciones.ts). */
+function esContactoManual(def: DefinicionSimbolo | undefined): boolean {
+  return def !== undefined && def.accionamiento !== undefined && esTitular(def);
+}
+
+/**
+ * «Renumerar todo» (I5d2, docs/plan-I5d.md §6): numera de nuevo los
+ * titulares de todas las hojas, cada prefijo desde su primer número y sin
+ * huecos. Puro: lee las hojas tal como están y devuelve el mapa entero; nada
+ * se aplica hasta que el editor arma con él un solo `CambiarEtiquetas`.
+ *
+ * 1. Los titulares con la misma etiqueta (normalizada, no vacía) son un
+ *    grupo y reciben un mismo número: el pulsador de doble contacto (NA y
+ *    NC) sigue siendo uno. Si un grupo de dos o más tiene algo que no es un
+ *    contacto a mano (R4 en error: dos bobinas K1), no se renumera nada y se
+ *    devuelve esa etiqueta (la del grupo que aparece primero).
+ * 2. Se renumera un grupo si todos sus miembros tienen el mismo prefijo y su
+ *    etiqueta es ese prefijo y un número («S12», «K03»; D-10 A). Los demás
+ *    (texto libre como «MARCHA», un pulsador «K1» de R5, el desconocido)
+ *    conservan y reservan su número, como reservan las etiquetas de los
+ *    seguidores que no siguen a ningún titular (R2): un contacto huérfano
+ *    «K2» no pasa a seguir a la bobina que se renumere como K2.
+ * 3. Orden (D-8 A): hoja, x, y y, a igualdad, el de la lista; un grupo va
+ *    donde va su primer miembro. Cada grupo recibe el menor libre de su
+ *    prefijo desde el mayor primer número de sus miembros (D-9 A): un grupo
+ *    de pulsadores NC desde S0; un NA y un NC juntos, desde S1. Con dos NC
+ *    sueltos, el primero es S0 y el otro toma el siguiente libre de S.
+ * 4. Los seguidores (auxiliares, contactos del térmico y del relé) pasan a
+ *    la etiqueta nueva del titular que tenía su etiqueta vieja. El mapa
+ *    viejo → nuevo está completo antes de mirar los seguidores, así que un
+ *    intercambio (K1 → K2 y K2 → K1) o una cadena (K1 → K2 → K3) no los
+ *    confunde.
+ * 5. Fuentes y etiquetas vacías: nunca.
+ *
+ * Dos veces da lo mismo que una: la segunda no cambia nada.
+ */
+export function renumerarTodo(hojas: readonly ConComponentes[]): PlanRenumerar {
+  const grupos = new Map<string, Ubicado[]>();
+  const seguidores: Ubicado[] = [];
+  let orden = 0;
+  hojas.forEach((h, hoja) => {
+    for (const c of h.componentes) {
+      const def = buscarSimbolo(c.tipo);
+      const u: Ubicado = { c, def, hoja, orden: orden++ };
+      const e = normalizarEtiqueta(c.etiqueta);
+      if (e === "" || (def !== undefined && esFuente(def))) continue;
+      if (def !== undefined && esSeguidor(def)) {
+        seguidores.push(u);
+        continue;
+      }
+      let g = grupos.get(e);
+      if (!g) grupos.set(e, (g = []));
+      g.push(u);
+    }
+  });
+
+  // 1. R4 en error: frena. La del grupo que aparece primero, para que el aviso no dependa del orden del mapa.
+  let repetida: { e: string; primero: Ubicado } | null = null;
+  for (const [e, g] of grupos) {
+    if (g.length < 2 || g.every((u) => esContactoManual(u.def))) continue;
+    const primero = g.reduce((a, b) => (antes(a, b) <= 0 ? a : b));
+    if (repetida === null || antes(primero, repetida.primero) < 0) repetida = { e, primero };
+  }
+  if (repetida !== null) return { cambios: new Map(), titulares: 0, contactos: 0, repetida: repetida.e };
+
+  // 2. Qué grupos se renumeran; lo demás reserva.
+  const reservadas = new Set<string>();
+  const renumerables: { e: string; prefijo: string; desde: number; primero: Ubicado; miembros: Ubicado[] }[] = [];
+  for (const [e, g] of grupos) {
+    const prefijo = prefijoDe(g[0]!.def);
+    const m = NUMERADA.exec(e);
+    if (prefijo === null || m === null || m[1] !== prefijo || !g.every((u) => prefijoDe(u.def) === prefijo)) {
+      reservadas.add(e);
+      continue;
+    }
+    const desde = Math.max(...g.map((u) => primerNumeroDe(u.def)));
+    renumerables.push({ e, prefijo, desde, primero: g.reduce((a, b) => (antes(a, b) <= 0 ? a : b)), miembros: g });
+  }
+  for (const u of seguidores) {
+    const e = normalizarEtiqueta(u.c.etiqueta);
+    if (!grupos.has(e)) reservadas.add(e);
+  }
+
+  // 3. El mapa viejo → nuevo, completo.
+  renumerables.sort((a, b) => antes(a.primero, b.primero));
+  const numerador = new Numerador(reservadas);
+  const nuevaDe = new Map<string, string>();
+  for (const g of renumerables) nuevaDe.set(g.e, numerador.siguiente(g.prefijo, g.desde));
+
+  // 4. Recién ahora, qué componentes cambian.
+  const cambios = new Map<string, string>();
+  let titulares = 0;
+  for (const g of renumerables) {
+    const nueva = nuevaDe.get(g.e)!;
+    for (const u of g.miembros) {
+      if (u.c.etiqueta === nueva) continue;
+      cambios.set(u.c.id, nueva);
+      titulares++;
+    }
+  }
+  let contactos = 0;
+  for (const u of seguidores) {
+    const nueva = nuevaDe.get(normalizarEtiqueta(u.c.etiqueta));
+    if (nueva === undefined || u.c.etiqueta === nueva) continue;
+    cambios.set(u.c.id, nueva);
+    contactos++;
+  }
+  return { cambios, titulares, contactos, repetida: null };
+}

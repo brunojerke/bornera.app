@@ -87,9 +87,9 @@ describe("menús (I5b1)", () => {
     expect(revisados).toBe(23);
   });
 
-  it("Exportar sin comprimir y los de Ver › paneles y reglas no tienen atajo (no hay)", () => {
+  it("Exportar sin comprimir, los de Ver › paneles y reglas y Renumerar todo no tienen atajo (no hay)", () => {
     const sin = todas(lista).filter((o) => !o.atajo).map((o) => o.id);
-    expect(sin).toEqual(["exportar", "acercar", "alejar", "verComponentes", "verPropiedades", "verReglas", "hojaNueva", "renombrarHoja", "borrarHoja"]);
+    expect(sin).toEqual(["exportar", "acercar", "alejar", "verComponentes", "verPropiedades", "verReglas", "hojaNueva", "renombrarHoja", "borrarHoja", "renumerar"]);
   });
 
   it("Abrir reciente: hasta 5 en Archivo, numeradas, con la ruta en el tooltip; en el navegador, ninguna", () => {

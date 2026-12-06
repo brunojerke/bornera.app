@@ -35,7 +35,7 @@ const roto: AlmacenConfig = {
 };
 
 describe("configuración (I5d1): valores por defecto = lo de antes", () => {
-  it("por defecto: oscuro, Plex 100 %, cuadrícula y reglas, 2,5 mm con ajuste, parpadeo según Windows, copia 10 s / 60 s, sin liviano", () => {
+  it("por defecto: oscuro, Plex 100 %, cuadrícula y reglas, 2,5 mm con ajuste, parpadeo según Windows, copia 10 s / 60 s, sin liviano, con etiquetado (I5d2)", () => {
     expect(CONFIG_POR_DEFECTO).toEqual({
       tema: "oscuro",
       letra: "plex",
@@ -47,6 +47,7 @@ describe("configuración (I5d1): valores por defecto = lo de antes", () => {
       parpadeo: "sistema",
       copia: "10-60",
       liviano: false,
+      etiquetado: true,
     });
     // La copia por defecto es la de T23 (ajuste 1).
     expect(COPIAS["10-60"]).toEqual({ sinCambios: SIN_COMANDOS_MS, maximo: MAXIMO_SIN_COPIA_MS });
@@ -62,7 +63,7 @@ describe("configuración (I5d1): valores por defecto = lo de antes", () => {
 describe("configuración: se guarda y se lee (sobrevive a cerrar y abrir)", () => {
   it("guarda con versión y vuelve igual", () => {
     const a = almacen();
-    const c: Configuracion = { ...CONFIG_POR_DEFECTO, tema: "claro", tamanoLetra: 125, pasoCuadricula: 2, ajuste: false, parpadeo: "no", copia: "60-300", liviano: true };
+    const c: Configuracion = { ...CONFIG_POR_DEFECTO, tema: "claro", tamanoLetra: 125, pasoCuadricula: 2, ajuste: false, parpadeo: "no", copia: "60-300", liviano: true, etiquetado: false };
     guardarConfig(a, c);
     const guardado = JSON.parse(a.datos.get(CLAVE_CONFIG)!);
     expect(guardado.version).toBe(VERSION_CONFIG);
@@ -95,6 +96,7 @@ describe("configuración rota", () => {
           parpadeo: "no",
           copia: "1-2",
           liviano: true,
+          etiquetado: "no",
           otra: 1,
         }),
       }),
@@ -186,5 +188,20 @@ describe("parpadeo según la configuración", () => {
     expect(relojDeVentana(ventana(false), () => "sistema").sinAnimaciones()).toBe(false);
     expect(relojDeVentana(ventana(true), () => "si").sinAnimaciones()).toBe(false);
     expect(relojDeVentana(ventana(false), () => "no").sinAnimaciones()).toBe(true);
+  });
+});
+
+describe("configuración: etiquetado automático (I5d2)", () => {
+  it("una configuración de I5d1 (sin el campo) lo deja encendido; guardado apagado, vuelve apagado", () => {
+    const deI5d1 = { version: 1, ...CONFIG_POR_DEFECTO } as Record<string, unknown>;
+    delete deI5d1.etiquetado;
+    expect(leerConfig(almacen({ [CLAVE_CONFIG]: JSON.stringify(deI5d1) })).etiquetado).toBe(true);
+    const a = almacen();
+    guardarConfig(a, { ...CONFIG_POR_DEFECTO, etiquetado: false });
+    expect(leerConfig(a).etiquetado).toBe(false);
+  });
+
+  it("el modo liviano no lo pisa", () => {
+    expect(efectiva({ ...CONFIG_POR_DEFECTO, liviano: true, etiquetado: false }).etiquetado).toBe(false);
   });
 });

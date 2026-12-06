@@ -1,5 +1,6 @@
 // Configuración de la PC (I5d1, docs/plan-I5d.md §2 y §4): tema, letra,
-// cuadrícula, ajuste, parpadeo, copia de recuperación y modo liviano. Se
+// cuadrícula, ajuste, parpadeo, copia de recuperación, modo liviano y (I5d2)
+// etiquetado automático. Se
 // guarda en `localStorage` (D-1 A), nunca en el `.brn`.
 //
 // - Una sola clave, `bornera.config`, con `version`. Lo que falta, está roto
@@ -56,6 +57,8 @@ export interface Configuracion {
   parpadeo: ParpadeoConfig;
   copia: CopiaConfig;
   liviano: boolean;
+  /** Etiquetado automático al colocar y pegar (I5d2, plan-I5d §5). Apagado, titulares y contactos llegan vacíos. */
+  etiquetado: boolean;
 }
 
 /** Lo que había antes de I5d. */
@@ -70,6 +73,7 @@ export const CONFIG_POR_DEFECTO: Readonly<Configuracion> = Object.freeze({
   parpadeo: "sistema",
   copia: "10-60",
   liviano: false,
+  etiquetado: true,
 });
 
 /** Lo que se usa de `localStorage` (inyectable, para probarlo). */
@@ -104,6 +108,7 @@ export function normalizarConfig(v: unknown, base: Readonly<Configuracion> = CON
     parpadeo: uno(o.parpadeo, ["sistema", "si", "no"] as const, base.parpadeo),
     copia: uno(o.copia, Object.keys(COPIAS) as CopiaConfig[], base.copia),
     liviano: booleano(o.liviano, base.liviano),
+    etiquetado: booleano(o.etiquetado, base.etiquetado),
   };
 }
 

@@ -728,7 +728,7 @@ describe("textos y cuentas", () => {
     expect(textos).toEqual([
       "Contacto sin etiqueta: no sigue a ninguna bobina.",
       "No hay ninguna bobina K2 para este contacto.",
-      "Bobina de contactor sin etiqueta.",
+      "Bobina de contactor sin etiqueta: escribila en Propiedades.",
       "Otra bobina de contactor ya se llama K1.",
       "K1 es nombre de bobina y esto es un pulsador NA.",
       "El NC K2 corta a su propia bobina. ¿Es el enclavamiento de otro contactor?",

@@ -33,12 +33,13 @@
 // No depende de la vista ni del DOM: el Lienzo se cuelga de los avisos.
 
 import { agregarHoja, BorrarHoja, esComandoDeHojas, motivoNombreHoja, MoverHoja, normalizarNombreHoja, RenombrarHoja } from "../core/model/comandosHoja";
-import type { Cambio, Comando } from "../core/model/comandos";
+import { RenumerarTodo, type Cambio, type Comando } from "../core/model/comandos";
 import type { Documento, Hoja } from "../core/model/documento";
 import { EtiquetasDocumento } from "../core/model/etiquetasDocumento";
 import { ReferenciasDocumento } from "../core/model/referenciasDocumento";
 import type { Netlist } from "../core/sim/netlist";
 import { Historial, type MarcaGuardado, type OpcionesHistorial } from "../core/model/historial";
+import type { Renumerado } from "./armarEtiquetas";
 import type { OpcionesR11 } from "./avisosHoja";
 import { documentoNuevo, Editor } from "./editor";
 
@@ -230,6 +231,13 @@ export class DocumentoAbierto {
     const h = this.historial;
     const comando: Comando | undefined = accion === "deshacer" ? h.siguienteDeshacer : h.siguienteRehacer;
     if (!comando) return null;
+    if (comando instanceof RenumerarTodo) {
+      // De todo el documento (I5d2): no cambia de hoja.
+      this.editores.get(this._activa)?.cancelarHerramienta();
+      const cambio = accion === "deshacer" ? h.deshacer() : h.rehacer();
+      if (cambio) this.trasRenumerar(cambio);
+      return cambio;
+    }
     if (esComandoDeHojas(comando)) {
       const antes = this.indiceActiva;
       this.editores.get(this._activa)?.cancelarHerramienta();
@@ -245,6 +253,48 @@ export class DocumentoAbierto {
     }
     const ed = this.editor;
     return accion === "deshacer" ? ed.deshacer() : ed.rehacer();
+  }
+
+  // ── Renumerar todo (I5d2) ────────────────────────────────────────────────
+
+  /** El plan de «Renumerar todo» con el documento de ahora, sin tocar nada (para el diálogo). */
+  planRenumerar(): Renumerado {
+    return this.editor.etiquetas.renumerar();
+  }
+
+  /**
+   * Hace el renumerado del plan: un paso, de todas las hojas. No en Simular,
+   * en medio de un gesto ni con un tramo de cable. Devuelve si lo hizo.
+   */
+  renumerar(comando: RenumerarTodo): boolean {
+    const ed = this.editor;
+    if (this.bloqueado || ed.enGesto || ed.enTramo) return false;
+    ed.cancelarHerramienta();
+    this.trasRenumerar(this.historial.ejecutar(comando));
+    return true;
+  }
+
+  /**
+   * Después de renumerar (hecho, deshecho o rehecho): se rearman las
+   * etiquetas y las referencias del documento; el editor a la vista refleja
+   * sus componentes ya, y los demás editores armados, al volver a verse (como
+   * los contactos arrastrados de I4b2).
+   */
+  private trasRenumerar(cambio: Cambio): void {
+    const ids = new Set(cambio.componentes);
+    this.etiquetas.rearmar();
+    this.referencias.rearmar();
+    for (const [h, ed] of this.editores) {
+      const propios: string[] = [];
+      for (const c of h.componentes) if (ids.has(c.id)) propios.push(c.id);
+      if (propios.length === 0) continue;
+      if (h === this._activa) ed.reflejarDeOtraHoja(propios);
+      else this.anotarPendientes(new Map([[h, propios]]));
+    }
+    const ed = this.editor;
+    ed.etiquetas.invalidar();
+    ed.ponerAlDiaOtrasHojas();
+    this.alCambiarHistorial?.();
   }
 
   // ── Comandos de hoja ─────────────────────────────────────────────────────

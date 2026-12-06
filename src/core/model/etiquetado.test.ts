@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { marchaParada } from "../circuitos/marchaParada";
 import { buscarSimbolo, SIMBOLOS } from "../symbols";
 import { validarHoja } from "./cables";
-import { CambiarEtiquetas, colocar, Grupo } from "./comandos";
+import { CambiarEtiquetas, colocar, Grupo, RenumerarTodo } from "./comandos";
 import { crearDocumento, type Componente, type Documento, type Hoja } from "./documento";
 import {
   conEtiquetas,
@@ -18,6 +18,8 @@ import {
   planRenombrarBobina,
   prefijoDe,
   primerNumeroDe,
+  renumerarTodo,
+  vaciarLote,
 } from "./etiquetado";
 import { normalizarEtiqueta } from "./etiquetas";
 import { Historial } from "./historial";
@@ -657,5 +659,191 @@ describe("contacto auxiliar NC (T17b): se etiqueta igual que el NA", () => {
   it("renombrar solo con un NC (sin NA) también lo arrastra", () => {
     const h = hoja(comp("b", BOBINA, "K1"), comp("nc", AUXILIAR_NC, "K1"));
     expect(planRenombrarBobina(h, "b", "K5").cambios).toEqual(new Map([["b", "K5"], ["nc", "K5"]]));
+  });
+});
+
+// ── Etiquetado apagado (I5d2) ──────────────────────────────────────────────
+
+describe("vaciarLote (I5d2, D-6 A)", () => {
+  it("vacía titulares con prefijo y seguidores; Fase, Neutro, desconocidos y ya vacíos, no", () => {
+    const lote = [
+      comp("a", BOBINA, "K1"),
+      comp("b", AUXILIAR, "K1"),
+      comp("c", AUXILIAR_NC, "K1"),
+      comp("d", PULSADOR_NC, "S0"),
+      comp("e", LAMPARA, "H1"),
+      comp("f", FASE, "L"),
+      comp("g", NEUTRO, "N"),
+      comp("h", DESCONOCIDO, "X1"),
+      comp("i", PULSADOR_NA, ""),
+      comp("j", "termico.contacto_nc", "F1"),
+    ];
+    expect([...vaciarLote(lote)]).toEqual([
+      ["a", ""],
+      ["b", ""],
+      ["c", ""],
+      ["d", ""],
+      ["e", ""],
+      ["j", ""],
+    ]);
+  });
+});
+
+// ── Renumerar todo (I5d2) ──────────────────────────────────────────────────
+
+/** Las hojas con las etiquetas del plan aplicadas (copia: no toca las originales). */
+function aplicado(hojas: readonly Hoja[], cambios: ReadonlyMap<string, string>): Hoja[] {
+  return hojas.map((h) => ({ ...h, componentes: h.componentes.map((c) => (cambios.has(c.id) ? { ...c, etiqueta: cambios.get(c.id)! } : c)) }));
+}
+
+/** Etiqueta de cada id después de renumerar. */
+function trasRenumerar(...hojas: Hoja[]): Record<string, string> {
+  const plan = renumerarTodo(hojas);
+  expect(plan.repetida).toBeNull();
+  const salida: Record<string, string> = {};
+  for (const h of aplicado(hojas, plan.cambios)) for (const c of h.componentes) salida[c.id] = c.etiqueta;
+  return salida;
+}
+
+describe("renumerarTodo (I5d2)", () => {
+  it("cada prefijo desde su primer número y sin huecos, en orden (x, y); los contactos siguen a su bobina", () => {
+    const h = hoja(
+      comp("k7", BOBINA, "K7", 30, 0),
+      comp("k3", BOBINA, "K3", 10, 5),
+      comp("a7", AUXILIAR, "K7", 0, 0),
+      comp("n3", AUXILIAR_NC, "K3", 0, 9),
+      comp("p", PULSADOR_NA, "S5", 5, 0),
+      comp("l", LAMPARA, "H4", 40, 0),
+      comp("f", FASE, "L", 0, 0),
+    );
+    const plan = renumerarTodo([h]);
+    expect(plan).toMatchObject({ titulares: 4, contactos: 2, repetida: null });
+    expect(trasRenumerar(h)).toEqual({ k7: "K2", k3: "K1", a7: "K2", n3: "K1", p: "S1", l: "H1", f: "L" });
+  });
+
+  it("orden: hoja, después x, después y; a igualdad, el de la lista", () => {
+    const h0 = hoja(comp("b", BOBINA, "K8", 10, 0), comp("a", BOBINA, "K9", 10, -5), comp("c", LAMPARA, "H5", 0, 0), comp("d", LAMPARA, "H6", 0, 0));
+    const h1 = hoja(comp("e", BOBINA, "K1", -100, -100));
+    expect(trasRenumerar(h0, h1)).toEqual({ a: "K1", b: "K2", c: "H1", d: "H2", e: "K3" });
+  });
+
+  it("intercambio: K2 pasa a K1 y K1 a K2, y cada contacto sigue a su bobina, no a la etiqueta", () => {
+    const h = hoja(
+      comp("b2", BOBINA, "K2", 10, 0),
+      comp("b1", BOBINA, "K1", 20, 0),
+      comp("c1", AUXILIAR, "K1", 0, 0),
+      comp("c1nc", AUXILIAR_NC, "K1", 30, 0),
+      comp("c2", AUXILIAR, "K2", 40, 0),
+    );
+    expect(trasRenumerar(h)).toEqual({ b2: "K1", b1: "K2", c1: "K2", c1nc: "K2", c2: "K1" });
+  });
+
+  it("cadena: K9 → K1, K1 → K2, K2 → K3; los contactos de K1 quedan en K2 (no siguen a K3)", () => {
+    const h = hoja(
+      comp("b9", BOBINA, "K9", 0, 0),
+      comp("b1", BOBINA, "K1", 10, 0),
+      comp("b2", BOBINA, "K2", 20, 0),
+      comp("c9", AUXILIAR, "K9", 50, 0),
+      comp("c1", AUXILIAR, "K1", 50, 5),
+      comp("c2", AUXILIAR_NC, "K2", 50, 10),
+    );
+    expect(trasRenumerar(h)).toEqual({ b9: "K1", b1: "K2", b2: "K3", c9: "K1", c1: "K2", c2: "K3" });
+  });
+
+  it("ciclo K3 → K1 → K2 → K3, con los contactos en otra hoja", () => {
+    const h0 = hoja(comp("b3", BOBINA, "K3", 0, 0), comp("b1", BOBINA, "K1", 10, 0), comp("b2", BOBINA, "K2", 20, 0));
+    const h1 = hoja(comp("c3", AUXILIAR, "K3"), comp("c1", AUXILIAR, "K1"), comp("c2", AUXILIAR, "K2"));
+    expect(trasRenumerar(h0, h1)).toEqual({ b3: "K1", b1: "K2", b2: "K3", c3: "K1", c1: "K2", c2: "K3" });
+  });
+
+  it("D-9 A: el pulsador NC desde S0; dos NC: el primero S0 y el otro el siguiente libre de S", () => {
+    const h = hoja(comp("nc1", PULSADOR_NC, "S7", 0, 0), comp("na", PULSADOR_NA, "S3", 10, 0), comp("nc2", PULSADOR_NC, "S9", 20, 0), comp("na2", PULSADOR_NA, "S1", 30, 0));
+    expect(trasRenumerar(h)).toEqual({ nc1: "S0", na: "S1", nc2: "S2", na2: "S3" });
+    // Con el NA primero, igual sin huecos: S1, S0, S2.
+    const h2 = hoja(comp("na", PULSADOR_NA, "S4", 0, 0), comp("nc1", PULSADOR_NC, "S5", 10, 0), comp("nc2", PULSADOR_NC, "S6", 20, 0));
+    expect(trasRenumerar(h2)).toEqual({ na: "S1", nc1: "S0", nc2: "S2" });
+    // Sin NC, las S desde 1.
+    expect(trasRenumerar(hoja(comp("a", PULSADOR_NA, "S5", 0, 0), comp("b", "mando.seta", "S8", 10, 0)))).toEqual({ a: "S1", b: "S2" });
+  });
+
+  it("pulsador de doble contacto (NA y NC con la misma etiqueta): un solo número, desde S1; dos NC juntos, desde S0", () => {
+    const h = hoja(
+      comp("dna", PULSADOR_NA, "S5", 0, 0),
+      comp("dnc", PULSADOR_NC, "S5", 5, 0),
+      comp("x", PULSADOR_NA, "S2", 10, 0),
+      comp("nn1", PULSADOR_NC, "S8", 20, 0),
+      comp("nn2", PULSADOR_NC, "S8", 25, 0),
+    );
+    expect(trasRenumerar(h)).toEqual({ dna: "S1", dnc: "S1", x: "S2", nn1: "S0", nn2: "S0" });
+  });
+
+  it("R4 en error (dos bobinas K1, o una lámpara y un pulsador con la misma etiqueta): no cambia nada y dice cuál", () => {
+    const dos = renumerarTodo([hoja(comp("a", BOBINA, "K5", 0, 0), comp("b", LAMPARA, "H9", 1, 0)), hoja(comp("c", BOBINA, "k5", 0, 0))]);
+    expect(dos).toEqual({ cambios: new Map(), titulares: 0, contactos: 0, repetida: "K5" });
+    expect(renumerarTodo([hoja(comp("b", BOBINA, "K2", 0, 0), comp("p", PULSADOR_NA, "X", 5, 0), comp("l", LAMPARA, "X", 6, 0), comp("k", BOBINA, "K2", 9, 0))]).repetida).toBe("K2");
+    // Dos NA con la misma etiqueta es R4 aviso: se renumeran juntos.
+    expect(trasRenumerar(hoja(comp("a", PULSADOR_NA, "S4", 0, 0), comp("b", PULSADOR_NA, "S4", 5, 0)))).toEqual({ a: "S1", b: "S1" });
+  });
+
+  it("D-10 A: el texto libre, las letras de otro prefijo (R5) y el desconocido conservan y reservan su número", () => {
+    const h = hoja(
+      comp("m", PULSADOR_NA, "MARCHA", 0, 0),
+      comp("r5", PULSADOR_NA, "K1", 1, 0),
+      comp("u", DESCONOCIDO, "K2", 2, 0),
+      comp("k", BOBINA, "K7", 3, 0),
+      comp("ka", BOBINA, "KA3", 4, 0),
+      comp("s", PULSADOR_NA, "S4", 5, 0),
+    );
+    expect(trasRenumerar(h)).toEqual({ m: "MARCHA", r5: "K1", u: "K2", k: "K3", ka: "KA3", s: "S1" });
+  });
+
+  it("un contacto huérfano (R2) conserva y reserva su etiqueta: no pasa a seguir a otra bobina", () => {
+    const h = hoja(comp("k1", BOBINA, "K1", 0, 0), comp("k5", BOBINA, "K5", 10, 0), comp("h", AUXILIAR, "K2", 20, 0), comp("c5", AUXILIAR, "K5", 30, 0));
+    expect(trasRenumerar(h)).toEqual({ k1: "K1", k5: "K3", h: "K2", c5: "K3" });
+  });
+
+  it("contactos del térmico y del contactor principal siguen a su titular; Fase, Neutro y las vacías no se tocan", () => {
+    const h = hoja(
+      comp("t", "proteccion.termico", "F4", 0, 0),
+      comp("fu", "proteccion.fusible", "F2", 10, 0),
+      comp("t95", "termico.contacto_nc", "F4", 20, 0),
+      comp("t97", "termico.contacto_na", "F4", 20, 5),
+      comp("k", BOBINA, "K2", 30, 0),
+      comp("kp", "contactor.principal", "K2", 40, 0),
+      comp("v", LAMPARA, "", 0, 0),
+      comp("vc", AUXILIAR, "", 0, 0),
+      comp("l1", FASE, "L1", 0, 0),
+      comp("n", NEUTRO, "N", 0, 0),
+    );
+    expect(trasRenumerar(h)).toEqual({ t: "F1", fu: "F2", t95: "F1", t97: "F1", k: "K1", kp: "K1", v: "", vc: "", l1: "L1", n: "N" });
+  });
+
+  it("dos veces da lo mismo que una: la segunda no cambia nada", () => {
+    const h = hoja(
+      comp("nc", PULSADOR_NC, "S4", 9, 0),
+      comp("na", PULSADOR_NA, "S0", 0, 0),
+      comp("b", BOBINA, "K3", 5, 5),
+      comp("c", AUXILIAR, "K3", 1, 1),
+      comp("r", PULSADOR_NA, "K1", 2, 2),
+      comp("o", AUXILIAR, "K9", 3, 3),
+    );
+    const una = aplicado([h], renumerarTodo([h]).cambios);
+    expect(renumerarTodo(una).cambios.size).toBe(0);
+  });
+
+  it("normaliza: «k1» de un archivo viejo cuenta como K1 y queda «K1»", () => {
+    expect(trasRenumerar(hoja(comp("b", BOBINA, "k1", 0, 0), comp("c", AUXILIAR, "k1", 1, 0)))).toEqual({ b: "K1", c: "K1" });
+  });
+
+  it("RenumerarTodo: un paso, deshacer exacto en todas las hojas", () => {
+    const doc = crearDocumento(META);
+    doc.hojas = [hoja(comp("b2", BOBINA, "K2", 0, 0), comp("b1", BOBINA, "K1", 9, 0)), { nombre: "Hoja 2", componentes: [comp("c1", AUXILIAR, "K1"), comp("c2", AUXILIAR, "K2")], cables: [] }];
+    const historial = new Historial(doc);
+    const antes = foto(doc);
+    historial.ejecutar(new RenumerarTodo(renumerarTodo(doc.hojas).cambios));
+    expect(doc.hojas[1]!.componentes.map((c) => c.etiqueta)).toEqual(["K2", "K1"]);
+    historial.deshacer();
+    expect(foto(doc)).toEqual(antes);
+    expect(historial.puedeDeshacer).toBe(false);
   });
 });

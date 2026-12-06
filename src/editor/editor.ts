@@ -88,7 +88,7 @@
 // la capa dinámica y no invalida mosaicos.
 
 import { hayCablesEn, indexarHoja, puntoSobreRecorrido, recorridoCable, type IndiceHoja } from "../core/model/cables";
-import { Borrar, CambiarExtremo, Espejar, Grupo, Mover, Rotar, type Cambio, type Comando } from "../core/model/comandos";
+import { Borrar, CambiarExtremo, Espejar, Grupo, Mover, RenumerarTodo, Rotar, type Cambio, type Comando } from "../core/model/comandos";
 import { planearReconexion, type DestinoExtremo, type LadoCable, type ResultadoReconexion } from "../core/model/reconectar";
 import {
   enMinuscula,
@@ -1178,10 +1178,10 @@ export class Editor {
     return cambio && this.trasHistorial(this.reflejar(cambio, grupo));
   }
 
-  /** El paso es un comando de hoja o tocó otra hoja (I4a). */
+  /** El paso es un comando de hoja, tocó otra hoja (I4a) o es «Renumerar todo» (I5d2, de todo el documento). */
   private esDeOtraHoja(comando: Comando | undefined, hoja: Hoja | undefined): boolean {
     if (!comando) return false;
-    return esComandoDeHojas(comando) || (hoja !== undefined && hoja !== this.hojaEditada);
+    return esComandoDeHojas(comando) || comando instanceof RenumerarTodo || (hoja !== undefined && hoja !== this.hojaEditada);
   }
 
   /**

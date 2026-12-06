@@ -49,6 +49,7 @@ export type IdOpcion =
   | "pausa"
   | "paso"
   | "detener"
+  | "renumerar"
   | "configuracion"
   | `reciente:${string}`;
 
@@ -156,8 +157,13 @@ export function menus(recientes: readonly string[] | null): Menu[] {
         { id: "detener", texto: "Detener", atajo: "F5" },
       ],
     },
-    // I5d1 (D-2 A, como la maqueta). «Renumerar todo» llega en I5d2.
-    { id: "herramientas", texto: "Herramientas", letra: "h", entradas: [{ id: "configuracion", texto: "Configuración…", atajo: "Ctrl+," }] },
+    // I5d1 (D-2 A, como la maqueta); «Renumerar todo…», I5d2.
+    {
+      id: "herramientas",
+      texto: "Herramientas",
+      letra: "h",
+      entradas: [{ id: "renumerar", texto: "Renumerar todo…" }, "separador", { id: "configuracion", texto: "Configuración…", atajo: "Ctrl+," }],
+    },
   ];
 }
 

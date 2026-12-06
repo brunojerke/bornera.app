@@ -25,6 +25,9 @@
   import { DocumentoAbierto } from "../editor/documentoAbierto";
   import PestanasHojas from "./PestanasHojas.svelte";
   import DialogoBorrarHoja from "./DialogoBorrarHoja.svelte";
+  import DialogoRenumerar from "./DialogoRenumerar.svelte";
+  import { AVISO_RENUMERAR_NADA, textoRenumerarRepetida } from "../editor/armarEtiquetas";
+  import type { RenumerarTodo } from "../core/model/comandos";
   import { atajoHoja, hojaVecina } from "./hojas";
   import { esCampoEditable } from "../editor/navegacion";
   import { onMount, tick, untrack } from "svelte";
@@ -199,6 +202,26 @@
     const b = borrandoHoja;
     borrandoHoja = null;
     if (b && borrar) lienzo.borrarHoja(b.indice);
+  }
+
+  // ── Renumerar todo (I5d2, docs/plan-I5d.md §6) ───────────────────────────
+  /** El renumerado que espera respuesta del diálogo (el documento no cambia mientras está abierto: es modal). */
+  let renumerando = $state.raw<{ comando: RenumerarTodo; titulares: number; contactos: number } | null>(null);
+
+  /** Herramientas › Renumerar todo: con una etiqueta repetida o sin nada que cambiar, avisa; si no, pregunta. */
+  function pedirRenumerar() {
+    panel?.confirmar();
+    const r = lienzo.planRenumerar();
+    if (!r) return;
+    if (r.plan.repetida !== null) avisar(textoRenumerarRepetida(r.plan.repetida));
+    else if (!r.comando) avisar(AVISO_RENUMERAR_NADA);
+    else renumerando = { comando: r.comando, titulares: r.plan.titulares, contactos: r.plan.contactos };
+  }
+
+  function responderRenumerar(si: boolean) {
+    const r = renumerando;
+    renumerando = null;
+    if (r && si) lienzo.renumerar(r.comando);
   }
 
   /** Los avisos dicen el tiempo: en desarrollo y en las prereleases (D20). */
@@ -739,6 +762,8 @@
       case "verPropiedades":
       case "configuracion":
         return true;
+      case "renumerar":
+        return editando && hojas !== null;
       case "verReglas":
         return !config.liviano;
       case "hojaNueva":
@@ -799,6 +824,9 @@
         return;
       case "configuracion":
         configAbierta = true;
+        return;
+      case "renumerar":
+        pedirRenumerar();
         return;
       case "cable":
         lienzo.alternarCable();
@@ -1068,6 +1096,10 @@
     cables={borrandoHoja.cables}
     onresponder={responderBorrarHoja}
   />
+{/if}
+
+{#if renumerando}
+  <DialogoRenumerar titulares={renumerando.titulares} contactos={renumerando.contactos} onresponder={responderRenumerar} />
 {/if}
 
 {#if configAbierta}

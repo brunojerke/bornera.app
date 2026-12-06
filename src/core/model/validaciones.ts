@@ -15,7 +15,8 @@
 //   fases ni de sobrecorriente con esa etiqueta (T46; `rele` en el aviso). Una
 //   etiqueta de otra cosa no cuenta: un 11-14 con la de una K o un térmico, o
 //   un 95-96 con la de un relé, avisa igual (ajuste 1 de T46).
-// - R3. Titular con prefijo y sin etiqueta. El símbolo desconocido no tiene
+// - R3. Titular con prefijo y sin etiqueta («…: escribila en Propiedades», I5d2:
+//   con el etiquetado apagado es lo esperable). El símbolo desconocido no tiene
 //   prefijo: ya avisa al abrir.
 // - R4. Titulares con la misma etiqueta (cambio 6 del plan): error si en el
 //   grupo hay alguno que no es un contacto a mano (bobina, lámpara o
@@ -523,7 +524,7 @@ export function textoAviso(a: Aviso): string {
           ? `No hay ningún relé ${a.etiqueta} para este contacto.`
           : `No hay ninguna bobina ${a.etiqueta} para este contacto.`;
     case "R3":
-      return `${a.nombre} sin etiqueta.`;
+      return `${a.nombre} sin etiqueta: escribila en Propiedades.`;
     case "R4":
       return textoRepetida(a.otro, a.etiqueta, a.hoja);
     case "R5":
