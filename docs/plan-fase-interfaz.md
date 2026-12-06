@@ -44,6 +44,8 @@ Una por sesión. Todas menos I0: humo `iN-*.mjs`, `npm test`, check y ABBA contr
 
 **I5d1 cerrada (2026-12-05). Sigue I5d2 (etiquetado y renumerar) en sesión nueva.**
 
+**C1 cerrada (2026-12-06):** netbook, memoria con 4 GB, ABBA contra 0.1.7 y humo; detalle en `docs/plan-C1.md` §8 y en `bench.md`. Sigue: docs de cierre de la fase y release 0.1.8 (con autorización).
+
 Release 0.1.8: aparte, con autorización.
 
 ## 3. Medición (topes fijados antes de medir)

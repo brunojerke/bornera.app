@@ -46,3 +46,10 @@ Docs de cierre de la fase y release 0.1.8 (con autorización).
 - D-2 B: S13 en la netbook, mediana ≤ 5,5 ms (1 × K2); máx. informa.
 - D-3 A: en la PC, ABBA `--interfaz` A = exe final, B = exe de `v0.1.7-alpha.1`; P2 solo informa (+10 ms conocido); el resto con la regla vigente; si falla otra fila, freno. Humo completo a 1024×600. En la netbook solo «Probar».
 - D-4 A: 4.ª apertura con el modo liviano (S6, S10, S13 contra las calientes 1–3), informa.
+
+## 8. Resultado (2026-12-06)
+- Netbook: S6–S14 y P1 pasan sus topes; B10 informa; B12 en el borde (4,5); liviano informa, no comparable. Filas 0–6 de la hoja, sí.
+- Memoria (8 GB, Detalles): 148,8 / 194,0 MB (una hoja) y 119,8 / 188,0 MB (4 hojas). Con 4 GB abre, simula y guarda.
+- ABBA contra 0.1.7: pasa salvo B1 2.º y B16 por gesto, causa supuesta en la carga previa (GC), no en el código; igual que en I2 e I5c. Pendiente en `ideas.md`.
+- Humo a 1024×600: 1829 de 1829. Tests 3535, check y `cargo test` bien.
+- Limpieza: exe de 0.1.7 en `bornera-exes`; worktree `bornera-wt-017` borrado.

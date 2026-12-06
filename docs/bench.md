@@ -20,6 +20,81 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - Al final, el banco mide la copia de recuperación con 2000 + 3030 cables (F1 de T23), con la misma medición que «Medir la copia (F1)». En Chrome es informativa: F1 se juzga en WebView2 (`tests/bench/f1-webview2.mjs`).
 - **Escena oficial nueva desde `codosBanco` (2026-11-22).** La escena con cables (2000 + 3030) se tiende entera como W: 0 conexiones aparentes (antes 10 250) y ningún cable entra por el cuerpo (antes 1670). La usan B1–B14, B16, F1–F3 y S5, `npm run bench` (escenarios con cables), F1 de T23 y los `*-node.mjs`. **Un ABBA de un commit desde este contra uno anterior no compara la misma escena: se juzga con el criterio J-A** (`docs/plan-codosBanco.md`): B15 y S1–S4 con la regla de siempre (son el control); las filas con la escena, solo por su tope en A, y A − B informa.
 
+## Cierre de la fase Interfaz (C1): netbook y PC el mismo día — 2026-12-06
+
+**Criterio escrito antes de medir:** `docs/plan-C1.md` y `docs/netbook-interfaz.md`. Mediana de las 3 calientes ≤ tope; máx. ≤ tope + máx(1 ms, 10 %) aparte. S13 ≤ 5,5 (D-2), S14 ≤ 1. B por la mediana contra los topes de la netbook. Informan S1, P2, las frías, B10 (criterio de la C3 de 6a), el desglose de S12, el modo liviano y la memoria.
+
+**Cómo se midió (Bruno):** exe suelto `bornera-i5d2-final.exe` (`a492d4c`, `0.1.8-alpha.1`) en las dos máquinas, sin instalar (D-1). Configuración restablecida antes (fila 0b). Netbook 13:18–13:50, PC 16:02–16:08; Edge 158 en las dos; «con disco». Netbook 1024×600, lienzo de S13 1118 × 599 px. Filas 0, 0b, 1b, 2, 3, 4 y 6: pasan (Bruno). En la PC, `pc3-caliente.txt` quedó vacío: la PC tiene 2 calientes.
+
+**Resultado: pasa.** Ninguna fila juzgada falla. Todo en ms.
+
+| # | Netbook cal. 1 / 2 / 3 | Mediana | Tope (máx.) | 6b C3 | PC cal. 1 / 2 |
+|---|---|---|---|---|---|
+| S6 | 90,6 / 94,6 / 108,7 | **94,6** | 300 (330) | 104,5 | 17,6 / 20,2 |
+| P1 | 1,6 / 1,9 / 1,7 | **1,7** | 50 (55) | 3,8 | 0,5 / 0,5 |
+| S7 mediana / máx. | 0,6/0,8 · 0,7/1,5 · 0,6/1,2 | **0,6 / 1,2** | 5 / 16 | 0,6 / 0,9 | 0,2/0,4 · 0,2/0,3 |
+| S8 | 37,2 / 30,7 / 34,5 | **34,5** | 50 (55) | 44,0 | 9,9 / 10,2 |
+| S9 cuadro / gesto | 6,9/20,9 · 6,7/26,3 · 6,9/21,6 | **6,9 / 21,6** | 33 / 100 | — | 3,1/3,3 · 3,4/3,6 |
+| S10 | 3,3 / 3,5 / 3,3 | **3,3** | 33 (36,3) | — | 1,9 / 1,5 |
+| S11a | 200,1 / 218,6 / 199,0 | **200,1** | 1000 (1100) | — | 52,5 / 51,7 |
+| S11b | 116,5 / 132,4 / 117,0 | **117,0** | 300 (330) | — | 24,4 / 24,5 |
+| S12 | 65,2 / 70,6 / 61,4 | **65,2** | 300 (330) | — | 13,3 / 13,4 |
+| S13 mediana (máx. informa) | 0,30 (1,5) / 0,30 (13,5) / 0,30 (15,7) | **0,30** | 5,5 | — | 0,20 / 0,20 |
+| S14 | 1 / 1 / 1 | **1** | ≤ 1 | — | 1 / 1 |
+| S2 máx. | 0,5 / 0,5 / 0,5 | 0,5 | 16 | 0,7 | 0,3 / 0,3 |
+| S3 | 8,6 / 9,3 / 11,5 | 9,3 | 50 | 8,8 | 3,1 / 3,2 |
+| S4 cuadro / gesto | 5,2/9,6 · 5,4/5,9 · 5,1/5,8 | 5,2 / 5,9 | 33 / 100 | 5,7 / 6,1 | 1,9/2,2 · 2,2/2,5 |
+| S5 | 125,4 / 124,2 / 115,8 | 124,2 | 300 | 125,2 | 55,3 / 47,8 |
+| F1 / F2 / F3 máx. | 3,7/185,2/161,1 · 6,2/110,5/166,4 · 4,0/170,0/156,5 | 4,0 / 170,0 / 161,1 | 50 / 1000 / 3000 | 3,9 / 146,0 / 178,6 | ≤ 2,9 / 66,4 / 56,3 |
+| S1 (informa) | 94,6 / 114,9 / 112,1 | 112,1 | 300 | 108,5 | 17,9 / 17,8 |
+| P2 (informa, por apertura) | 651,0 / 1045,7 / 948,5 | 948,5 | — | 1226,2 | 130,5 / 124,1 / 128,1 → 128,1 (6b: 137,6) |
+
+- **B10 informa** (criterio de la C3 de 6a): netbook 113,8 / 136,4 / 116,3, mediana 116,3 (6b 129,5; 6a 118,6). Pasa de 62,5 en todas.
+- **B12 en el borde en la netbook:** calientes 4,0 / 4,5 / 4,1 (mediana 4,1; tope 4,5); fría 3 4,6 (las frías informan). Otras B: pasan por la mediana; B6 1 lento en las frías 1 y 2 (informa).
+- **Desglose de S12 (informa):** netlist máx. netbook 14,5 / 9,8 / 10,7 (mediana 10,7); PC 3,6 / 3,4. El +0,45 ms de I4b en la PC no se distingue a esta escala.
+- **S8 bajó a 34,5** (69 % del tope; 6b 44,0, 88 %). 191 candidatas por clic.
+- **P2:** netbook 948,5 contra 1226,2 en la 6b; PC 128,1 contra 137,6. El acumulado de la fase (≈ +10 ms en la PC, I5a–I5c) no se ve; exe suelto contra `.msi` de la 6b: no comparables. No se investiga (`plan-C1.md`).
+- **Modo liviano (informa, no comparable):** apertura 4, S6 77,1, S10 3,3, S13 0,30 (máx. 0,80). El lienzo de S13 medía 930 contra 1118 px: otra disposición de paneles.
+- **Marca de configuración:** no sale en «Probar»; queda la de la PC (0,7 ms, I5d1).
+
+**Memoria en la netbook (informa; 8 GB, Administrador de tareas › Detalles, 10 s después de abrir).** Suma de `bornera-i5d2-final.exe` y sus `msedgewebview2.exe` (los de `--webview-exe-name=bornera-i5d2-final.exe`; los de `SearchHost.exe` aparte):
+
+| Archivo | Procesos | Privado activo | Confirmación |
+|---|---|---|---|
+| `memoria-una.brn` (2000 + cables, 1 hoja) | 7 | 148,8 MB | 194,0 MB |
+| `memoria-hojas.brn` (4 hojas de 500, visitadas) | 6 | 119,8 MB | 188,0 MB |
+
+- En «una» apareció el crashpad de Bornera (2,0 / 3,3 MB); en «hojas» no estaba en la lista. La GPU varía entre aperturas (38 / 56 MB privado): el 4 / 1 no es comparable con D13.
+- En la PC (`memoria-hojas.mjs`, privada de WebView2 y JS tras GC, mediana de 3): 221,1 / 219,6 MB y 12,1 / 12,6 MB, 4 / 1 = 0,99 / 1,04 (tope 1,50): pasa.
+- **Con 4 GB (msconfig):** abre, simula y guarda sin error; después volvió a 8 GB (comprobado). Sin cifrado (`manage-bde`). La lectura de memoria con 4 GB (1,2 MB, solo `bornera.exe`) no vale; queda como prueba de funcionamiento.
+
+## Cierre de la fase Interfaz (C1): ABBA final contra 0.1.7 — 2026-12-06
+
+**Criterio escrito antes de medir** (`docs/plan-C1.md`, D-3): ABBA en WebView2, `probar-webview2.mjs --exe=A,B --interfaz` (A corre «Probar la fase Interfaz», B «Probar la fase 6b»), 3 bloques, fría + caliente. A = `bornera-i5d2-final.exe` (`a492d4c`); B = `bornera-b-v0.1.7-alpha.1.exe`, compilado en un worktree limpio en el tag `v0.1.7-alpha.1` (`622d66b`). **P2 solo informa** (la fase sumó ≈ +10 ms, conocido); el resto con la regla vigente (B1–B16 D6b-C, B2 por mediana a mano; S, P1 y F por tope y no regresión donde B la tiene; S9–S14 por tope). Perfil sin `bornera.config`, `bornera.tema` ni `bornera.reglas`; 0 `msedge`.
+
+**Resultado: no pasa por B1 2.º y B16 por gesto; causa supuesta: carga previa de S9–S14 en A (GC), no es del código.** Todo lo demás pasa.
+
+| Fila | B (0.1.7) | A (final) | Rango B | Rango A | Juicio |
+|---|---:|---:|---|---|---|
+| B1 2.º (máx. del paso de duplicar) | 51,9 | 59,3 | 47,6–57,5 | 54,8–63,5 | sube (+14 %) |
+| B16 por gesto | 8,8 | 10,3 | 8,5–11,7 | 9,1–14,9 | sube (+17 %); 0 lentos |
+| B2 2.º | 12,4 | 13,6 | | | sube; informa (B2 por mediana: B2 1.º 12,0 → 12,6, igual) |
+| B10 | 22,6 | 22,1 | | | igual |
+| S6 | 18,3 | 17,3 (máx. 19,1) | | | pasa (54,5; no regresión 20,1) |
+| P1 | 0,6 | 0,5 | | | pasa |
+| P2 (informa) | 148,1 | 145,3 | | | no sube |
+| S1 (informa, R-A) | 17,7 | 19,2 | | | por tope pasa (54,5) |
+
+- Pasan además S2–S5, S7 0,3 / 0,4, S8 9,6 (191 candidatas), S9 3,5 / 3,8, S10 1,5, S11a 54,1, S11b 25,9, S12 13,6 (≤ 1,5 × S6 = 26,0; desglose R4 0,8 · netlist 3,8 · iniciar 1,0 · cuadro 8,5), S13 0,1, S14 1; F1 ≤ 3,3, F2 ≤ 66,5, F3 ≤ 84,4 ms.
+- **Investigación (Bruno, opción A, sin ABBA nuevo).** En el ABBA, «B1 1.º / 2.º» son la mediana y el máximo del paso de duplicar (pocos pasos por corrida: el máximo depende de un solo valor).
+  - **Node** (`Editor` de la app, `documentoBancoCables(2000)`, sin dibujo; 5 tandas intercaladas de 40 vueltas): duplicar mediana 68,9 (v0.1.7) / 68,3 (HEAD), máx. ~100 en los dos; borrar uno 1,17 / 1,10. **Igual.** Una 1.ª tanda de 3 × 20 dio HEAD más alto en 2 de 3 (78 y 83 contra 71); con las 5 siguientes se fue: ruido.
+  - **Chrome headless** (`npm run bench`, mismo `escenarios.ts`, con dibujo; 5 rondas intercaladas): B16 por gesto 8,4 / 8,4; duplicar paso mediana / máx. 51,8 / 59,5 contra 51,9 / 56,4. **Igual.**
+  - **Código:** en Editar, `dibujarDinamico` solo suma una comparación (`_disparados.length`, I2); `src/render` no agrega trabajo por cuadro. «Probar» usa el editor propio del banco: Propiedades, barra de estado, pestañas y Componentes no lo siguen.
+  - **Causa supuesta (no verificada):** el estado de la página en WebView2 (memoria y GC). En cada apertura, la caliente de A viene después de una fría que corrió S9–S14 (documentos de 2000 en varias hojas); B no los tiene. La fría de A (tras el calentamiento, solo B1–B16) dio B1 2.º 54,8, cerca de B; la caliente, 59,3. En B16 la pista no se ve (fría de A 10,8).
+- **En la netbook no se nota:** B1 150–167 ms contra 375 / 750; B16 0 lentos.
+- **Las mismas filas fallaron en I2 e I5c** y se dieron por ruido.
+- Pendiente del banco en `docs/ideas.md`: que A y B lleguen a B1–B16 con la misma carga previa y GC forzadas o marcadas (tarea aparte).
+
 ## Tipografía IBM Plex Sans (fase Interfaz, I5c) — 2026-12-05
 
 **Criterio escrito antes de medir** (`docs/plan-I5c.md` §4 y §7): ABBA `--interfaz --base-interfaz` (3 bloques) contra `32ab1bb`, regla vigente (piso ≤ 1 ms, lentos ±1). **P2: mediana A − mediana B ≤ 5 ms en ambas tandas** (excepción explícita al piso de 1 ms; si falla, frenar). Lienzo de A igual al de B (±1 px). Más `npm run bench` y memoria D13 con A y con B (informa).
