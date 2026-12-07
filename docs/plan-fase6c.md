@@ -1,0 +1,69 @@
+# Plan fase 6c — Sistemas, AC/DC, sensor alimentado y final conmutado
+
+**Aprobado por Bruno el 2026-12-07:** D-6c-1 a D-6c-8 A y D-6c-9 B, con 6 ajustes (incluidos). Base `7656c80` (0.1.8). Sale en `0.1.9`. De `ideas.md` («6b…», «Finales de carrera», «Ruido del banco…», «P2…»), D-6b-12 y D-6b-17, y §3, D-B2, D-B9 y D-B11 de la biblioteca 2.
+
+## 0. Alcance
+- **Entra:** sistemas por fuente (arregla la nota (c) de 0.1.7) y su unión por un cable; secundario condicionado al primario y primario trifásico como carga; AC/DC; sensor que conmuta solo alimentado; final de carrera conmutado.
+- **Fuera (D-6c-1 A, en `ideas.md`):** polo fundido dibujado, dos cortos sin protección, relé de fases con N; bobinas AC o DC.
+- **Pasa cuando:** a mano, la red alimenta a T2 trifásico y su M gira con el sentido del primario; G2 conmutada da 24 V DC al PNP B1 (BU cableado) → K1; S1 conmutado (NA a K1, NC a H1); una lámpara entre G2 y N no enciende; B1 sin BU no conmuta; un M de continua en T1 no gira y avisa; T1 con 2U2 a N no es corto. `npm run circuito` con base nueva; `formato-v1/` abre igual.
+
+## 1. Estado en `7656c80`
+**Verificado:**
+- Potencial = papel + nombre (`netlist.ts`). Red: «L1», «N»…; salidas de G y T: etiqueta + borne («T1.2U1»), siempre activas. Sin sistema ni AC/DC.
+- `calcular` (`motor.ts`): carga encendida con dos potenciales distintos y uno fase; `potRed` fijo por red (`preparar`); corto = grupo con dos potenciales de cualquier fuente.
+- M y relé de fases: paridad de índices de todos los potenciales juntos (D-6b-12).
+- Sensor: contacto `manual_enclavado` (modo 0) + carga BN-BU; conmuta sin BU (test «límite»).
+- Primario trifásico sin carga (D-B11); entrada de conmutada, mono y variac = carga, la salida no depende de ella.
+- NA/NC es por símbolo (`elemento`), no por polo; cada borne en un solo polo (`validar.ts`).
+- PE no da potencial: poner a tierra un secundario no es corto.
+- Base `biblioteca2`: T1 (alterna) alimenta al PNP: con AC/DC, B1 deja de conmutar.
+- Escena de S6–S8 (`bancoPotencia.ts`): solo L1–L3 y N, sin G ni T.
+
+**Supuesto:** la escena de S6 se arma en Node como en `netlist-node`; el oráculo `prueba-motor.ts` admite cada cambio; el dibujo del sensor accionado sale de `pulsados`.
+
+## 2. Modelo
+- **Sistema:** la red (fase, neutro, trifásicas) es uno, alterna; cada G o T con etiqueta es otro (G continua, T alterna). Una Fase «T1.2U1» es del sistema de T1.
+- **Unión (D-6c-9 B):** un cable (un grupo) con un potencial de cada uno de dos sistemas no es corto: los une como referencia y esos potenciales quedan iguales (un secundario de mando con un borne a N). Otro entre potenciales distintos del sistema unido sí es corto.
+- **Carga:** enciende con dos potenciales del mismo sistema (o unido), activo y de la corriente que acepta (`corriente` en la definición): continua, el PNP y el M de continua; alterna, primarios, M trifásico y relé de fases; las dos, la entrada de la conmutada, bobinas, lámparas, bocina y EV.
+- **M y relé de fases:** tres fases del mismo sistema; si no, «Falta de fase en M1». Sentido por paridad dentro del sistema × su signo (D-6c-7).
+- **Salida condicionada:** continua y variable siempre; conmutada, mono y variac si su entrada enciende; trifásico con tres fases de un sistema. Punto fijo dentro de `calcular` (pasivo: no itera con las bobinas); sin salidas condicionadas, una pasada.
+- **Sensor:** modo nuevo: conduce con clic y BN-BU encendida; su alimentación entra al estado de la iteración, como el relé de fases (T46).
+
+## 3. Tareas
+Una por sesión; cierran con `bornera-cierre`, humo `tNN-*.mjs`, oráculo y azar al día. Detalle de cada una en su `plan-TNN.md`.
+
+| Tarea | Qué | Opus | ABBA |
+|---|---|---|---|
+| T48 | (T0, D-6c-3) Banco: A y B llegan a B1–B16 con la misma carga previa y GC forzada o marcada | alto | AA |
+| T49 | Sistemas: aislamiento entre fuentes, unión por un cable y corto con el segundo (tests de los dos, D-6c-9), M y relé de fases por sistema; `simular-node.mjs` antes y después | xhigh | sí |
+| T50 | Salida condicionada; primario trifásico como carga («Falta de fase en T1»); signo de secuencia | xhigh | sí |
+| T51 | AC/DC: `corriente`, aviso (D-6c-2); pruebas de `biblioteca2` al día (D-6c-6) | alto | sí |
+| T52 | Sensor alimentado: modo nuevo, dibujo | xhigh | sí |
+| T53 | Final conmutado: NA/NC por polo, borne común (D-6c-8), clic; test de bornes | alto | sí |
+| C1 | Circuito a mano, base `sistemas`; ABBA final contra `7656c80`; 0.1.8 no abre el `.brn` | alto | sí |
+| C2 | `0.1.9-alpha.1` sin publicar, hoja y netbook con calentamiento; diagnóstico de P2 (D-6c-4) | alto | no |
+| C3 | `0.1.9` con notas y docs | alto | no |
+
+## 4. Banco (fijado antes de medir)
+- ABBA contra el commit anterior, misma sesión; piso ≤ 1 ms (lentos ±1). J-A: B15 y S1–S4 son control; el resto, solo tope en A; A − B informa. En la PC, B1 2.º, B4 2.º y B11 máx. informan. Sin topes absolutos con GC. Netbook con calentamiento.
+- **Riesgo S6/S8:** `simular-node` mide, en medianas, la escena de S6 (entrar a Simular y clic de S8) y otra con dos trafos encadenados y una G (salidas condicionadas e iteración), antes y después de T49, T50 y T52. Si alguna sube más de máx(1 ms, 10 %), se frena.
+
+## 5. Formato y release
+- `.brn` sin cambio de formato: sistema y corriente son de la definición; el estado del sensor no va al `.brn`. Solo suma el tipo `mando.final_conmutado`.
+- **Notas 0.1.9:** (a) «un .brn con el final conmutado cableado no abre en 0.1.8 ("no está en la biblioteca y tiene cables en sus bornes"); sin cables abre con "?"»; (b) «cambia Simular: una carga entre fuentes distintas no enciende, un cable entre dos fuentes las une como referencia (antes, corto), el secundario sigue al primario, el PNP y el M de continua solo andan con continua y el sensor conmuta solo alimentado; un .brn que encendía puede no hacerlo»; (c) «corrige la nota (c) de 0.1.7».
+
+## 6. Decisiones (Bruno, 2026-12-07)
+| # | Elegida | Descartada |
+|---|---|---|
+| D-6c-1 | A: pendientes de 6b afuera | adentro |
+| D-6c-2 | A: no anda y avisa | B anda con aviso; C sin aviso |
+| D-6c-3 | A: banco primero (T48) | después de 6c |
+| D-6c-4 | A: P2, diagnóstico en C2 | B antes; C después |
+| D-6c-5 | A: sale `0.1.9` | sin release hasta temporizadores |
+| D-6c-6 | A: `biblioteca2` queda; su simulación espera «no conmuta + aviso» | corregirla (T1 → conmutada) |
+| D-6c-7 | A: secundario con la secuencia del primario | siempre directa |
+| D-6c-8 | A: común 11, NC 11-12, NA 11-14 | NA 13-14 y NC 21-22 |
+| D-6c-9 | B: un cable une dos sistemas; el segundo, corto | A: corto como hoy |
+
+## 7. Riesgos
+`potRed` deja de ser fijo; un corto en un secundario apagado no cuenta; disparo dentro del punto fijo; unión de sistemas en un orden fijo; «cargas en serie» con el borne común. Sesiones: 9. Push, tags y publicar, con autorización.

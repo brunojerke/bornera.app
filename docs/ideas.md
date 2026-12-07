@@ -6,6 +6,7 @@ Ideas anotadas por Bruno. No son tareas ni tienen plan: cuando una entra en una 
 - **Orden** (Bruno, 2026-11-27): 6a (cerrada) → biblioteca 2 (cerrada, 2026-11-28) → 6b → temporizadores → Automatización industrial → instrumentos y analógicos. Desde el 2026-11-28 (Bruno), 6c va entre 6b y temporizadores (`docs/plan-fase6b.md`).
 - **Orden nuevo** (Bruno, 2026-11-28 y 2026-12-03): 6b (cerrada, C4 2026-12-03) → fase Interfaz → 6c → temporizadores → Fluídica → Automatización industrial → instrumentos y analógicos. Las fases 7 (Exportación) y 8 (Distribución) siguen sin ubicar.
 - **Suma** (Bruno, 2026-12-05): «Dibujo y documentación» va entre temporizadores y Fluídica.
+- **6c** (Bruno, 2026-12-07): plan aprobado, `docs/plan-fase6c.md` (T48–T53, C1–C3); sale como `0.1.9` (D-6c-5 A).
 - Las fases 7 (Exportación) y 8 (Distribución) quedan sin ubicar.
 - Versiones (D12 de `docs/plan-fase6.md`, cambiada el 2026-11-27): `0.1.6` estable sale al cerrar 6a y 6b sale como `0.1.7`.
 
@@ -35,13 +36,14 @@ De `docs/plan-fase6b.md` (ajuste 5 de Bruno, 2026-11-28):
 - **Dato (T47, 2026-11-29):** AA `7d2e7bd` contra sí mismo, todo «igual» (B1 2.º 57,7 → 55,4, rangos 53,7–69,9 | 53,6–59,0); la repetición del ABBA de T46 falló en otra fila (B5 2.º, máx. del paso). La fila que falla cambia entre corridas: ruido en los máximos (Bruno, `docs/bench.md`, T46).
 - **Dato (T47, 2026-11-29; dato, no causa):** en la repetición del ABBA de T46 (`ac518eb` contra `7d2e7bd`), las cuatro aperturas de 64–67 s (la 1, 4, 9 y 12) salieron solo con el exe de `ac518eb`; las de `7d2e7bd`, 41–42 s. En el AA de `7d2e7bd` contra sí mismo, ninguna larga (40–42 s).
 
-- **Pendiente del banco (C1 de la fase Interfaz, 2026-12-06; tarea aparte, no ahora):** «Probar: que A y B lleguen a B1–B16 con la misma carga previa y GC forzadas o marcadas (como `r11-tramos-node`)». En el ABBA contra 0.1.7, B1 2.º y B16 por gesto subieron solo en WebView2; Node y Chrome headless dan igual (`docs/bench.md`, C1). Causa supuesta, no probada: la carga previa de S9–S14 y la GC, no el código (como en I2 e I5c). Fuera de las notas de la 0.1.8.
+- **Pendiente del banco (C1 de la fase Interfaz, 2026-12-06; tarea aparte, no ahora):** «Probar: que A y B lleguen a B1–B16 con la misma carga previa y GC forzadas o marcadas (como `r11-tramos-node`)». En el ABBA contra 0.1.7, B1 2.º y B16 por gesto subieron solo en WebView2; Node y Chrome headless dan igual (`docs/bench.md`, C1). Causa supuesta, no probada: la carga previa de S9–S14 y la GC, no el código (como en I2 e I5c). Fuera de las notas de la 0.1.8. **Entra en 6c como T48** (D-6c-3 A, `docs/plan-fase6c.md`).
 
 ## P2 más lento en la netbook con la 0.1.7-alpha.1
 - **Qué:** la app tarda más en abrir (P2): 1226 ms contra 851,8 de 6a (+44 %). Aperturas: 1226 / 1248 / 877. En la PC bajó a 137,6 (6a: 159,4). Datos en `docs/bench.md` (fase 6b, C3).
 - **Causa:** sin investigar.
 - **Cuándo:** después de la fase Interfaz (Bruno, 2026-12-03); en Interfaz, P2 de la netbook se mide al principio y al final, solo informa, para separar su efecto del de la 6b.
 - **Estado (2026-12-06):** la fase Interfaz cerró (sale en 0.1.8). Queda la investigación de P2 en la netbook, como tarea aparte; fuera de las notas de la 0.1.8.
+- **6c (2026-12-07, D-6c-4 A):** solo el diagnóstico, dentro de C2 de `docs/plan-fase6c.md`; el arreglo, si hace falta, es tarea propia.
 
 ## Regulador de continua
 - **Qué:** el regulador de la lista original de la biblioteca 2 (fuentes y transformación); quedó afuera.
@@ -51,10 +53,14 @@ De `docs/plan-fase6b.md` (ajuste 5 de Bruno, 2026-11-28):
 - **Qué:** la EV de la biblioteca 2 es 5/2 sin vías numeradas (D-T40-5 A). La 3/2 va como símbolo propio, no como variante de la 5/2.
 - **Cuándo:** sin fecha (T40, ajuste 4).
 
+## Bobinas AC o DC
+- **Qué:** bobinas AC o DC como en la realidad, más adelante (Bruno, 2026-12-07). En 6c, bobinas, lámparas, bocina, EV y la entrada de la conmutada aceptan las dos corrientes (`docs/plan-fase6c.md`, §2).
+- **Cuándo:** sin fecha.
+
 ## Finales de carrera
 - **Hoy:** NA y NC, accionados con clic.
 - **Fases** (Bruno, 2026-12-04):
-  - **6c:** símbolo conmutado, NA y NC en uno, accionado con clic.
+  - **6c:** símbolo conmutado, NA y NC en uno, accionado con clic. Es T53 de `docs/plan-fase6c.md`: común 11, NC 11-12 y NA 11-14 (D-6c-8 A).
   - **Fluídica:** accionado por la posición del vástago del cilindro (ver «Fluídica»).
   - **Automatización industrial:** accionado por una máquina (carro, puerta, cinta).
 
@@ -64,6 +70,7 @@ De `docs/plan-fase6b.md` (ajuste 5 de Bruno, 2026-11-28):
 
 ## 6b: simular la potencia
 Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (2026-11-28): `docs/plan-fase6b.md`. Variador y arrancador pasan a Automatización; sistemas, secundario condicionado, AC/DC (sensor PNP en continua), sensor alimentado y motor de continua, a 6c (D-6b-17 A).
+- **6c (plan aprobado 2026-12-07, `docs/plan-fase6c.md`):** sistemas en T49, secundario condicionado y primario trifásico en T50, AC/DC en T51 y sensor alimentado en T52. **Quedan afuera** (D-6c-1 A), acá y sin fecha: los pendientes de T44 (polo fundido), T45 (dos cortos) y T46 (relé de fases con N).
 - El motor como carga muestra si gira y en qué sentido (secuencia U-V-W). **Hecho en T43** (2026-11-28).
 - **Limitación conocida de T43, hasta la 6c (D-6b-12 A):** el sentido sale del orden natural de los nombres de fase de todas las fuentes juntas. Con fases de sistemas distintos (L1 de la red y la salida «T1.2V1» de un trafo, por ejemplo), el motor gira si las tres son distintas y el sentido puede no ser el real. No se arregla en 6b: lo corrigen los sistemas por fuente de la 6c (nota (c) de la release 0.1.7).
 - Un clic en el térmico de potencia lo dispara (abre 95-96, cierra 97-98 y corta el mando), con rearme. **Hecho en T44** (2026-11-28), también con el clic en 95-96 o 97-98.
