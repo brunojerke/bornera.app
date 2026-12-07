@@ -42,14 +42,6 @@ El objetivo es que cada cierre deje evidencia real y un registro útil para reto
    - No hacer push, no crear tags y no publicar.
    - Después del commit, correr `git grep -nIP '\x{FFFD}|\x{C3}|\x{C2}|\x{E2}\x{20AC}' HEAD` y comprobar que da vacío, para confirmar lo que quedó guardado y no solo la copia de trabajo.
 
-7. **Actualizar Obsidian**
-   - Para escribir en Obsidian, nunca uses un heredoc sin comillas; usá un script en un archivo o un heredoc entre comillas simples
-   - Ubicar el vault con la variable `BORNERA_VAULT`. Si no existe, preguntar la ruta; no adivinarla.
-   - Actualizar `10 Proyectos/Bornera/Bornera.md` con sesión, errores resueltos y pendientes.
-   - Crear `Decisión - <tema>.md` solo para decisiones nuevas que convenga recordar.
-   - Crear `Medición - <tema> - <equipo>.md` si hubo resultados de banco o netbook.
-   - Las notas van en español.
-
 ## Resumen final
 
 Mantenerlo breve y usar este orden:
