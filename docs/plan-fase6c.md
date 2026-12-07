@@ -67,3 +67,6 @@ Una por sesión; cierran con `bornera-cierre`, humo `tNN-*.mjs`, oráculo y azar
 
 ## 7. Riesgos
 `potRed` deja de ser fijo; un corto en un secundario apagado no cuenta; disparo dentro del punto fijo; unión de sistemas en un orden fijo; «cargas en serie» con el borne común. Sesiones: 9. Push, tags y publicar, con autorización.
+
+## 8. Avance
+- **T48 cerrada (2026-12-07, `docs/plan-T48.md`):** el banco iguala la carga previa por defecto (fría común con el ítem de B, GC forzada por CDP antes de cada corrida, heap informado); `--sin-igualar` repite lo de antes. AA con `f34b39b` contra sí mismo: sin igualar, B1 2.º sube (50,9 → 59,2); igualada, todo igual. Causa supuesta con indicio (AA T48); B16 sin indicio. Filas igualadas no se comparan con las anteriores (`docs/bench.md`, T48). La app no cambió.

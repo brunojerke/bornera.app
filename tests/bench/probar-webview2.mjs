@@ -6,6 +6,14 @@
 // fría, con el calentamiento de T20; las demás calientes), lee «Copiar» y
 // corta el proceso. Las aperturas van en bloques A B B A.
 //
+// La misma carga previa (T48, docs/plan-T48.md): por defecto, la 1.ª
+// corrida (fría) corre en los dos exes el ítem de B, así la caliente de A y
+// la de B llegan a B1–B16 después de las mismas escenas. Antes de cada
+// corrida se fuerza la GC (2× HeapProfiler.collectGarbage por CDP, 1 s de
+// espera). `--sin-igualar` vuelve a lo de antes de T48 (cada exe su ítem en
+// todas, sin GC); para comparar con filas anteriores a T48 hace falta esa
+// opción. En los dos casos se informa el heap usado antes de cada corrida.
+//
 // Juicio (regla D6b-C, docs/plan-fase4.md; compararB.mjs): en cada fila, la
 // mediana de las calientes de A contra la de B. Tiempos: igual a ≤ 1 ms o
 // ±10 %; lentos ±1; B9 el mismo escalón. Las frías se informan y no deciden.
@@ -59,6 +67,7 @@
 //                   S14 máx. ≤ 1 actualización por cuadro; B sin reglas = 0
 //   --bloques=N     bloques ABBA (por defecto 3: 6 aperturas por exe)
 //   --corridas=N    corridas por apertura (por defecto 2: fría y caliente)
+//   --sin-igualar   como antes de T48: sin fría común ni GC forzada
 //   --puerto=N      puerto de depuración (por defecto 9333)
 //   --salida=RUTA   guarda los textos crudos de cada corrida en JSON
 //   --json          imprime el resultado crudo en JSON
@@ -67,7 +76,7 @@
 // toca la hoja ni hace copias de recuperación. No agrega dependencias.
 
 import { existsSync, writeFileSync } from "node:fs";
-import { AVISO_S1_PC_MS, cadenaS4, candidatasS8, cierreS, compararB, desgloseS1, desgloseS6, filasB, filasF, filasS, friasFuera, juzgarF, juzgarP1, juzgarP2, juzgarS, juzgarS6, mediana, metricas, noRegresionP1, noRegresionS, noRegresionS6, noRegresionS7S8, noRegresionS9, paredS5, juzgarS7S8, juzgarS9, juzgarS10, noRegresionS10, traenS10, juzgarS11a, juzgarS11b, noRegresionS11, s11bContraS1, traenS11, juzgarS12, noRegresionS12, s12ContraS6, traenS12, juzgarS13, traenS13 } from "./compararB.mjs";
+import { TOPES_S_PC, arranqueP2, friasCon, planCorridas, resumenHeap, AVISO_S1_PC_MS, cadenaS4, candidatasS8, cierreS, compararB, desgloseS1, desgloseS6, filasB, filasF, filasS, friasFuera, juzgarF, juzgarP1, juzgarP2, juzgarS, juzgarS6, mediana, metricas, noRegresionP1, noRegresionS, noRegresionS6, noRegresionS7S8, noRegresionS9, paredS5, juzgarS7S8, juzgarS9, juzgarS10, noRegresionS10, traenS10, juzgarS11a, juzgarS11b, noRegresionS11, s11bContraS1, traenS11, juzgarS12, noRegresionS12, s12ContraS6, traenS12, juzgarS13, traenS13 } from "./compararB.mjs";
 import { valoresK } from "./factores.mjs";
 import { argumentos, cerrarResultado, conLaApp, esperar, textoResultado, tocarMenu, unDecimal } from "./webview2.mjs";
 
@@ -116,11 +125,32 @@ const items = interfaz
 /** Lo que puede tardar una corrida (con el calentamiento, en la PC, ~35 s). */
 const LIMITE_CORRIDA_MS = 240_000;
 
-/** Una apertura: `corridas` veces el ítem, con el texto de cada una. */
-function unaApertura(exe, item) {
+/** T48: igualar la carga previa (por defecto); `--sin-igualar`, lo de antes. */
+const igualar = !bandera("sin-igualar");
+const plan = planCorridas(items, corridas, igualar);
+
+/**
+ * El heap usado (bytes) antes de una corrida (T48, informa). Igualada, antes
+ * fuerza la GC dos veces y espera 1 s; con `--sin-igualar` solo lo lee.
+ */
+async function heapAntes(pagina) {
+  if (igualar) {
+    await pagina.cdp("HeapProfiler.collectGarbage");
+    await pagina.cdp("HeapProfiler.collectGarbage");
+    await esperar(1000);
+  }
+  const uso = await pagina.cdp("Runtime.getHeapUsage");
+  if (!Number.isFinite(uso?.usedSize)) throw new Error(`No pude leer el heap: ${JSON.stringify(uso)}`);
+  return uso.usedSize;
+}
+
+/** Una apertura: los ítems de `lista` (uno por corrida), con el texto de cada una y el heap de antes. */
+function unaApertura(exe, lista) {
   return conLaApp(exe, puerto, async (pagina) => {
     const textos = [];
-    for (let i = 0; i < corridas; i++) {
+    const heap = [];
+    for (const item of lista) {
+      heap.push(await heapAntes(pagina));
       await tocarMenu(pagina, item);
       const t0 = Date.now();
       let texto = "";
@@ -135,7 +165,7 @@ function unaApertura(exe, item) {
       await cerrarResultado(pagina);
       await esperar(500);
     }
-    return { textos };
+    return { textos, heap };
   });
 }
 
@@ -153,54 +183,59 @@ async function main() {
   const inicio = new Date();
   for (const [n, i] of orden.entries()) {
     const t0 = Date.now();
-    const r = await unaApertura(exes[i], items[i]);
-    aperturas.push({ exe: i === 0 ? "A" : "B", textos: r.textos, recuperar: r.recuperar, hora: new Date().toLocaleTimeString("es-AR") });
+    const r = await unaApertura(exes[i], i === 0 ? plan.A : plan.B);
+    aperturas.push({ exe: i === 0 ? "A" : "B", textos: r.textos, heap: r.heap, recuperar: r.recuperar, hora: new Date().toLocaleTimeString("es-AR") });
     if (!bandera("json")) {
       console.log(
         `apertura ${n + 1}/${orden.length} · ${i === 0 ? "A" : "B"} · ${Math.round((Date.now() - t0) / 1000)} s` +
           (r.recuperar ? " · (salió «Bornera no se cerró bien»: Esc)" : ""),
       );
     }
-    if (opcion("salida")) writeFileSync(opcion("salida"), JSON.stringify({ exes, inicio, aperturas }, null, 2));
+    if (opcion("salida")) writeFileSync(opcion("salida"), JSON.stringify({ exes, igualar, plan, inicio, aperturas }, null, 2));
   }
   const de = (quien, frias) => aperturas.filter((a) => a.exe === quien).flatMap((a) => (frias ? a.textos.slice(0, 1) : a.textos.slice(1)));
   const calientes = compararB(de("B", false), de("A", false));
   const frias = compararB(de("B", false), de("A", true));
   const deFrias = { A: de("A", true), B: de("B", true) };
+  // T48: igualada, la fría de A es el ítem de B y le pueden faltar las filas
+  // propias de A; esas filas salen sin frías (solo informaban).
+  const frA = (...ids) => friasCon(deFrias.A, ids);
+  // P2 es la misma en todas las corridas de una apertura: la 1.ª que la traiga.
+  const p2De = (quien) => aperturas.filter((a) => a.exe === quien).map((a) => a.textos.find((t) => !Number.isNaN(arranqueP2(t))) ?? a.textos[0]);
   const fuera = { A: friasFuera(deFrias.A, de("A", false)), B: friasFuera(deFrias.B, de("B", false)) };
   const f = fase4 ? juzgarF(deFrias.A, de("A", false)) : null;
-  const s = fase5 ? juzgarS(deFrias.A, de("A", false)) : null;
+  const s = fase5 ? juzgarS(frA(...Object.keys(TOPES_S_PC)), de("A", false)) : null;
   const sB = baseFase5 ? juzgarS(deFrias.B, de("B", false), true) : null;
   const regresion = baseFase5 ? noRegresionS(de("B", false), de("A", false)) : null;
   const cierre = s && regresion ? cierreS(s, regresion) : null;
-  const s6 = fase6 ? juzgarS6(deFrias.A, de("A", false)) : null;
+  const s6 = fase6 ? juzgarS6(frA("S6"), de("A", false)) : null;
   const regresionS6 = baseFase6 ? noRegresionS6(de("B", false), de("A", false)) : null;
-  const p2 = fase6 ? juzgarP2(deFrias.A, baseFase6 ? deFrias.B : []) : null;
+  const p2 = fase6 ? juzgarP2(p2De("A"), baseFase6 ? p2De("B") : []) : null;
   // P1 (T38): solo si A la trae (desde T38 «Probar la fase 6» la tiene).
   const conP1 = fase6 && de("A", false).length > 0 && de("A", false).every((t) => filasS(t, "P").has("P1"));
-  const p1 = conP1 ? juzgarP1(deFrias.A, de("A", false)) : null;
+  const p1 = conP1 ? juzgarP1(frA("P1"), de("A", false)) : null;
   const regresionP1 = conP1 && baseFase6 ? noRegresionP1(de("B", false), de("A", false)) : null;
-  const s7s8 = fase6b ? juzgarS7S8(deFrias.A, de("A", false)) : null;
+  const s7s8 = fase6b ? juzgarS7S8(frA("S7", "S8"), de("A", false)) : null;
   const regresionS7S8 = baseFase6b ? noRegresionS7S8(de("B", false), de("A", false)) : null;
   const candidatas = fase6b ? de("A", false).map(candidatasS8) : null;
-  const s9 = interfaz ? juzgarS9(deFrias.A, de("A", false)) : null;
+  const s9 = interfaz ? juzgarS9(frA("S9"), de("A", false)) : null;
   const regresionS9 = baseInterfaz ? noRegresionS9(de("B", false), de("A", false)) : null;
   // S10 (I2): solo si A la trae.
-  const s10 = interfaz && traenS10(de("A", false)) ? juzgarS10(deFrias.A, de("A", false)) : null;
+  const s10 = interfaz && traenS10(de("A", false)) ? juzgarS10(frA("S10"), de("A", false)) : null;
   const regresionS10 = s10 && baseInterfaz && traenS10(de("B", false)) ? noRegresionS10(de("B", false), de("A", false)) : null;
   // S11a y S11b (I4a): solo si A las trae. S11a con la regla de S6; S11b con la de S1, y contra S1 de B (informa).
   const conS11 = interfaz && traenS11(de("A", false));
-  const s11a = conS11 ? juzgarS11a(deFrias.A, de("A", false)) : null;
-  const s11b = conS11 ? juzgarS11b(deFrias.A, de("A", false)) : null;
+  const s11a = conS11 ? juzgarS11a(frA("S11a"), de("A", false)) : null;
+  const s11b = conS11 ? juzgarS11b(frA("S11b"), de("A", false)) : null;
   const s11bS1 = conS11 ? s11bContraS1(de("B", false), de("A", false)) : null;
   const regresionS11 = conS11 && baseInterfaz && traenS11(de("B", false)) ? noRegresionS11(de("B", false), de("A", false)) : null;
   // S12 (I4b): solo si A la trae. La regla de S6 y S12 ≤ 1,5 × S6 de A, que deciden las dos.
   const conS12 = interfaz && traenS12(de("A", false));
-  const s12 = conS12 ? juzgarS12(deFrias.A, de("A", false)) : null;
+  const s12 = conS12 ? juzgarS12(frA("S12"), de("A", false)) : null;
   const s12S6 = conS12 ? s12ContraS6(de("A", false)) : null;
   const regresionS12 = conS12 && baseInterfaz && traenS12(de("B", false)) ? noRegresionS12(de("B", false), de("A", false)) : null;
   // S13 y S14 (I5b2): solo si A las trae; en B (sin reglas) cuentan 0.
-  const s13 = interfaz && traenS13(de("A", false)) ? juzgarS13(deFrias.A, de("A", false)) : null;
+  const s13 = interfaz && traenS13(de("A", false)) ? juzgarS13(frA("S13"), de("A", false)) : null;
   if (s && !bandera("json")) {
     for (const x of s.filas) console.log(`S ${x.id} ${x.nombre}: tope ${fmt(x.tope)} (máx. ${fmt(x.margen)}) · mediana ${fmt(x.mediana)} · máx. ${fmt(x.maximo)} · ${x.pasa ? "pasa" : "NO pasa"} · frías ${x.informan.map(fmt).join(", ")}`);
     const s1 = s.filas.find((x) => x.id === "S1");
@@ -301,12 +336,20 @@ async function main() {
     console.log(`S14 barra de estado por cuadro (I5b2): máx. ≤ ${e.tope} · máx. ${e.maximo} · ${e.pasa ? "pasa" : "NO pasa"} · calientes ${e.deciden.join(", ")} · frías ${e.informan.join(", ")}`);
   } else if (interfaz && !bandera("json")) console.log("S13 y S14: A no las trae (antes de I5b2).");
   if (bandera("json")) {
-    console.log(JSON.stringify({ exes, items, inicio, calientes, frias, fuera, f, s, sB, regresion, cierre, s6, regresionS6, p1, regresionP1, p2, s7s8, regresionS7S8, candidatas, s9, regresionS9, s10, regresionS10, s11a, s11b, s11bS1, regresionS11, s12, s12S6, regresionS12, s13, aperturas }, null, 2));
+    console.log(JSON.stringify({ exes, items, igualar, plan, heap: resumenHeap(aperturas), inicio, calientes, frias, fuera, f, s, sB, regresion, cierre, s6, regresionS6, p1, regresionP1, p2, s7s8, regresionS7S8, candidatas, s9, regresionS9, s10, regresionS10, s11a, s11b, s11bS1, regresionS11, s12, s12S6, regresionS12, s13, aperturas }, null, 2));
     return;
   }
   console.log(`\nA = ${exes[0]}\nB = ${exes[1]}`);
   console.log(`Motor: ${aperturas[0].textos[0].split("\n")[0].split(" · ")[3]}`);
-  console.log(`${bloques} bloques ABBA, ${corridas} corridas por apertura (la 1.ª fría). Mediana de ${de("A", false).length} calientes por exe.\n`);
+  console.log(`${bloques} bloques ABBA, ${corridas} corridas por apertura (la 1.ª fría). Mediana de ${de("A", false).length} calientes por exe.`);
+  console.log(
+    igualar
+      ? `Carga previa igualada (T48): la fría corre «${plan.A[0]}» en A y en B; GC forzada antes de cada corrida.`
+      : "Sin igualar (--sin-igualar, como antes de T48): cada exe corre su ítem en todas, sin GC forzada.",
+  );
+  console.log(`Heap usado antes de cada corrida (MB, ${igualar ? "tras la GC" : "sin GC"}; mediana, rango):`);
+  for (const h of resumenHeap(aperturas)) console.log(`  ${h.exe} corrida ${h.corrida}: ${fmt(h.mediana)} (${fmt(h.min)}–${fmt(h.max)})`);
+  console.log("");
   console.log("| # | Métrica | B (base) | A (HEAD) | Juicio | A fría (informa) |");
   console.log("|---|---|---|---|---|---|");
   for (const [k, f] of calientes.filas.entries()) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compararB, filasB, filasF, friasFuera, juzgar, juzgarF, mediana, metricas } from "./compararB.mjs";
+import { compararB, filasB, filasF, friasCon, friasFuera, juzgar, juzgarF, mediana, metricas, planCorridas, resumenHeap } from "./compararB.mjs";
 
 /** Una tabla de «Copiar» con B1–B16, como la arma la app, con los valores de `celdas`. */
 function tabla(celdas: Record<string, string>): string {
@@ -99,6 +99,55 @@ describe("«Probar la fase 4» (C1): F en la PC y frías con la regla de C4", ()
     expect(friasFuera(frias, calientes)).toEqual([
       { id: "B1", nombre: "1.º", fuera: [48.1], min: 45, max: 47 },
       { id: "B3", nombre: "máx.", fuera: [11.1], min: 9, max: 10 },
+    ]);
+  });
+});
+
+describe("T48: la misma carga previa en B1–B16", () => {
+  const items: [string, string] = ["Probar la fase Interfaz", "Probar la fase 6b"];
+
+  it("igualada, la fría corre en los dos exes el ítem de la base", () => {
+    expect(planCorridas(items, 2, true)).toEqual({
+      A: ["Probar la fase 6b", "Probar la fase Interfaz"],
+      B: ["Probar la fase 6b", "Probar la fase 6b"],
+    });
+    expect(planCorridas(items, 3, true).A).toEqual(["Probar la fase 6b", "Probar la fase Interfaz", "Probar la fase Interfaz"]);
+  });
+
+  it("con --sin-igualar, como antes: cada exe su ítem en todas", () => {
+    expect(planCorridas(items, 2, false)).toEqual({
+      A: ["Probar la fase Interfaz", "Probar la fase Interfaz"],
+      B: ["Probar la fase 6b", "Probar la fase 6b"],
+    });
+  });
+
+  it("con el mismo ítem en los dos, igualar no cambia nada", () => {
+    const mismo: [string, string] = ["Probar la fase Interfaz", "Probar la fase Interfaz"];
+    expect(planCorridas(mismo, 2, true)).toEqual(planCorridas(mismo, 2, false));
+  });
+
+  it("las frías sin las filas propias de A no informan (ni tiran)", () => {
+    const con = tabla({ ...BASE, S9: "3,1 / 3,3 ms", P1: "0,5 / 0,6 ms" });
+    const sin = tabla({ ...BASE, P1: "0,5 / 0,6 ms" });
+    expect(friasCon([con, con], ["S9"])).toEqual([con, con]);
+    expect(friasCon([con, sin], ["S9"])).toEqual([]);
+    expect(friasCon([sin], ["P1"])).toEqual([sin]);
+    expect(friasCon([], ["S9"])).toEqual([]);
+  });
+
+  it("resume el heap de antes de cada corrida, por exe y corrida, en MB", () => {
+    const mb = 1048576;
+    const r = resumenHeap([
+      { exe: "A", heap: [10 * mb, 20 * mb] },
+      { exe: "B", heap: [11 * mb, 12 * mb] },
+      { exe: "A", heap: [12 * mb, 30 * mb] },
+      { exe: "B" },
+    ]);
+    expect(r).toEqual([
+      { exe: "A", corrida: 1, mediana: 11, min: 10, max: 12 },
+      { exe: "A", corrida: 2, mediana: 25, min: 20, max: 30 },
+      { exe: "B", corrida: 1, mediana: 11, min: 11, max: 11 },
+      { exe: "B", corrida: 2, mediana: 12, min: 12, max: 12 },
     ]);
   });
 });

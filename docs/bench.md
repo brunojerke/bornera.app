@@ -19,6 +19,34 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - `npm run bench -- --escena-012` arma las escenas de 100, 500 y 2000 con los 5 símbolos de 0.1.2 (ver T15 en `docs/archivo/bench-historial.md`). Las comparaciones contra 0.1.2 usan esta opción.
 - Al final, el banco mide la copia de recuperación con 2000 + 3030 cables (F1 de T23), con la misma medición que «Medir la copia (F1)». En Chrome es informativa: F1 se juzga en WebView2 (`tests/bench/f1-webview2.mjs`).
 - **Escena oficial nueva desde `codosBanco` (2026-11-22).** La escena con cables (2000 + 3030) se tiende entera como W: 0 conexiones aparentes (antes 10 250) y ningún cable entra por el cuerpo (antes 1670). La usan B1–B14, B16, F1–F3 y S5, `npm run bench` (escenarios con cables), F1 de T23 y los `*-node.mjs`. **Un ABBA de un commit desde este contra uno anterior no compara la misma escena: se juzga con el criterio J-A** (`docs/plan-codosBanco.md`): B15 y S1–S4 con la regla de siempre (son el control); las filas con la escena, solo por su tope en A, y A − B informa.
+- **Desde T48 (2026-12-07), la carga previa va igualada por defecto en `probar-webview2.mjs`.** La 1.ª corrida (la fría) corre el ítem de B en los dos exes, y antes de cada corrida se fuerza la GC (2× `HeapProfiler.collectGarbage` y 1 s de espera). Se informa el heap usado antes de cada corrida. Un ABBA igualado no se compara con las filas de antes de T48: para eso hace falta `--sin-igualar`, que repite lo de antes. Con el mismo ítem en A y en B solo agrega la GC. Las filas mantienen nombre y sentido (`docs/plan-T48.md`).
+
+## Banco con la misma carga previa y GC (fase 6c, T48) — 2026-12-07
+
+**Criterio escrito antes de medir** (`docs/plan-T48.md`, §4): AA en WebView2 con el mismo exe en A y en B, `probar-webview2.mjs --exe=X,X --interfaz` (A corre «Probar la fase Interfaz», B «Probar la fase 6b»), 3 bloques, fría + caliente. X = `bornera-t48.exe`, compilado de `f34b39b` en un worktree temporal con la versión `0.1.8-t48.0` solo para el build (menú de desarrollo); la app no cambia. M1 y M2 en la misma sesión, M1 primero (07:42–07:51 y 07:51–08:00). PC enchufada, «Mejor rendimiento», LegionSpace Performance; sin Edge, Administrador de tareas ni Configuración; 0 `msedge`.
+- **M1** (`--sin-igualar`, como antes de T48, informa): ¿B1 2.º o B16 por gesto «sube»?
+- **M2** (igualada, decide): pasa si ninguna fila de B1–B16 sube con la regla D6b-C. Si M1 sube y M2 pasa: «causa supuesta con indicio»; si M1 no sube: «supuesta, no confirmada».
+
+**Resultado: M2 pasa (nada sube) y M1 reprodujo la suba de B1 2.º → causa supuesta con indicio (AA T48).** B16 no subió en M1, así que para B16 no hay indicio.
+
+| Fila | M1 B | M1 A | Rango M1 B \| A | M1 | M2 B | M2 A | Rango M2 B \| A | M2 |
+|---|---:|---:|---|---|---:|---:|---|---|
+| B1 1.º | 49,6 | 53,7 | 47,7–50,9 \| 51,5–56,8 | igual (+8 %) | 51,9 | 50,9 | 46,1–53,8 \| 47,3–53,4 | igual |
+| B1 2.º | 50,9 | 59,2 | 48,3–52,4 \| 54,5–67,3 | **sube (+16 %)** | 54,3 | 52,9 | 46,8–62,0 \| 47,7–62,0 | igual |
+| B16 por gesto | 9,1 | 9,0 | 8,7–9,1 \| 8,7–9,4 | igual | 10,3 | 10,2 | 10,1–10,7 \| 9,7–11,3 | igual |
+| B15 máx. | 5,9 | 5,7 | 5,6–8,3 \| 5,5–5,9 | igual | 8,9 | 9,1 | 8,8–9,3 \| 8,8–9,5 | igual |
+
+Heap usado antes de cada corrida (MB, mediana y rango de 6 aperturas por exe):
+
+| | Fría A | Fría B | Caliente A | Caliente B |
+|---|---|---|---|---|
+| M1, sin GC | 4,0 | 4,0 | 22,1 (20,8–24,6) | 18,3 (16,3–47,6) |
+| M2, tras la GC | 3,4 | 3,4 | 7,8 (7,8–7,8) | 7,8 (7,8–7,9) |
+
+- En M1, A tiene la misma firma que en C1 contra 0.1.7: la fría de A da B1 2.º mediana 52,4 (cerca de B, 50,9) y la caliente, 59,2. Con la carga igualada (M2) la diferencia desaparece.
+- **La carga previa también cambia los niveles absolutos.** En M2, con la 6b antes en los dos, B15 máx. pasa de ~5,8 a ~9,0, B16 de 9,0 a 10,2 y B1 2.º se abre (46,8–62,0), igual en A y en B. Las frías de B15 (solo el calentamiento) siguen en 5,6–6,6. El heap tras la GC queda igual (7,8 MB) y aun así suben: no es solo memoria viva. Por eso un ABBA igualado no se compara con filas anteriores a T48.
+- El resto pasa en M1 y en M2: S1–S5, S6 17,1 / 17,6, P1 0,5, P2 143,3 / 139,1 (B 140,6 / 139,4), S7, S8 9,3, S9 3,1–3,3, S10 1,6, S11a 51,7 / 54,2, S11b 24,6 / 26,9, S12 14,1 / 13,7, S13 0,1, S14 1, F1–F3. En M2, las frías de A no traen S9–S14 (corren la 6b): esas filas quedan sin frías (`friasCon`).
+- Aperturas: A 47–50 s y B 39–47 s; ninguna larga.
 
 ## Cierre de la fase Interfaz (C1): netbook y PC el mismo día — 2026-12-06
 

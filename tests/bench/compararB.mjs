@@ -739,3 +739,53 @@ export function juzgarS13(frias, calientes) {
   const estado = { tope: TOPE_S14_PC, deciden, maximo: max, informan: s14(frias), pasa: deciden.length > 0 && max <= TOPE_S14_PC };
   return { reglas, estado, pasa: reglas.pasa && estado.pasa };
 }
+
+/**
+ * Qué ítem del menú corre en cada corrida de una apertura (T48, D-T48-1 A).
+ * Sin igualar (`--sin-igualar`, lo de antes de T48), cada exe corre todas las
+ * veces su propio ítem. Igualada (por defecto desde T48), la 1.ª corrida (la
+ * fría) corre en los dos el ítem de la base. Así la caliente de A y la de B
+ * llegan a B1–B16 con la misma carga previa, aunque A tenga filas que B no
+ * tiene (S9–S14 con `--interfaz`). Si los dos ítems son iguales, no cambia nada.
+ * @param {readonly [string, string]} items [ítem de A, ítem de B]
+ * @param {number} corridas corridas por apertura (≥ 2)
+ * @param {boolean} igualar
+ * @returns {{ A: string[], B: string[] }}
+ */
+export function planCorridas(items, corridas, igualar) {
+  const [a, b] = items;
+  const de = (/** @type {string} */ propio) => Array.from({ length: corridas }, (_, i) => (i === 0 && igualar ? b : propio));
+  return { A: de(a), B: de(b) };
+}
+
+/**
+ * Las frías que traen todas las filas `ids` (S… o P…), o ninguna. Igualada
+ * (T48), la fría de A es el ítem de la base y le pueden faltar las filas
+ * propias de A (S9–S14): esas no tienen fría, que solo informaba.
+ * @param {readonly string[]} frias
+ * @param {readonly string[]} ids
+ * @returns {readonly string[]}
+ */
+export function friasCon(frias, ids) {
+  return frias.every((t) => ids.every((id) => filasS(t, id[0]).has(id))) ? frias : [];
+}
+
+/**
+ * El heap usado antes de cada corrida (T48, informa), por exe y por número
+ * de corrida: la mediana, el mínimo y el máximo, en MB.
+ * @param {readonly { exe: string, heap?: readonly number[] }[]} aperturas `heap` en bytes, uno por corrida
+ * @returns {{ exe: string, corrida: number, mediana: number, min: number, max: number }[]}
+ */
+export function resumenHeap(aperturas) {
+  /** @type {Map<string, number[]>} */
+  const grupos = new Map();
+  for (const a of aperturas)
+    for (const [i, bytes] of (a.heap ?? []).entries()) {
+      const k = `${a.exe}\u0000${i}`;
+      grupos.set(k, [...(grupos.get(k) ?? []), bytes / 1048576]);
+    }
+  return [...grupos].map(([k, v]) => {
+    const [exe = "", i = "0"] = k.split("\u0000");
+    return { exe, corrida: Number(i) + 1, mediana: mediana(v), min: Math.min(...v), max: Math.max(...v) };
+  });
+}
