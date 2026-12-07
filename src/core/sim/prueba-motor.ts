@@ -26,6 +26,13 @@
 // I1a: Pausa y Paso con un generador que se frena antes de mover cada bobina
 // (no con datos guardados, como `motor.ts`): Play lo corre entero, un paso lo
 // sigue hasta la próxima bobina y un clic arranca otro.
+// T49: sistemas, con la misma regla de potenciales equiparados pero sin
+// union-find: un grafo con un nodo por sistema y otro por grupo, y una arista
+// por potencial. Un grupo está en corto si tiene dos potenciales de un sistema
+// o si está en un ciclo (dos de sus sistemas se alcanzan sin él); como cada
+// potencial está en una sola red, es lo mismo. Dos en corto son del mismo lazo
+// si están en un ciclo común (ningún nodo, quitado, los separa), y lo que esto
+// junta. Los cables solos, igual, con una red por grupo.
 // Solo lo importan los tests: el código de la app no lo usa.
 import { buscarSimbolo } from "../symbols";
 import { compararEtiquetas, type Netlist } from "./netlist";
@@ -220,12 +227,76 @@ export class SimulacionLenta {
     const distintas = [...new Set(fases)].filter((p): p is number => p !== null).sort((a, b) => a - b);
     if (fases.includes(null) || distintas.length < 3) return "falta";
     const [a, b, c] = distintas as [number, number, number];
+    // T49: las tres de su propio sistema (la unión no cuenta).
+    if (n.sistemaDe[a] !== n.sistemaDe[b] || n.sistemaDe[a] !== n.sistemaDe[c]) return "falta";
     const rotaciones = [
       [a, b, c],
       [b, c, a],
       [c, a, b],
     ];
     return rotaciones.some((x) => x.every((p, k) => p === fases[k])) ? "directa" : "invertida";
+  }
+
+  /**
+   * Sistemas (T49) de unos conjuntos de potenciales (grupos o redes): un nodo
+   * por sistema (0 a S − 1) y otro por conjunto (S en adelante), y una arista
+   * por potencial. `enCorto`: dos potenciales de un sistema, o en un ciclo.
+   * `lazoDe`: el menor conjunto en corto de su lazo (en un ciclo común con él,
+   * y lo que eso junta). `sistemaUnido`: por sistema, el menor de los que
+   * alcanza.
+   */
+  private sistemas(conjuntos: readonly (readonly number[])[]): { enCorto: boolean[]; lazoDe: number[]; sistemaUnido: number[] } {
+    const n = this.n;
+    const S = n.sistemas.length;
+    const vecinos: Set<number>[] = Array.from({ length: S + conjuntos.length }, () => new Set());
+    conjuntos.forEach((ps, c) => {
+      for (const p of ps) {
+        vecinos[n.sistemaDe[p]!]!.add(S + c);
+        vecinos[S + c]!.add(n.sistemaDe[p]!);
+      }
+    });
+    /** Los nodos que alcanza `desde` sin pasar por `sin`. */
+    const alcanza = (desde: number, sin: number): Set<number> => {
+      const vistos = new Set([desde]);
+      const cola = [desde];
+      while (cola.length > 0) {
+        for (const v of vecinos[cola.shift()!]!) {
+          if (v === sin || vistos.has(v)) continue;
+          vistos.add(v);
+          cola.push(v);
+        }
+      }
+      return vistos;
+    };
+    const enCorto = conjuntos.map((ps, c) => {
+      const ss = ps.map((p) => n.sistemaDe[p]!);
+      const distintos = [...new Set(ss)];
+      if (distintos.length < ss.length) return true;
+      return distintos.some((a, i) => {
+        const desde = alcanza(a, S + c);
+        return distintos.some((b, j) => j > i && desde.has(b));
+      });
+    });
+    const sistemaUnido = Array.from({ length: S }, (_, s) => Math.min(...[...alcanza(s, -1)].filter((v) => v < S)));
+    // En un ciclo común: unidos, y ningún otro nodo, quitado, los separa.
+    const cicloComun = (c: number, d: number): boolean => {
+      if (!alcanza(S + c, -1).has(S + d)) return false;
+      for (let v = 0; v < vecinos.length; v++) if (v !== S + c && v !== S + d && !alcanza(S + c, v).has(S + d)) return false;
+      return true;
+    };
+    const lazoDe = conjuntos.map((_, c) => c);
+    const cortos = conjuntos.flatMap((_, c) => (enCorto[c] ? [c] : []));
+    for (let cambio = true; cambio; ) {
+      cambio = false;
+      for (const c of cortos)
+        for (const d of cortos) {
+          if (d >= c || lazoDe[c] === lazoDe[d] || !cicloComun(c, d)) continue;
+          const [viejo, nuevo] = [Math.max(lazoDe[c]!, lazoDe[d]!), Math.min(lazoDe[c]!, lazoDe[d]!)];
+          for (let k = 0; k < lazoDe.length; k++) if (lazoDe[k] === viejo) lazoDe[k] = nuevo;
+          cambio = true;
+        }
+    }
+    return { enCorto, lazoDe, sistemaUnido };
   }
 
   /** Un recálculo con las bobinas quietas. */
@@ -278,18 +349,23 @@ export class SimulacionLenta {
       grupos.push(miembros.sort((a, b) => a - b));
     }
     const potsDe = grupos.map((m) => new Set(m.flatMap((r) => n.redes[r]!.potenciales)));
+    // T49: corto, lazos y sistemas unidos; los de los cables solos (una red por grupo), para el corto por cables.
+    const { enCorto, lazoDe, sistemaUnido } = this.sistemas(potsDe.map((s) => [...s]));
+    const cortoRed = this.sistemas(n.redes.map((x) => x.potenciales)).enCorto;
+    // El potencial del grupo: el menor (una fase, si tiene); null sin potencial o en corto.
     const unico = (r: number): number | null => {
-      const s = potsDe[grupoDe[r]!]!;
-      return s.size === 1 ? [...s][0]! : null;
+      const g = grupoDe[r]!;
+      const s = potsDe[g]!;
+      return s.size === 0 || enCorto[g] ? null : Math.min(...s);
     };
+    const mismoSistema = (p: number, q: number) => sistemaUnido[n.sistemaDe[p]!] === sistemaUnido[n.sistemaDe[q]!];
     const encendidas = n.cargas.map((k) => {
       const pa = unico(k.a);
       const pb = unico(k.b);
-      return pa !== null && pb !== null && pa !== pb && (n.potenciales[pa]!.papel === "fase" || n.potenciales[pb]!.papel === "fase");
+      return pa !== null && pb !== null && pa !== pb && (n.potenciales[pa]!.papel === "fase" || n.potenciales[pb]!.papel === "fase") && mismoSistema(pa, pb);
     });
     const deseado = n.bobinas.map((b) => b.cargas.some((k) => encendidas[k]));
-    const enCorto = potsDe.map((s) => s.size >= 2);
-    const r = { conducen, grupoDe, grupos, potsDe, unico, encendidas, deseado, enCorto };
+    const r = { conducen, grupoDe, grupos, potsDe, unico, encendidas, deseado, enCorto, lazoDe, cortoRed, mismoSistema };
     // Relés de fases (T46): quieren accionar con la secuencia directa.
     for (const x of n.relesFases) deseado.push(this.secuencia(x.redes, r) === "directa");
     return r;
@@ -309,16 +385,24 @@ export class SimulacionLenta {
   private cortar(r: ReturnType<SimulacionLenta["recalcular"]>): { k: number; polos: number[]; lados: number[]; potenciales: number[] }[] | null {
     const n = this.n;
     const elegidas = new Map<number, { k: number; polos: number[]; lados: number[]; potenciales: number[] }>();
-    for (let g = 0; g < r.grupos.length; g++) {
-      if (!r.enCorto[g]) continue;
-      const miembros = r.grupos[g]!;
-      if (miembros.some((red) => n.redes[red]!.potenciales.length >= 2)) return null;
+    // Por lazo (T49): sus grupos se cortan juntos.
+    const lazos = new Map<number, number[]>();
+    r.grupos.forEach((_, g) => {
+      if (!r.enCorto[g]) return;
+      const l = lazos.get(r.lazoDe[g]!) ?? [];
+      l.push(g);
+      lazos.set(r.lazoDe[g]!, l);
+    });
+    for (const delLazo of lazos.values()) {
+      const enLazo = new Set(delLazo);
+      const miembros = delLazo.flatMap((g) => r.grupos[g]!);
+      if (miembros.some((red) => r.cortoRed[red])) return null;
       // Distancias: relajar hasta que nada cambie.
       const dist = new Map<number, number>(miembros.filter((red) => n.redes[red]!.potenciales.length > 0).map((red) => [red, 0]));
       for (let cambio = true; cambio; ) {
         cambio = false;
         n.contactos.forEach((c, j) => {
-          if (!r.conducen[j] || r.grupoDe[c.a] !== g) return;
+          if (!r.conducen[j] || !enLazo.has(r.grupoDe[c.a]!)) return;
           for (const [x, y] of [
             [c.a, c.b],
             [c.b, c.a],
@@ -334,7 +418,7 @@ export class SimulacionLenta {
       const cortan: { k: number; d: number; polos: number[]; lados: number[] }[] = [];
       n.protecciones.forEach((p, k) => {
         if (buscarSimbolo(p.tipo)?.corta !== true) return;
-        const enGrupo = p.polos.map((c, polo) => ({ c, polo })).filter(({ c }) => c >= 0 && r.conducen[c] && r.grupoDe[n.contactos[c]!.a] === g);
+        const enGrupo = p.polos.map((c, polo) => ({ c, polo })).filter(({ c }) => c >= 0 && r.conducen[c] && enLazo.has(r.grupoDe[n.contactos[c]!.a]!));
         if (enGrupo.length === 0) return;
         const d = Math.max(...enGrupo.map(({ c }) => Math.min(dist.get(n.contactos[c]!.a)!, dist.get(n.contactos[c]!.b)!)));
         const fusible = p.clase === "fusible";
@@ -464,7 +548,9 @@ export class SimulacionLenta {
               if (p !== null) otros.add(p);
             }
           }
-          if (otros.size < 2) return;
+          // T49: dos distintos de un mismo sistema (o de dos unidos).
+          const lista = [...otros];
+          if (!lista.some((p, i) => lista.some((q, j) => j > i && r.mismoSistema(p, q)))) return;
           const orden = [...cargas].sort((a, b) => a - b);
           this.avisar({ tipo: "serie", cargas: orden.map((k) => n.cargas[k]!.comp), etiquetas: orden.map((k) => n.cargas[k]!.etiqueta) });
         });

@@ -21,6 +21,24 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - **Escena oficial nueva desde `codosBanco` (2026-11-22).** La escena con cables (2000 + 3030) se tiende entera como W: 0 conexiones aparentes (antes 10 250) y ningún cable entra por el cuerpo (antes 1670). La usan B1–B14, B16, F1–F3 y S5, `npm run bench` (escenarios con cables), F1 de T23 y los `*-node.mjs`. **Un ABBA de un commit desde este contra uno anterior no compara la misma escena: se juzga con el criterio J-A** (`docs/plan-codosBanco.md`): B15 y S1–S4 con la regla de siempre (son el control); las filas con la escena, solo por su tope en A, y A − B informa.
 - **Desde T48 (2026-12-07), la carga previa va igualada por defecto en `probar-webview2.mjs`.** La 1.ª corrida (la fría) corre el ítem de B en los dos exes, y antes de cada corrida se fuerza la GC (2× `HeapProfiler.collectGarbage` y 1 s de espera). Se informa el heap usado antes de cada corrida. Un ABBA igualado no se compara con las filas de antes de T48: para eso hace falta `--sin-igualar`, que repite lo de antes. Con el mismo ítem en A y en B solo agrega la GC. Las filas mantienen nombre y sentido (`docs/plan-T48.md`).
 
+## Sistemas por fuente en Node (fase 6c, T49) — 2026-12-07
+
+**Criterio escrito antes de medir** (`docs/plan-T49.md`, §4): `node tests/bench/simular-node.mjs --base=<worktree de 213af9d>`, el mismo archivo para A y B (cada lado carga el código de su raíz), 3 procesos por lado en orden ABBAAB, 15 vueltas medidas (+5 sin medir). Por ítem, mediana de A ≤ B + máx(1 ms, 10 %); si uno no pasa, decide Bruno. PC, Node. Escenas: S6 2000 + 3519 cables; S8 191 candidatas; «sistemas» 2000 + 2800 cables, 1202 potenciales, 601 sistemas, encendidas 600 → 1000 al apretar los S1.
+
+**Resultado: la 1.ª corrida no pasó en Y1; con el arreglo (opción A de Bruno), la 2.ª pasa los cuatro.**
+
+| Ítem | 1.ª A | 1.ª B | Tope | 1.ª | 2.ª A (por proceso) | 2.ª B (por proceso) | Tope | 2.ª |
+|---|---:|---:|---:|---|---:|---:|---:|---|
+| S6n entrar (S6) | 6,83 | 7,73 | 8,73 | pasa | 6,71 (5,99 \| 6,36 \| 8,04) | 6,50 (5,90 \| 7,84 \| 6,50) | 7,50 | pasa |
+| S8n clic (S8) | 8,48 | 8,47 | 9,47 | pasa | 8,93 (8,63 \| 9,28 \| 8,85) | 8,35 (8,43 \| 8,27 \| 8,29) | 9,35 | pasa |
+| Y1 entrar («sistemas») | 9,54 (8,96 \| 8,55 \| 10,69) | 8,09 | 9,09 | **no pasa** | 9,45 (9,77 \| 11,05 \| 8,08) | 9,32 (10,21 \| 8,16 \| 10,28) | 10,32 | pasa |
+| Y2 apretar 200 S1 | 9,64 | 8,86 | 9,86 | pasa | 10,08 (10,23 \| 10,63 \| 9,44) | 9,32 (9,77 \| 8,45 \| 9,69) | 10,32 | pasa |
+
+- **Antes de tocar el núcleo**, una corrida con el mismo código en los dos lados dio S6n 8,04 / 7,64, S8n 8,37 / 8,59, Y1 8,33 / 9,04 e Y2 8,83 / 8,99 (A / B): pasa.
+- **Causa de Y1 (diagnóstico, no juicio):** A y B intercalados en un mismo proceso, 100 vueltas. `armarNetlist` de «sistemas»: A 8,06, B 6,17 (+1,9 ms); el de S6: 3,60 y 3,57; iniciar el motor: 0,59 y 0,52. La suba era ordenar las 600 etiquetas de sistema con `compararEtiquetas` (y un segundo Map). Numerados por primera aparición en los potenciales, ya ordenados, `armarNetlist` de «sistemas» da A 6,93, B 6,59 (+0,34 ms). El orden queda determinista (test con los cables y los componentes en otro orden) y ningún uso dependía del orden por etiqueta.
+- **Ruido:** entre procesos, Y1 va de 8,1 a 11,1 ms en los dos lados, y la mediana de B subió de 8,09 a 9,32 entre corridas. La 2.ª pasa por la regla fijada; la medida más fina de lo que suma T49 es el +0,34 ms del diagnóstico en un proceso.
+- `--brn`: los 13 `.brn` dan lo mismo en A y en B (entrar y cada pulsador solo).
+
 ## Banco con la misma carga previa y GC (fase 6c, T48) — 2026-12-07
 
 **Criterio escrito antes de medir** (`docs/plan-T48.md`, §4): AA en WebView2 con el mismo exe en A y en B, `probar-webview2.mjs --exe=X,X --interfaz` (A corre «Probar la fase Interfaz», B «Probar la fase 6b»), 3 bloques, fría + caliente. X = `bornera-t48.exe`, compilado de `f34b39b` en un worktree temporal con la versión `0.1.8-t48.0` solo para el build (menú de desarrollo); la app no cambia. M1 y M2 en la misma sesión, M1 primero (07:42–07:51 y 07:51–08:00). PC enchufada, «Mejor rendimiento», LegionSpace Performance; sin Edge, Administrador de tareas ni Configuración; 0 `msedge`.

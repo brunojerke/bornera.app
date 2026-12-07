@@ -17,6 +17,13 @@
 // comparan con el motor sin disparo (`sinDisparo`: ninguna protección corta),
 // que tiene que dar lo mismo que `5aeec6a`; y aparte se exige que, con disparo,
 // cada circuito cambie solo a partir de un paso en que antes se detenía por corto.
+//
+// T49 (sistemas por fuente, D-6c-9 B; docs/plan-T49.md): de los 150 al azar
+// cambian 5, con G o T (7, 69, 75, 89 y 144), y sus huellas se regeneraron:
+// un fusible, un diferencial o contactos que juntan la salida de una G o de un
+// trafo con la red unen sistemas (antes, corto; en el 144 el corto llega
+// después, al juntar L1 y N); una conmutada y una lámpara entre la salida de un
+// trafo y la red ya no encienden. El resto, igual que `5aeec6a`.
 // @ts-expect-error sin el paquete @types/node (como vite.config.js)
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";

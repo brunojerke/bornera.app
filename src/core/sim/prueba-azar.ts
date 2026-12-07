@@ -23,7 +23,7 @@ export interface Armado {
   tope?: number;
 }
 
-export function generar(r: () => number, n: number, conPolos = false, conMando = false, conT40 = false, conT43 = false, conT45 = false, conT46 = false): Armado {
+export function generar(r: () => number, n: number, conPolos = false, conMando = false, conT40 = false, conT43 = false, conT45 = false, conT46 = false, conT49 = false): Armado {
   const entero = (a: number, b: number) => a + Math.floor(r() * (b - a + 1));
   const elegir = <T>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)]!;
   const componentes: Componente[] = [];
@@ -299,6 +299,67 @@ export function generar(r: () => number, n: number, conPolos = false, conMando =
       const c = poner(tipo, elegir(["F5", "F7"]));
       ponerEn(nodos[0], c, tipo === "termico.contacto_nc" ? "95" : "97");
       ponerEn(elegir(nodos), c, tipo === "termico.contacto_nc" ? "96" : "98");
+    }
+  }
+  // Solo en el lote de T49: sistemas. Un trafo T1 y a veces un trifásico T2 y una G conmutada, con el
+  // primario o la entrada en L1-N; cada borne de salida con su nodo. A veces una carga o una bobina en
+  // una salida (entre una fase y el neutro de esa fuente, o de otra o de la red); de 0 a 3 uniones entre
+  // un borne de salida y la red u otra salida, por cable, por un pulsador o por un fusible (la segunda
+  // puede cerrar un lazo); y en T2, a veces un motor con fases de T2 y de la red. Fuera del recorrido de
+  // arriba: los otros lotes no cambian.
+  if (conT49) {
+    type Nodo = { comp: string; borne: string }[];
+    const salidas: { fases: Nodo[]; neutro: Nodo }[] = [];
+    const salida = (id: string, fases: string[], neutro: string) => {
+      const nodo = (borne: string): Nodo => {
+        const x: Nodo = [{ comp: id, borne }];
+        nodos.push(x);
+        return x;
+      };
+      salidas.push({ fases: fases.map(nodo), neutro: nodo(neutro) });
+    };
+    const t1 = poner("transformador.monofasico", "T1");
+    nodos[0]!.push({ comp: t1, borne: "1U1" });
+    nodos[1]!.push({ comp: t1, borne: "1U2" });
+    salida(t1, ["2U1"], "2U2");
+    if (r() < 0.6) {
+      const t2 = poner("transformador.trifasico", "T2");
+      salida(t2, ["2U", "2V", "2W"], "2N");
+    }
+    if (r() < 0.6) {
+      const g = poner("fuente.conmutada", "G1");
+      nodos[0]!.push({ comp: g, borne: "L" });
+      nodos[1]!.push({ comp: g, borne: "N" });
+      salida(g, ["+V"], "-V");
+    }
+    for (const x of salidas) {
+      if (r() >= 0.7) continue;
+      const q = r() < 0.7 ? x : null;
+      const tipo = r() < 0.5 ? "senalizacion.lampara" : "contactor.bobina";
+      const c = poner(tipo, tipo === "contactor.bobina" ? `K${entero(1, bobinas)}` : `H${40 + salidas.indexOf(x)}`);
+      const [b1, b2] = tipo === "contactor.bobina" ? ["A1", "A2"] : ["X1", "X2"];
+      elegir(x.fases).push({ comp: c, borne: b1 });
+      (q ? q.neutro : r() < 0.5 ? nodos[1]! : elegir(elegir(salidas).fases)).push({ comp: c, borne: b2 });
+    }
+    const deSalida = salidas.flatMap((x) => [...x.fases, x.neutro]);
+    for (let i = entero(0, 3); i > 0; i--) {
+      const a = elegir(deSalida);
+      const b = r() < 0.5 ? elegir([nodos[0]!, nodos[1]!]) : elegir(deSalida);
+      const modo = r();
+      if (modo < 0.3) {
+        const sx = poner("pulsador.na", `S${50 + i}`);
+        pulsadores.push(sx);
+        a.push({ comp: sx, borne: "13" });
+        b.push({ comp: sx, borne: "14" });
+      } else if (modo < 0.5) {
+        const f = poner("proteccion.fusible", `F5${i}`);
+        a.push({ comp: f, borne: "1" });
+        b.push({ comp: f, borne: "2" });
+      } else b.push({ ...a[0]! });
+    }
+    if (salidas.length > 1 && salidas[1]!.fases.length === 3 && r() < 0.5) {
+      const m = poner("motor.trifasico", "M49");
+      ["U", "V", "W"].forEach((borne, k) => (r() < 0.3 ? nodos[0]! : salidas[1]!.fases[k]!).push({ comp: m, borne }));
     }
   }
   const cables: Cable[] = [];

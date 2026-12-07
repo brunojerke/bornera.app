@@ -2,7 +2,7 @@
 // da potenciales propios de nombre etiqueta + borne (D-B8, D-B10), siempre
 // activos (D-B2 A); la entrada L-N es carga; el primario trifásico no (D-B11).
 // El límite de D-B9 (una carga entre una fase de una fuente y el neutro de
-// otra enciende) no se fija acá: se resuelve en 6b.
+// otra enciende) lo resuelven los sistemas de T49 (`sistemas.test.ts`).
 import { describe, expect, it } from "vitest";
 import type { Cable, Componente, Hoja } from "../model/documento";
 import { redes } from "../model/redes";
@@ -83,7 +83,7 @@ describe("salida propia: potencial = etiqueta + borne (D-B8, D-B10)", () => {
     expect(potencialesDe(n, "g2", "L")).toEqual([]);
   });
 
-  it("la salida de T1 no se une con la red: 2U1 no es L ni N; cablear 2U1 a L da corto", () => {
+  it("la salida de T1 no se une con la red: 2U1 no es L ni N; 2U1 a L las une (T49) y además 2U2 a N es corto", () => {
     const comps: [string, string, string?][] = [["l", "fuente.fase", "L"], ["n", "fuente.neutro", "N"], ["t1", MONO, "T1"]];
     const n = armarNetlist(circuito(comps, [["l:L", "t1:1U1"], ["n:N", "t1:1U2"]]));
     expect(red(n, "t1", "2U1")).not.toBe(red(n, "l", "L"));
@@ -92,8 +92,10 @@ describe("salida propia: potencial = etiqueta + borne (D-B8, D-B10)", () => {
     expect(potencialesDe(n, "t1", "2U1")).toEqual(["fase T1.2U1"]);
     expect(potencialesDe(n, "t1", "2U2")).toEqual(["neutro T1.2U2"]);
     expect(n.enCorto).toEqual([]);
-    const corto = armarNetlist(circuito(comps, [["l:L", "t1:1U1"], ["n:N", "t1:1U2"], ["t1:2U1", "l:L"]]));
-    expect(corto.enCorto).toEqual([red(corto, "t1", "2U1")]);
+    const unidas = armarNetlist(circuito(comps, [["l:L", "t1:1U1"], ["n:N", "t1:1U2"], ["t1:2U1", "l:L"]]));
+    expect(unidas.enCorto).toEqual([]);
+    const corto = armarNetlist(circuito(comps, [["l:L", "t1:1U1"], ["n:N", "t1:1U2"], ["t1:2U1", "l:L"], ["t1:2U2", "n:N"]]));
+    expect(corto.enCorto).toEqual([red(corto, "t1", "2U1"), red(corto, "t1", "2U2")].sort((a, b) => a - b));
   });
 
   it("trifásico: 2U, 2V y 2W fase y 2N neutro, cada uno su potencial (D-T39-3 A)", () => {

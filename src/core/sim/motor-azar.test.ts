@@ -25,6 +25,8 @@ const SEMILLA_T44 = 44;
 const SEMILLA_T45 = 45;
 /** Lote con relés de fases y de sobrecorriente (T46), con el generador de T45 más su bloque: los otros siete no cambian. */
 const SEMILLA_T46 = 46;
+/** Lote con sistemas (T49): trafos, una G, uniones y lazos, con el generador de T46 más su bloque: los otros ocho no cambian. */
+const SEMILLA_T49 = 49;
 const CIRCUITOS = 200;
 const ACCIONES = 10;
 
@@ -349,6 +351,64 @@ describe("motor contra el cálculo lento, al azar, con relés (T46)", () => {
       if (!s.detenida) casos.estable++;
       const d = s.detenida;
       if (d?.tipo === "oscila" && d.etiquetas.some((e) => netlist.relesFases.some((x) => x.etiqueta === e))) casos.oscilaConRele++;
+    }
+    for (const [caso, veces] of Object.entries(casos)) expect(veces, `el lote no cubre «${caso}»`).toBeGreaterThan(0);
+  });
+});
+
+describe("motor contra el cálculo lento, al azar, con sistemas (T49)", () => {
+  it(`${CIRCUITOS} circuitos con trafos, una G, uniones por cable, pulsador o fusible y lazos, con clics en protecciones, semilla ${SEMILLA_T49}: el mismo resultado en cada paso, y cubre cada caso`, () => {
+    const r = azar(SEMILLA_T49);
+    const casos = { estable: 0, unionPorCable: 0, encendidaUnida: 0, apagadaAislada: 0, cortoLazo: 0, disparoLazo: 0, faltaMezclada: 0 };
+    for (let n = 0; n < CIRCUITOS; n++) {
+      const { hoja, pulsadores, tope } = generar(r, n, true, true, false, true, true, true, true);
+      const netlist = armarNetlist(hoja);
+      const tocables = netlist.protecciones.map((p) => p.comp);
+      const sistemaDe = (p: number | null) => (p === null ? -1 : netlist.sistemaDe[p]!);
+      const deDos = (ps: readonly number[]) => new Set(ps.map((p) => netlist.sistemaDe[p]!)).size >= 2;
+      if (netlist.redes.some((x) => deDos(x.potenciales)) && netlist.enCorto.length === 0) casos.unionPorCable++;
+      let s = iniciar(netlist, tope === undefined ? {} : { tope });
+      const lenta = new SimulacionLenta(netlist, tope);
+      expect(foto(s), `circuito ${n}, al entrar`).toEqual(lenta.foto());
+      const mirar = () => {
+        netlist.cargas.forEach((k, i) => {
+          const pa = s.potencialDeRed[k.a]!;
+          const pb = s.potencialDeRed[k.b]!;
+          if (pa === null || pb === null || pa === pb || sistemaDe(pa) === sistemaDe(pb)) return;
+          if (s.encendidas[i]) casos.encendidaUnida++;
+          else if (netlist.potenciales[pa]!.papel === "fase" || netlist.potenciales[pb]!.papel === "fase") casos.apagadaAislada++;
+        });
+        for (const v of s.nuevos) {
+          if (v.tipo === "corto" && deDos(v.potenciales)) casos.cortoLazo++;
+          if (v.tipo === "disparo_corto" && v.nombres.some((x) => x.includes(".")) && v.nombres.some((x) => !x.includes("."))) casos.disparoLazo++;
+          if (v.tipo === "falta_fase" && v.comp === netlist.motores.find((m) => m.etiqueta === "M49")?.comp) {
+            const m = netlist.motores.find((x) => x.comp === v.comp)!;
+            const fases = m.redes.slice(0, 3).map((x) => (x >= 0 ? s.potencialDeRed[x]! : null));
+            if (fases.every((p) => p !== null && netlist.potenciales[p]!.papel === "fase") && new Set(fases).size === 3) casos.faltaMezclada++;
+          }
+        }
+      };
+      mirar();
+      for (let a = 0; a < 2 * ACCIONES; a++) {
+        if (tocables.length > 0 && r() < 0.3) {
+          const comp = tocables[Math.floor(r() * tocables.length)]!;
+          const toque = { disparo: r() < 0.3, polo: Math.floor(r() * 3) };
+          s = tocar(s, comp, toque);
+          lenta.tocar(comp, toque);
+        } else {
+          const cuales = pulsadores.filter(() => r() < 0.5);
+          if (r() < 0.6) {
+            s = pulsar(s, ...cuales);
+            lenta.pulsar(...cuales);
+          } else {
+            s = soltar(s, ...cuales);
+            lenta.soltar(...cuales);
+          }
+        }
+        expect(foto(s), `circuito ${n}, acción ${a}`).toEqual(lenta.foto());
+        mirar();
+      }
+      if (!s.detenida) casos.estable++;
     }
     for (const [caso, veces] of Object.entries(casos)) expect(veces, `el lote no cubre «${caso}»`).toBeGreaterThan(0);
   });

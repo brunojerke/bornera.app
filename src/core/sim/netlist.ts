@@ -16,10 +16,16 @@
 //   trafos y variac. Cada borne de `salida` da papel del borne más etiqueta +
 //   borne («G1.L+», «T1.2U1»): dos fuentes no se unen entre sí ni con la red,
 //   y una Fase «T1.2U1» es la misma red que esa salida (D-T39-2 A). Siempre
-//   activa: no depende de la entrada (hasta 6b). Sin etiqueta no da
+//   activa: no depende de la entrada (hasta T50). Sin etiqueta no da
 //   potencial (R3 avisa; ajuste 4 B de T39: entra igual a Simular).
-// - Corto por cables (D10-A): una red con dos potenciales o más. Acá solo se
-//   anota (`enCorto`); el motor lo ve en reposo, se detiene y avisa (T30).
+// - Sistemas (T49, D-6c-9 B; `sistemas.ts`): la red es el sistema 0 y cada G
+//   o T con etiqueta, otro (`sistemas`, `sistemaDe`), numerados por primera
+//   aparición en los potenciales. Un potencial es del sistema cuya salida lo
+//   da (una Fase «T1.2U1» es de T1); si no, de la red.
+// - Corto por cables (D10-A, T49): una red que junta dos potenciales no
+//   equiparados de un sistema (o de dos ya unidos), con su lazo; una red con
+//   un potencial de cada uno de dos sistemas los une y no es corto. Acá solo
+//   se anota (`enCorto`); el motor lo ve en reposo, se detiene y avisa (T30).
 // - Contactos (NA o NC, con su accionamiento), uno por polo (T34: los 3 de
 //   un contactor principal, con la etiqueta y el accionamiento del símbolo), y
 //   cargas (bobina, lámpara, bocina; T39: los pares de `cargas`, como la
@@ -57,6 +63,7 @@ import { buscarSimbolo, cargasDe, polosDe, SIMBOLOS, type Accionamiento, type De
 import type { Hoja } from "../model/documento";
 import { normalizarEtiqueta } from "../model/etiquetas";
 import { redes, type BorneRed } from "../model/redes";
+import { unionesPorCables } from "./sistemas";
 
 /** Qué es una fuente: fase o neutro. */
 export type Papel = "fase" | "neutro";
@@ -108,7 +115,7 @@ export interface RedNetlist {
   bornes: BorneRed[];
   /** Ids de sus cables, en el mismo orden. */
   cables: string[];
-  /** Índices en `Netlist.potenciales`, de menor a mayor. Dos o más: corto por cables. */
+  /** Índices en `Netlist.potenciales`, de menor a mayor. Dos o más: corto por cables o unión de sistemas (T49). */
   potenciales: number[];
 }
 
@@ -235,8 +242,12 @@ export interface Netlist {
   potenciales: Potencial[];
   /** Red de cada borne de un símbolo conocido: comp → borne → índice en `redes`. */
   redDeBorne: ReadonlyMap<string, ReadonlyMap<string, number>>;
-  /** Índices de las redes con dos potenciales o más, de menor a mayor (D10-A). */
+  /** Índices de las redes en corto por cables, con su lazo (D10-A, T49), de menor a mayor. */
   enCorto: number[];
+  /** Sistemas (T49): "" (la red) y después las etiquetas de las G y los T que dan potencial, por primera aparición en `potenciales`. Solo se comparan por igualdad: el orden no decide nada. */
+  sistemas: string[];
+  /** Por potencial: su sistema, índice en `sistemas` (T49). */
+  sistemaDe: number[];
   /** En el orden de la hoja y, en cada componente, por polo. */
   contactos: ContactoNetlist[];
   /** En el orden de la hoja. */
@@ -292,17 +303,18 @@ export function compararEtiquetas(a: string, b: string): number {
   return compararTexto(a, b);
 }
 
-/** Una fuente con potencial: el potencial (clave "papel|nombre") y su red por cables. */
+/** Una fuente con potencial: el potencial (clave "papel|nombre"), su red por cables y su sistema ("" la red, T49). */
 interface Fuente {
   clave: string;
   potencial: Potencial;
   red: number;
+  sistema: string;
 }
 
 /** Suma a `fuentes` la de ese papel y nombre, si tiene nombre y red. */
-function sumarFuente(fuentes: Fuente[], papel: Papel, nombre: string, red: number | undefined): void {
+function sumarFuente(fuentes: Fuente[], papel: Papel, nombre: string, red: number | undefined, sistema = ""): void {
   if (nombre === "" || red === undefined) return;
-  fuentes.push({ clave: `${papel}|${nombre}`, potencial: { papel, nombre }, red });
+  fuentes.push({ clave: `${papel}|${nombre}`, potencial: { papel, nombre }, red, sistema });
 }
 
 /** La netlist de una hoja. No cambia la hoja. */
@@ -333,7 +345,7 @@ export function armarNetlist(hoja: Hoja): Netlist {
       const salidaDe = conSalida.salida!;
       for (const b of conSalida.bornes) {
         const p = salidaDe[b.nombre];
-        if (p) sumarFuente(fuentes, p, `${etiqueta}.${b.nombre}`, delComp?.get(b.nombre));
+        if (p) sumarFuente(fuentes, p, `${etiqueta}.${b.nombre}`, delComp?.get(b.nombre), etiqueta);
       }
       continue;
     }
@@ -360,6 +372,26 @@ export function armarNetlist(hoja: Hoja): Netlist {
   });
   const potenciales = claves.map((k) => unicos.get(k)!);
   const indicePotencial = new Map(claves.map((k, i) => [k, i]));
+
+  // Sistemas (T49): el de la salida que da el potencial; si ninguna lo da, la
+  // red. Se numeran por primera aparición en los potenciales ya ordenados, que
+  // no dependen del orden de los cables ni de los componentes: el mismo `.brn`
+  // da siempre el mismo orden. No se ordenan las etiquetas: con 600 G y T eso
+  // costaba más de 1 ms al entrar a Simular (ABBA de T49, Y1).
+  const sistemaClave = new Map<string, string>();
+  for (const f of fuentes) if (f.sistema !== "") sistemaClave.set(f.clave, f.sistema);
+  const sistemas = [""];
+  const indiceSistema = new Map<string, number>([["", 0]]);
+  const sistemaDe = claves.map((k) => {
+    const s = sistemaClave.get(k) ?? "";
+    let i = indiceSistema.get(s);
+    if (i === undefined) {
+      i = sistemas.length;
+      sistemas.push(s);
+      indiceSistema.set(s, i);
+    }
+    return i;
+  });
 
   // Etiquetas de red: union-find sobre las redes por cables, por potencial.
   const padre = porCables.map((_, i) => i);
@@ -403,11 +435,12 @@ export function armarNetlist(hoja: Hoja): Netlist {
     const p = indicePotencial.get(f.clave)!;
     if (!red.potenciales.includes(p)) red.potenciales.push(p);
   }
-  const enCorto: number[] = [];
-  salida.forEach((r, i) => {
-    r.potenciales.sort((x, y) => x - y);
-    if (r.potenciales.length >= 2) enCorto.push(i);
-  });
+  for (const r of salida) r.potenciales.sort((x, y) => x - y);
+  const { enLazo: enCorto } = unionesPorCables(
+    salida.map((r) => r.potenciales),
+    Int32Array.from(sistemaDe),
+    sistemas.length,
+  );
 
   const redDeBorne = new Map<string, Map<string, number>>();
   for (const [comp, delComp] of redCables) redDeBorne.set(comp, new Map([...delComp].map(([b, i]) => [b, indiceDe[i]!])));
@@ -507,5 +540,5 @@ export function armarNetlist(hoja: Hoja): Netlist {
     }
   }
 
-  return { redes: salida, potenciales, redDeBorne, enCorto, contactos, cargas, bobinas, valvulas, motores, protecciones, relesFases };
+  return { redes: salida, potenciales, redDeBorne, enCorto, sistemas, sistemaDe, contactos, cargas, bobinas, valvulas, motores, protecciones, relesFases };
 }
