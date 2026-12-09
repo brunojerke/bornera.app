@@ -97,30 +97,31 @@ describe("biblioteca 2: armado", () => {
 
 describe("biblioteca 2: Simular (sección 0)", () => {
   // T51 (D-6c-6 A): el circuito queda como está. B1 es de continua y T1 da alterna: B1 no enciende y avisa
-  // al entrar. Hasta T52 el sensor conmuta sin alimentación, así que el clic sigue encendiendo K1, Y1 y M1.
+  // al entrar. Desde T52 el sensor conmuta solo alimentado: el clic en B1 no enciende nada y vuelve a dar
+  // el aviso de T51, que es la causa (D-T52-3 A), no «sin alimentación».
   const AVISO_B1 = "B1 es de continua: no anda con alterna";
 
-  it("en reposo nada; B1 no enciende y avisa (T51); clic en B1 enciende K1, Y1 y M1 sin otro aviso; otro clic lo apaga", () => {
+  it("en reposo nada; B1 no enciende y avisa (T51); desde T52 el clic en B1 no conmuta: K1, Y1 y M1 apagados y otra vez el aviso de T51", () => {
     let { s, comp } = entrar();
     expect(s.detenida).toBeNull();
     expect(s.avisos.map(textoAvisoSim)).toEqual([AVISO_B1]);
     expect(tres(s, comp)).toEqual([false, false, false]);
     expect(encendido(s, comp.b1)).toBe(false);
     s = pulsar(s, comp.b1);
-    expect([...tres(s, comp), posicion(s, comp.y1)]).toEqual([true, true, true, true]);
-    expect(s.nuevos).toEqual([]);
+    expect([...tres(s, comp), posicion(s, comp.y1)]).toEqual([false, false, false, false]);
+    expect(s.nuevos.map(textoAvisoSim)).toEqual([AVISO_B1]);
     s = soltar(s, comp.b1);
     expect([...tres(s, comp), posicion(s, comp.y1)]).toEqual([false, false, false, false]);
-    expect([s.avisos.map(textoAvisoSim), s.detenida]).toEqual([[AVISO_B1], null]);
+    expect([s.avisos.map(textoAvisoSim), s.detenida]).toEqual([[AVISO_B1, AVISO_B1], null]);
   });
 
-  it("el presostato B2 (NC) corta: con B1 accionado, pulsar B2 apaga los tres y soltarlo los vuelve a encender", () => {
+  it("el presostato B2 (NC): con B1 accionado (sin conmutar, T52) no hay nada que cortar; los tres siguen apagados", () => {
     let { s, comp } = entrar();
     s = pulsar(s, comp.b1);
     s = pulsar(s, comp.b2);
     expect(tres(s, comp)).toEqual([false, false, false]);
     s = soltar(s, comp.b2);
-    expect(tres(s, comp)).toEqual([true, true, true]);
-    expect(s.avisos.map(textoAvisoSim)).toEqual([AVISO_B1]);
+    expect(tres(s, comp)).toEqual([false, false, false]);
+    expect(s.avisos.map(textoAvisoSim)).toEqual([AVISO_B1, AVISO_B1]);
   });
 });

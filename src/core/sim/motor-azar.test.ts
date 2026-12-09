@@ -5,7 +5,7 @@
 // (estable con algo prendido, carrera, cargas en serie, oscila, tope y corto).
 import { describe, expect, it } from "vitest";
 import { buscarSimbolo } from "../symbols";
-import { accionDe, diagnosticoSistemas, iniciar, pulsar, soltar, tocar, type Simulacion } from "./motor";
+import { accionDe, diagnosticoSistemas, iniciar, pulsar, sensores, soltar, tocar, type Simulacion } from "./motor";
 import { armarNetlist } from "./netlist";
 import { azar, generar } from "./prueba-azar";
 import { SimulacionLenta } from "./prueba-motor";
@@ -31,6 +31,8 @@ const SEMILLA_T49 = 49;
 const SEMILLA_T50 = 50;
 /** Lote con corriente (T51): G de continua, conmutada y monos, cargas de una o de las dos, uniones; solo su bloque: los otros diez no cambian. */
 const SEMILLA_T51 = 51;
+/** Lote con sensores alimentados (T52): G de continua y a veces un mono, PNP al derecho, al revés, por su BK, con BU suelto o por NC; solo su bloque: los otros once no cambian. */
+const SEMILLA_T52 = 52;
 const CIRCUITOS = 200;
 const ACCIONES = 10;
 
@@ -44,6 +46,7 @@ function foto(s: Simulacion) {
     potencialDeRed: [...s.potencialDeRed],
     giros: [...s.giros],
     fases: [...s.fases],
+    sensores: [...s.sensores],
     alimentados: [...s.alimentados],
     protecciones: [...s.protecciones].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
     fundidos: [...s.fundidos].flatMap(([c, polos]) => [...polos].map((p) => `${c}|${p}`)).sort(),
@@ -235,7 +238,7 @@ describe("motor contra el cálculo lento, al azar, con mando y protecciones (T36
         if (!s.detenida && protecciones.some((i) => s.potencialDeRed[netlist.contactos[i]!.a] !== null)) casos.proteccionConTension++;
       }
       if (!s.detenida) casos.estable++;
-      for (const v of s.avisos) if (v.tipo !== "dos_bobinas" && v.tipo !== "falta_fase" && v.tipo !== "disparo" && v.tipo !== "fundido" && v.tipo !== "disparo_corto" && v.tipo !== "rele_fases" && v.tipo !== "corriente") casos[v.tipo]++;
+      for (const v of s.avisos) if (v.tipo !== "dos_bobinas" && v.tipo !== "falta_fase" && v.tipo !== "disparo" && v.tipo !== "fundido" && v.tipo !== "disparo_corto" && v.tipo !== "rele_fases" && v.tipo !== "corriente" && v.tipo !== "sin_alimentacion") casos[v.tipo]++;
     }
     for (const [caso, veces] of Object.entries(casos)) expect(veces, `el lote no cubre «${caso}»`).toBeGreaterThan(0);
   });
@@ -528,6 +531,45 @@ describe("motor contra el cálculo lento, al azar, con corriente (T51)", () => {
   });
 });
 
+describe("motor contra el cálculo lento, al azar, con sensores alimentados (T52)", () => {
+  it(`${CIRCUITOS} circuitos con PNP en una G y en un mono, al derecho, al revés o por su BK, con BU suelto, por un pulsador NC o por un NC de su K, semilla ${SEMILLA_T52}: el mismo resultado en cada paso, y cubre cada caso`, () => {
+    const r = azar(SEMILLA_T52);
+    const casos = { estable: 0, conmuta: 0, sinAlimentacion: 0, corrienteAlAccionar: 0, oscilaConSensor: 0, abreSinSoltar: 0, cierraSinClic: 0 };
+    for (let n = 0; n < CIRCUITOS; n++) {
+      const { hoja, pulsadores, tope } = generar(r, n, false, false, false, false, false, false, false, false, false, true);
+      const netlist = armarNetlist(hoja);
+      const sens = sensores(netlist);
+      let s = iniciar(netlist, tope === undefined ? {} : { tope });
+      const lenta = new SimulacionLenta(netlist, tope);
+      expect(foto(s), `circuito ${n}, al entrar`).toEqual(lenta.foto());
+      for (let a = 0; a < ACCIONES; a++) {
+        const antes = s;
+        const cuales = pulsadores.filter(() => r() < 0.5);
+        if (r() < 0.6) {
+          s = pulsar(s, ...cuales);
+          lenta.pulsar(...cuales);
+        } else {
+          s = soltar(s, ...cuales);
+          lenta.soltar(...cuales);
+        }
+        expect(foto(s), `circuito ${n}, acción ${a}`).toEqual(lenta.foto());
+        if (s.sensores.some((x) => x)) casos.conmuta++;
+        if (s.nuevos.some((v) => v.tipo === "sin_alimentacion")) casos.sinAlimentacion++;
+        if (s.nuevos.some((v) => v.tipo === "corriente" && !antes.pulsados.has(v.comp) && s.pulsados.has(v.comp))) casos.corrienteAlAccionar++;
+        const d = s.detenida;
+        if (d?.tipo === "oscila" && sens.some((x) => x.etiqueta !== "" && d.etiquetas.includes(x.etiqueta))) casos.oscilaConSensor++;
+        sens.forEach((x, i) => {
+          if (!antes.pulsados.has(x.comp) || !s.pulsados.has(x.comp) || antes.detenida) return;
+          if (antes.sensores[i] && !s.sensores[i]) casos.abreSinSoltar++;
+          if (!antes.sensores[i] && s.sensores[i]) casos.cierraSinClic++;
+        });
+      }
+      if (!s.detenida) casos.estable++;
+    }
+    for (const [caso, veces] of Object.entries(casos)) expect(veces, `el lote no cubre «${caso}»`).toBeGreaterThan(0);
+  });
+});
+
 describe("motor contra el cálculo lento, al azar, con polos (T34)", () => {
   it(`${CIRCUITOS} circuitos con trifásica y principales, semilla ${SEMILLA_POLOS}: el mismo resultado en cada paso, y cubre cada caso`, () => {
     const r = azar(SEMILLA_POLOS);
@@ -553,7 +595,7 @@ describe("motor contra el cálculo lento, al azar, con polos (T34)", () => {
         if (!s.detenida && principales.some((i) => s.conducen[i])) casos.polosCerrados++;
       }
       if (!s.detenida) casos.estable++;
-      for (const v of s.avisos) if (v.tipo !== "dos_bobinas" && v.tipo !== "falta_fase" && v.tipo !== "disparo" && v.tipo !== "fundido" && v.tipo !== "disparo_corto" && v.tipo !== "rele_fases" && v.tipo !== "corriente") casos[v.tipo]++;
+      for (const v of s.avisos) if (v.tipo !== "dos_bobinas" && v.tipo !== "falta_fase" && v.tipo !== "disparo" && v.tipo !== "fundido" && v.tipo !== "disparo_corto" && v.tipo !== "rele_fases" && v.tipo !== "corriente" && v.tipo !== "sin_alimentacion") casos[v.tipo]++;
       const d = s.detenida;
       if (d?.tipo === "corto" && d.potenciales.filter((p) => /^L[123]$/.test(netlist.potenciales[p]!.nombre)).length >= 2) casos.cortoEntreFases++;
     }
@@ -584,7 +626,7 @@ describe("motor contra el cálculo lento, al azar (ajuste 7)", () => {
         if (s.encendidas.some((x) => x)) casos.encendida++;
       }
       if (!s.detenida) casos.estable++;
-      for (const v of s.avisos) if (v.tipo !== "dos_bobinas" && v.tipo !== "falta_fase" && v.tipo !== "disparo" && v.tipo !== "fundido" && v.tipo !== "disparo_corto" && v.tipo !== "rele_fases" && v.tipo !== "corriente") casos[v.tipo]++;
+      for (const v of s.avisos) if (v.tipo !== "dos_bobinas" && v.tipo !== "falta_fase" && v.tipo !== "disparo" && v.tipo !== "fundido" && v.tipo !== "disparo_corto" && v.tipo !== "rele_fases" && v.tipo !== "corriente" && v.tipo !== "sin_alimentacion") casos[v.tipo]++;
     }
     for (const [caso, veces] of Object.entries(casos)) expect(veces, `el lote no cubre «${caso}»`).toBeGreaterThan(0);
   });

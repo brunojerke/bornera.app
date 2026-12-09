@@ -121,6 +121,20 @@
 //   siempre y disparado acciona sus 11-14 y 11-12. Los contactos 11-14 y
 //   11-12 con la etiqueta de otra cosa (una K, un térmico), como los 95-96 y
 //   97-98 con la de un relé, quedan en reposo (ajuste 1).
+// - Sensor PNP (T52; D-6c-6 A, D-T52-1 a 3 A/B, docs/plan-T52.md): un
+//   contacto a mano cuyo componente tiene una carga con un borne del polo
+//   (`enPolo`: la BN-BU). Conduce accionado y con BN-BU encendida (la regla
+//   de las cargas, T50 y T51, más la polaridad: en continua el + es fase y el −
+//   neutro, y el PNP pide BN en fase y BU en neutro; al revés no enciende).
+//   Cada sensor es un elemento del estado de la iteración, después de las
+//   bobinas y los relés de fases: «conduce», que quiere ser accionado y
+//   alimentado en cada cálculo, como el relé de fases. Al accionarlo arranca
+//   con la alimentación del último cálculo y al soltarlo, abierto (D-T52-2
+//   A): conmuta en el mismo cálculo, como un pulsador; si eso lo deja sin
+//   alimentación, la iteración lo abre (con un NC de K1 en BU que él activa,
+//   oscila). Accionado sin conducir en un estado estable avisa al pasar, como
+//   la falta de fase: «B1 no conmuta: sin alimentación»; si su carga rechaza
+//   la corriente (en alterna), el de corriente de T51 en su lugar (D-T52-3 A).
 // - Pausa y Paso (I1a; D1, D5 B, D6, D7 y D9 A, D-I1a-1 A, docs/plan-I1a.md):
 //   la iteración son dos funciones. `mirar` recalcula y ve qué bobinas tienen
 //   que cambiar, con todo lo que eso trae (carrera, corto y su disparo,
@@ -166,6 +180,8 @@ export type AvisoSim =
    * las dos). `etiqueta` normalizada, "" sin etiqueta. Avisa en cada paso a ese estado, como la falta de fase.
    */
   | { readonly tipo: "corriente"; readonly comp: string; readonly etiqueta: string; readonly acepta: Corriente; readonly llega: Corriente | "mixta" }
+  /** Sensor accionado que no conduce por falta de alimentación (T52); `etiqueta` normalizada, "" sin etiqueta. Avisa en cada paso a ese estado. */
+  | { readonly tipo: "sin_alimentacion"; readonly comp: string; readonly etiqueta: string }
   /** Protección disparada con un clic (T44): el térmico y el guardamotor (sobrecarga) y el diferencial (su «T»). Avisa cada vez. */
   | { readonly tipo: "disparo"; readonly comp: string; readonly etiqueta: string; readonly clase: Extract<ClaseProteccion, "termico" | "guardamotor" | "diferencial" | "sobrecorriente"> }
   /** Relé de control de fases (T46) con falta de fase o con la secuencia invertida; `etiqueta` normalizada, "" sin etiqueta. Avisa en cada paso a ese estado. */
@@ -225,6 +241,10 @@ export interface Simulacion {
   readonly fases: readonly boolean[];
   /** Por relé: su estado en el último estado estable (interno: 0 sin fases, 1 bien, −1 invertida, `FALTA`; el aviso sale al pasar). */
   readonly estadoFases: readonly number[];
+  /** Por sensor de `sensores(netlist)` (T52): conduce (accionado y alimentado). */
+  readonly sensores: readonly boolean[];
+  /** Por sensor (T52): accionado sin conducir en el último estado estable (interno, como `faltas`: el aviso sale al pasar). */
+  readonly sinAlimentar: readonly boolean[];
   /** Protecciones abiertas o disparadas (T44), por id; sin entrada, cerrada. */
   readonly protecciones: ReadonlyMap<string, EstadoProteccion>;
   /** Polos fundidos de los fusibles (T44), por id: índices en `polosDe`. */
@@ -236,7 +256,7 @@ export interface Simulacion {
   readonly pausada: boolean;
   /** Solo en Pausa con bobinas esperando (I1a, interno): lo que la iteración recuerda hasta el próximo paso. */
   readonly enCurso: Recorrido | null;
-  /** Todos los de esta entrada a Simular, en el orden en que salieron; sin repetir, salvo la falta de fase (T43), el disparo y el fundido (T44), el disparo por corto (T45) y la corriente (T51). */
+  /** Todos los de esta entrada a Simular, en el orden en que salieron; sin repetir, salvo la falta de fase (T43), el disparo y el fundido (T44), el disparo por corto (T45), la corriente (T51) y el sensor sin alimentación (T52). */
   readonly avisos: readonly AvisoSim[];
   /** Los que sumó la última operación (entrar, pulsar, soltar, tocar, paso o reanudar). */
   readonly nuevos: readonly AvisoSim[];
@@ -328,16 +348,24 @@ interface Pre {
    * Por contacto: 0 a mano (pulsado), 1 por bobina (`bobinaDe`), 2 en reposo, 3
    * protección (cerrada salvo `forzado`, T36 y T44), 4 contacto del térmico o
    * del relé de sobrecorriente de su etiqueta (accionado con `forzado`, T44 y
-   * T46), 5 contacto del relé de fases de su etiqueta (T46).
+   * T46), 5 contacto del relé de fases de su etiqueta (T46), 6 sensor (T52:
+   * accionado y alimentado, su elemento del estado).
    */
   modo: Int8Array;
   /**
-   * Por contacto con modo 1 o 5: índice en el estado de la iteración (las
-   * bobinas de `netlist.bobinas` y, después, los relés de `netlist.relesFases`).
+   * Por contacto con modo 1, 5 o 6: índice en el estado de la iteración (las
+   * bobinas de `netlist.bobinas`, los relés de `netlist.relesFases` y,
+   * después, los sensores, T52).
    */
   bobinaDe: Int32Array;
-  /** Por elemento del estado de la iteración (bobinas y relés de fases, T46): su lugar en el orden natural de etiquetas. */
+  /** Los sensores (T52), en el orden de su primer polo en `netlist.contactos`. */
+  sensores: SensorSim[];
+  /** Por id de sensor: su índice en `sensores`. */
+  sensorDe: Map<string, number>;
+  /** Por elemento del estado de la iteración (bobinas, relés de fases, T46, y sensores, T52): su lugar en el orden natural de etiquetas. */
   rango: Int32Array;
+  /** Los elementos del estado de la iteración en el orden natural de etiquetas (la inversa de `rango`): `mirar` los recorre así sin ordenar en cada cálculo (T52). */
+  porRango: Int32Array;
   /** Por elemento del estado de la iteración: su etiqueta. */
   etiquetas: string[];
   /** Ids de los contactos a mano. */
@@ -360,6 +388,17 @@ interface Pre {
   ceros: Uint8Array;
   /** Las protecciones que cortan un corto (T45, `corta` de su definición): índices en `netlist.protecciones`. */
   cortan: number[];
+}
+
+/** Un sensor PNP (T52): un contacto a mano con su carga BN-BU. */
+export interface SensorSim {
+  readonly comp: string;
+  /** Etiqueta normalizada ("" sin etiqueta). */
+  readonly etiqueta: string;
+  /** Su carga BN-BU: índice en `netlist.cargas`. */
+  readonly carga: number;
+  /** El borne del polo (BN) es el `a` de la carga. */
+  readonly bnEnA: boolean;
 }
 
 const CACHE = new WeakMap<Netlist, Pre>();
@@ -409,15 +448,39 @@ function preparar(n: Netlist): Pre {
   n.relesFases.forEach((r, k) => {
     if (r.etiqueta !== "") faseDe.set(r.etiqueta, B + k);
   });
-  const etiquetas = [...n.bobinas.map((b) => b.etiqueta), ...n.relesFases.map((r) => r.etiqueta)];
+  // Sensores (T52): un contacto a mano cuyo componente tiene una carga con un borne del polo (la BN-BU); van
+  // en el estado de la iteración después de los relés de fases.
+  const F = n.relesFases.length;
+  const cargaDelPolo = new Map<string, number>();
+  n.cargas.forEach((k, i) => {
+    if ((k.enPolo[0] || k.enPolo[1]) && !cargaDelPolo.has(k.comp)) cargaDelPolo.set(k.comp, i);
+  });
+  const sensores: SensorSim[] = [];
+  const sensorDe = new Map<string, number>();
+  if (cargaDelPolo.size > 0) {
+    for (const c of n.contactos) {
+      if (c.accionamiento !== "manual_momentaneo" && c.accionamiento !== "manual_enclavado") continue;
+      const k = cargaDelPolo.get(c.comp);
+      if (k === undefined || sensorDe.has(c.comp)) continue;
+      sensorDe.set(c.comp, sensores.length);
+      sensores.push({ comp: c.comp, etiqueta: c.etiqueta, carga: k, bnEnA: n.cargas[k]!.enPolo[0] });
+    }
+  }
+  const etiquetas = [...n.bobinas.map((b) => b.etiqueta), ...n.relesFases.map((r) => r.etiqueta), ...sensores.map((s) => s.etiqueta)];
   const rango = new Int32Array(etiquetas.length);
+  const porRango = new Int32Array(etiquetas.length);
   etiquetas
     .map((_, g) => g)
     .sort((x, y) => compararEtiquetas(etiquetas[x]!, etiquetas[y]!) || x - y)
-    .forEach((g, i) => (rango[g] = i));
+    .forEach((g, i) => {
+      rango[g] = i;
+      porRango[i] = g;
+    });
   n.contactos.forEach((c, i) => {
     if (c.accionamiento === "manual_momentaneo" || c.accionamiento === "manual_enclavado") {
-      modo[i] = 0;
+      const s = sensorDe.get(c.comp);
+      modo[i] = s === undefined ? 0 : 6;
+      if (s !== undefined) bobinaDe[i] = B + F + s;
       pulsables.add(c.comp);
       if (c.accionamiento === "manual_enclavado") enclavados.add(c.comp);
     } else if (c.accionamiento === null) {
@@ -465,7 +528,7 @@ function preparar(n: Netlist): Pre {
 
   const ceros = new Uint8Array(n.contactos.length);
   const cortan = n.protecciones.flatMap((p, k) => (buscarSimbolo(p.tipo)?.corta === true ? [k] : []));
-  const pre: Pre = { base, cond, unos, signos, sistemaDe, variosSistemas, esFase, faseCorr, rechaza, revisar, modo, bobinaDe, rango, etiquetas, pulsables, enclavados, cargaBobina, cargasEnRed, contactosEnRed, otrosEnRed, objetivo, contactosTermico, ceros, cortan };
+  const pre: Pre = { base, cond, unos, signos, sistemaDe, variosSistemas, esFase, faseCorr, rechaza, revisar, modo, bobinaDe, sensores, sensorDe, rango, porRango, etiquetas, pulsables, enclavados, cargaBobina, cargasEnRed, contactosEnRed, otrosEnRed, objetivo, contactosTermico, ceros, cortan };
   CACHE.set(n, pre);
   return pre;
 }
@@ -846,7 +909,8 @@ function calcular(n: Netlist, pre: Pre, pulsados: ReadonlySet<string>, tension: 
 
   const conducen = n.contactos.map((c, i) => {
     const m = pre.modo[i]!;
-    const activo = m === 0 ? pulsados.has(c.comp) : m === 1 || m === 5 ? tension[pre.bobinaDe[i]!]! : m === 3 ? forzado[i] === 0 : m === 4 && forzado[i] === 1;
+    const activo =
+      m === 0 ? pulsados.has(c.comp) : m === 1 || m === 5 ? tension[pre.bobinaDe[i]!]! : m === 3 ? forzado[i] === 0 : m === 4 ? forzado[i] === 1 : m === 6 && tension[pre.bobinaDe[i]!]! && pulsados.has(c.comp);
     const conduce = c.na ? activo : !activo;
     if (conduce) {
       const ra = buscar(c.a);
@@ -911,7 +975,23 @@ function calcular(n: Netlist, pre: Pre, pulsados: ReadonlySet<string>, tension: 
   const calc: Calculo = { conducen, raiz, potG, encendidas, deseado, corto: st.enCorto !== null, sis, lazo: st.lazo, activo, signo, rechazos, potRed: base.potRed, cortoRed: base.cortoRed };
   // Relés de fases (T46): accionado con las fases bien (con el signo de su sistema, T50).
   const B = n.bobinas.length;
-  for (let k = 0; k < n.relesFases.length; k++) deseado[B + k] = secuenciaDe(n.relesFases[k]!.redes, pre, raiz, potG, signo) === 1;
+  const F = n.relesFases.length;
+  for (let k = 0; k < F; k++) deseado[B + k] = secuenciaDe(n.relesFases[k]!.redes, pre, raiz, potG, signo) === 1;
+  // Sensores (T52): la polaridad (BN en fase y BU en neutro; después de la corriente, así el aviso de T51
+  // no cambia) y, accionado y alimentado, quiere conducir.
+  const sens = pre.sensores;
+  for (let s = 0; s < sens.length; s++) {
+    const x = sens[s]!;
+    if (encendidas[x.carga]) {
+      const k = n.cargas[x.carga]!;
+      const pa = potG[raiz[k.a]!]!;
+      const pb = potG[raiz[k.b]!]!;
+      const bn = x.bnEnA ? pa : pb;
+      const bu = x.bnEnA ? pb : pa;
+      if (!pre.esFase[bn]! || pre.esFase[bu]!) encendidas[x.carga] = false;
+    }
+    deseado[B + F + s] = encendidas[x.carga]! && pulsados.has(x.comp);
+  }
   return calc;
 }
 
@@ -1182,6 +1262,8 @@ function claveAviso(a: AvisoSim): string {
       return `falta_fase\u0000${a.comp}`;
     case "corriente":
       return `corriente\u0000${a.comp}`;
+    case "sin_alimentacion":
+      return `sin_alimentacion\u0000${a.comp}`;
     case "disparo":
       return `disparo\u0000${a.comp}`;
     case "fundido":
@@ -1191,14 +1273,14 @@ function claveAviso(a: AvisoSim): string {
   }
 }
 
-/** El tope por defecto: 2 × (bobinas + relés de fases, T46) + 50 cambios. */
+/** El tope por defecto: 2 × (bobinas + relés de fases, T46, + sensores, T52) + 50 cambios. */
 export function topePorDefecto(n: Netlist): number {
-  return 2 * (n.bobinas.length + n.relesFases.length) + 50;
+  return 2 * (n.bobinas.length + n.relesFases.length + preparar(n).sensores.length) + 50;
 }
 
-/** El estado de la iteración de una simulación: las bobinas y, después, los relés de fases (T46). */
+/** El estado de la iteración de una simulación: las bobinas y, después, los relés de fases (T46) y los sensores (T52). */
 function estadoDe(sim: Simulacion): readonly boolean[] {
-  return sim.fases.length === 0 ? sim.tension : [...sim.tension, ...sim.fases];
+  return sim.fases.length === 0 && sim.sensores.length === 0 ? sim.tension : [...sim.tension, ...sim.fases, ...sim.sensores];
 }
 
 /** El estado de las protecciones (T44) con que se recalcula. */
@@ -1258,13 +1340,19 @@ function avisar(c: Curso, a: AvisoSim): void {
 function mirar(c: Curso): boolean {
   const { pre, pulsados, tension, recorrido: r } = c;
   const n = c.base.netlist;
-  const conReles = n.relesFases.length > 0;
+  const conOtros = n.relesFases.length > 0 || pre.sensores.length > 0;
   let calc = (c.calc = calcular(n, pre, pulsados, tension, c.forzado));
   for (;;) {
     const quieren: number[] = [];
-    for (let g = 0; g < tension.length; g++) if (calc.deseado[g] !== tension[g]) quieren.push(g);
-    // Con relés de fases (T46), por el orden natural de etiquetas; sin ellos, las bobinas ya están en ese orden.
-    if (conReles) quieren.sort((x, y) => pre.rango[x]! - pre.rango[y]!);
+    // Por el orden natural de etiquetas. Sin relés de fases (T46) ni sensores (T52) las bobinas ya están en ese
+    // orden; con ellos se recorren por `porRango`, sin ordenar en cada cálculo (T52, opción A de Bruno para W2).
+    if (conOtros) {
+      const orden = pre.porRango;
+      for (let i = 0; i < orden.length; i++) {
+        const g = orden[i]!;
+        if (calc.deseado[g] !== tension[g]) quieren.push(g);
+      }
+    } else for (let g = 0; g < tension.length; g++) if (calc.deseado[g] !== tension[g]) quieren.push(g);
     for (const q of r.anteriores) {
       if (q !== r.cambiada && !quieren.includes(q)) avisar(c, { tipo: "carrera", etiquetas: [pre.etiquetas[r.cambiada]!, pre.etiquetas[q]!] });
     }
@@ -1361,6 +1449,7 @@ function cerrar(c: Curso, sigue: boolean, pausada: boolean): Simulacion {
   const n = base.netlist;
   const calc = c.calc!;
   const conReles = n.relesFases.length > 0;
+  const S = pre.sensores.length;
   const estable = detenida === null && !sigue;
   if (detenida) avisar(c, detenida);
 
@@ -1428,12 +1517,31 @@ function cerrar(c: Curso, sigue: boolean, pausada: boolean): Simulacion {
     });
   }
 
+  // Sensores (T52): accionado sin conducir avisa al pasar, en un estado estable; si su carga rechaza la
+  // corriente, el aviso de T51 en su lugar (D-T52-3 A), salvo que ya haya salido en este mismo paso.
+  const F = n.relesFases.length;
+  let sinAlimentar = base.sinAlimentar;
+  if (estable && S > 0) {
+    sinAlimentar = pre.sensores.map((x, s) => c.pulsados.has(x.comp) && !tension[B + F + s]);
+    sinAlimentar.forEach((sin, s) => {
+      if (!sin || base.sinAlimentar[s]) return;
+      const x = pre.sensores[s]!;
+      const r = calc.rechazos === null ? 0 : calc.rechazos[x.carga]!;
+      if (r === 0) nuevos.push({ tipo: "sin_alimentacion", comp: x.comp, etiqueta: x.etiqueta });
+      else if ((base.rechazos[x.carga] ?? 0) !== 0)
+        nuevos.push({ tipo: "corriente", comp: x.comp, etiqueta: x.etiqueta, acepta: n.acepta[x.carga] === CONTINUA ? "continua" : "alterna", llega: r === CONTINUA ? "continua" : r === ALTERNA ? "alterna" : "mixta" });
+    });
+  }
+
+  const otros = conReles || S > 0;
   return {
     netlist: n,
     tope: base.tope,
     pulsados: c.pulsados,
-    tension: conReles ? tension.slice(0, B) : tension,
-    fases: conReles ? tension.slice(B) : SIN_FASES,
+    tension: otros ? tension.slice(0, B) : tension,
+    fases: conReles ? tension.slice(B, B + F) : SIN_FASES,
+    sensores: S > 0 ? tension.slice(B + F) : SIN_FASES,
+    sinAlimentar,
     estadoFases,
     conducen: calc.conducen,
     encendidas: calc.encendidas,
@@ -1484,6 +1592,8 @@ export function iniciar(n: Netlist, opciones: OpcionesSimulacion = {}): Simulaci
     rechazos: [],
     fases: SIN_FASES,
     estadoFases: n.relesFases.map(() => 0),
+    sensores: SIN_FASES,
+    sinAlimentar: preparar(n).sensores.map(() => false),
     protecciones: new Map(),
     fundidos: new Map(),
     forzado: preparar(n).ceros,
@@ -1508,7 +1618,27 @@ export function pulsar(sim: Simulacion, ...comps: string[]): Simulacion {
   const pre = preparar(sim.netlist);
   const nuevos = comps.filter((c) => pre.pulsables.has(c) && !sim.pulsados.has(c));
   if (nuevos.length === 0) return igual(sim);
-  return resolver(sim, new Set([...sim.pulsados, ...nuevos]), estadoDe(sim));
+  return resolver(sim, new Set([...sim.pulsados, ...nuevos]), conSensores(sim, pre, nuevos, true));
+}
+
+/**
+ * El estado de la iteración con que arranca un clic (T52, D-T52-2 A): el de
+ * `sim` y, para los sensores de `comps`, accionados (`accionar`) con la
+ * alimentación del último cálculo, o soltados, abiertos. Sin sensores, el
+ * mismo estado.
+ */
+function conSensores(sim: Simulacion, pre: Pre, comps: readonly string[], accionar: boolean): readonly boolean[] {
+  const estado = estadoDe(sim);
+  if (pre.sensorDe.size === 0) return estado;
+  const B = sim.netlist.bobinas.length + sim.netlist.relesFases.length;
+  let copia: boolean[] | null = null;
+  for (const c of comps) {
+    const s = pre.sensorDe.get(c);
+    if (s === undefined) continue;
+    copia ??= estado.slice();
+    copia[B + s] = accionar && sim.encendidas[pre.sensores[s]!.carga] === true;
+  }
+  return copia ?? estado;
 }
 
 /** Suelta uno o varios pulsadores a la vez y recalcula. Detenida, o si nada cambia, no hace nada. */
@@ -1518,7 +1648,7 @@ export function soltar(sim: Simulacion, ...comps: string[]): Simulacion {
   if (sueltos.length === 0) return igual(sim);
   const quedan = new Set(sim.pulsados);
   for (const c of sueltos) quedan.delete(c);
-  return resolver(sim, quedan, estadoDe(sim));
+  return resolver(sim, quedan, conSensores(sim, preparar(sim.netlist), sueltos, false));
 }
 
 // ── Pausa y Paso (I1a) ──────────────────────────────────────────────────────
@@ -1553,6 +1683,11 @@ export function pulsables(n: Netlist): ReadonlySet<string> {
 /** Los enclavados de la netlist (selector y seta, T36): pulsables que un clic acciona y otro libera. */
 export function enclavados(n: Netlist): ReadonlySet<string> {
   return preparar(n).enclavados;
+}
+
+/** Los sensores de la netlist (T52), en el orden de `Simulacion.sensores` y del estado de la iteración. */
+export function sensores(n: Netlist): readonly SensorSim[] {
+  return preparar(n).sensores;
 }
 
 // ── Protecciones a mano (T44) ───────────────────────────────────────────────
@@ -1707,6 +1842,13 @@ export function entrarSimulacion(hoja: Hoja, opciones: OpcionesSimulacion = {}, 
   return { ok: true, sim: iniciar(n, opciones) };
 }
 
+/**
+ * Un elemento del estado sin etiqueta en «Carrera» y «Oscila»: solo puede ser
+ * un sensor (T52; las bobinas van por etiqueta y el relé de fases sin
+ * etiqueta no mueve contactos).
+ */
+const SENSOR_SIN_ETIQUETA = "un sensor sin etiqueta";
+
 /** Cómo se nombra en un aviso la protección disparada sin etiqueta (T44). */
 const SIN_ETIQUETA: Readonly<Record<Extract<AvisoSim, { tipo: "disparo" }>["clase"], string>> = {
   termico: "Relé térmico sin etiqueta",
@@ -1727,11 +1869,11 @@ const CAUSA_DISPARO: Readonly<Record<Extract<AvisoSim, { tipo: "disparo" }>["cla
 export function textoAvisoSim(a: AvisoSim): string {
   switch (a.tipo) {
     case "carrera":
-      return `Carrera entre ${a.etiquetas[0]} y ${a.etiquetas[1]}`;
+      return `Carrera entre ${a.etiquetas[0] || SENSOR_SIN_ETIQUETA} y ${a.etiquetas[1] || SENSOR_SIN_ETIQUETA}`;
     case "serie":
       return `Cargas en serie: ${listaY(a.etiquetas.map((e) => e || "sin etiqueta"))}`;
     case "oscila":
-      return `Oscila: ${listaY(a.etiquetas)}`;
+      return `Oscila: ${listaY(a.etiquetas.map((e) => e || SENSOR_SIN_ETIQUETA))}`;
     case "tope":
       return `No se estabilizó en ${a.pasos} pasos`;
     case "corto":
@@ -1742,6 +1884,8 @@ export function textoAvisoSim(a: AvisoSim): string {
       return `Falta de fase en ${a.etiqueta || (a.trafo ? "un trafo sin etiqueta" : "un motor sin etiqueta")}`;
     case "corriente":
       return `${a.etiqueta || "Una carga sin etiqueta"} es de ${a.acepta}: no anda con ${a.llega === "mixta" ? "alterna y continua" : a.llega}`;
+    case "sin_alimentacion":
+      return `${a.etiqueta || "Un sensor sin etiqueta"} no conmuta: sin alimentación`;
     case "disparo":
       return `${a.etiqueta || SIN_ETIQUETA[a.clase]} disparó (${CAUSA_DISPARO[a.clase]})`;
     case "fundido":

@@ -43,6 +43,7 @@ import {
   pulsables,
   pulsar,
   reanudar,
+  sensores,
   soltar,
   textoAvisoSim,
   tocar,
@@ -52,7 +53,7 @@ import {
   type Toque,
 } from "../core/sim/motor";
 
-/** Una bobina (o relé de fases) que espera el Paso (I1b): `entra` o cae. */
+/** Una bobina (o relé de fases, o sensor: T52) que espera el Paso (I1b): `entra` o cae. */
 export interface Pendiente {
   readonly etiqueta: string;
   readonly entra: boolean;
@@ -62,8 +63,13 @@ export interface Pendiente {
 export function pendientesDe(sim: Simulacion): readonly Pendiente[] {
   const { bobinas, relesFases } = sim.netlist;
   const B = bobinas.length;
+  const F = relesFases.length;
   return (sim.enCurso?.anteriores ?? []).map((g) =>
-    g < B ? { etiqueta: bobinas[g]!.etiqueta, entra: !sim.tension[g] } : { etiqueta: relesFases[g - B]!.etiqueta, entra: !sim.fases[g - B] },
+    g < B
+      ? { etiqueta: bobinas[g]!.etiqueta, entra: !sim.tension[g] }
+      : g < B + F
+        ? { etiqueta: relesFases[g - B]!.etiqueta, entra: !sim.fases[g - B] }
+        : { etiqueta: sensores(sim.netlist)[g - B - F]!.etiqueta, entra: !sim.sensores[g - B - F] },
   );
 }
 

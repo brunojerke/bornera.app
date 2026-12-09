@@ -2,9 +2,9 @@
 // diferencial 3P (T40, biblioteca 2): docs/plan-T40.md. El sensor es la carga
 // BN-BU más el polo NA BN-BK, enclavado (D-B3 A); la electroválvula
 // biestable queda en la última bobina con tensión (D-B5 A, D-T40-3 y 4 A; al
-// detenerse, en la última estable: ajuste 2). Que el sensor conmute sin BU es
-// el límite de la sección 3 del plan: se fija acá para que 6b lo cambie a
-// sabiendas.
+// detenerse, en la última estable: ajuste 2). Que el sensor conmutara sin BU
+// era el límite de la sección 3 del plan; desde T52 (docs/plan-T52.md)
+// conmuta solo alimentado, y sus casos están en `sensorAlimentado.test.ts`.
 import { describe, expect, it } from "vitest";
 import type { Cable, Componente, Hoja } from "../model/documento";
 import { validar } from "../model/validaciones";
@@ -154,25 +154,30 @@ describe("netlist de T40", () => {
 // ── Motor ─────────────────────────────────────────────────────────────────
 
 describe("motor de T40: sensor, presostato y circuito de la sección 0", () => {
-  it("el circuito de la prueba: en reposo nada; clic en B1 enciende K1, Y1 y M1; otro clic lo apaga. Desde T51, B1 (de continua) en T1 no enciende y avisa al entrar", () => {
+  it("el circuito de la prueba: en reposo nada; B1 (de continua) en T1 no enciende y avisa al entrar (T51); desde T52 el clic no conmuta y repite ese aviso", () => {
     const h = circuito(PRUEBA, NODOS_PRUEBA);
     let s = entrar(h);
     expect([encendido(s, "k"), encendido(s, "y"), encendido(s, "m")]).toEqual([false, false, false]);
     // T51 (D-6c-6 A): el sensor es de continua y T1 da alterna: apagado, con un aviso. Antes, encendido.
     expect(encendido(s, "b1")).toBe(false);
     expect(s.avisos.map(textoAvisoSim)).toEqual(["B1 es de continua: no anda con alterna"]);
-    // Hasta T52 el sensor conmuta sin alimentación: el clic sigue encendiendo K1, Y1 y M1 (M1 en G1, continua).
+    // T52: sin alimentación no conmuta; el aviso es el de la causa (D-T52-3 A). Antes, el clic encendía K1, Y1 y M1.
     s = pulsar(s, "b1");
-    expect([encendido(s, "k"), encendido(s, "y"), encendido(s, "m"), posicion(s, "y")]).toEqual([true, true, true, true]);
-    expect(s.nuevos).toEqual([]);
+    expect([encendido(s, "k"), encendido(s, "y"), encendido(s, "m"), posicion(s, "y")]).toEqual([false, false, false, false]);
+    expect(s.nuevos.map(textoAvisoSim)).toEqual(["B1 es de continua: no anda con alterna"]);
     s = soltar(s, "b1");
     expect([encendido(s, "k"), encendido(s, "y"), encendido(s, "m"), posicion(s, "y")]).toEqual([false, false, false, false]);
-    expect(s.avisos).toHaveLength(1);
+    expect(s.avisos).toHaveLength(2);
   });
 
-  it("el presostato NC corta: con B1 accionado, pulsar B2 apaga K1 y soltarlo lo vuelve a encender", () => {
-    let s = entrar(circuito(PRUEBA, NODOS_PRUEBA));
+  it("el presostato NC corta: con B1 alimentado desde G1 (T52) y accionado, pulsar B2 apaga K1 y soltarlo lo vuelve a encender", () => {
+    // El sensor y la bobina K1 pasan de T1 a G1: BN a L+, y BU y A2 de K1 a M.
+    const nodos = NODOS_PRUEBA.map((nodo) => nodo.filter((x) => x !== "b1:BN" && x !== "b1:BU" && x !== "k:A2"));
+    nodos.find((nodo) => nodo.includes("g:L+"))!.push("b1:BN");
+    nodos.find((nodo) => nodo.includes("g:M"))!.push("b1:BU", "k:A2");
+    let s = entrar(circuito(PRUEBA, nodos));
     s = pulsar(s, "b1");
+    expect(encendido(s, "k")).toBe(true);
     s = pulsar(s, "b2");
     expect(encendido(s, "k")).toBe(false);
     s = soltar(s, "b2");
@@ -185,19 +190,21 @@ describe("motor de T40: sensor, presostato y circuito de la sección 0", () => {
     expect(s.netlist.contactos.filter((c) => c.comp === "b2").map((c) => c.accionamiento)).toEqual(["manual_momentaneo"]);
   });
 
-  it("límite (sección 3 del plan): sin BU cableado el sensor conmuta igual; su carga no se enciende", () => {
+  it("sin BU cableado (antes, el límite de la sección 3): desde T52 el sensor accionado no conmuta y avisa; su carga no enciende", () => {
     const nodos = NODOS_PRUEBA.map((nodo) => nodo.filter((b) => b !== "b1:BU"));
     const h = circuito(PRUEBA, nodos);
     expect(reglasDe(h, "b1")).toEqual(["R7"]);
     let s = entrar(h);
     expect(encendido(s, "b1")).toBe(false);
     s = pulsar(s, "b1");
-    expect(encendido(s, "k")).toBe(true);
+    expect(encendido(s, "k")).toBe(false);
     expect(encendido(s, "b1")).toBe(false);
+    expect(s.nuevos.map(textoAvisoSim)).toEqual(["B1 no conmuta: sin alimentación"]);
   });
 
-  it("serie con un sensor: BN cuenta una vez (es de la carga y del polo); con un borne de otro en la red no hay aviso", () => {
-    // L1 → H1 → (BN de B1) y BU → N: el sensor accionado une BN con BK. La red de BN no tiene potencial.
+  it("serie con un sensor (T52): H1 en serie con BN-BU no lo alimenta; accionado no conmuta y avisa, y sin su polo cerrado no hay «serie»; con un borne de otro en la red, igual", () => {
+    // L1 → H1 → (BN de B1) y BU → N. La red de BN no tiene potencial: el sensor no conmuta y su polo queda
+    // abierto en esa red, así que no es una serie de cargas solas (antes de T52, accionado, sí lo era).
     const base: [string, string, string?][] = [
       ["l", "fuente.fase", "L1"],
       ["n", "fuente.neutro", "N"],
@@ -208,7 +215,7 @@ describe("motor de T40: sensor, presostato y circuito de la sección 0", () => {
     // Sin nada más: H1 y la carga del sensor quedan en serie entre L1 y N.
     let s = iniciar(armarNetlist(circuito(base, nodos)));
     s = pulsar(s, "b");
-    expect(s.avisos.map((a) => a.tipo)).toEqual(["serie"]);
+    expect(s.avisos.map((a) => a.tipo)).toEqual(["sin_alimentacion"]);
     // Con una Fase sin etiqueta (no da potencial) en la red de BN: no es una serie de cargas solas.
     const h = circuito([...base, ["f", "fuente.fase", ""]], [["l:L", "h:X1"], ["h:X2", "b:BN", "f:L"], ["b:BU", "n:N"]]);
     const n = armarNetlist(h);
@@ -216,7 +223,7 @@ describe("motor de T40: sensor, presostato y circuito de la sección 0", () => {
     const lenta = new SimulacionLenta(n);
     t = pulsar(t, "b");
     lenta.pulsar("b");
-    expect(t.avisos).toEqual([]);
+    expect(t.avisos.map((a) => a.tipo)).toEqual(["sin_alimentacion"]);
     comoElLento(t, lenta);
   });
 });

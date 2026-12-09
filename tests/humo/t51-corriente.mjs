@@ -4,8 +4,8 @@
 //  2. L1-N → T1 (mono) → M2 (motor de continua): M2 no enciende y la barra
 //     dice «M2 es de continua: no anda con alterna».
 //  3. L1-N → G2 (conmutada) → B1 (PNP, BN-BU): B1 enciende, sin avisos.
-//  4. L1-N → T1 → B2 (PNP): no enciende y avisa; un clic en B2 conmuta igual
-//     (hasta T52) sin otro aviso.
+//  4. L1-N → T1 → B2 (PNP): no enciende y avisa; un clic en B2 lo acciona
+//     sin conmutar (T52) y repite el aviso (D-T52-3 A).
 // Con `-- --capturas=CARPETA` guarda las capturas.
 
 import { esperar } from "./cdp.mjs";
@@ -121,7 +121,7 @@ export default async function (p, comprobar) {
   await editar();
   await vaciar();
 
-  // ── 4. L1-N → T1 → B2 (PNP): no enciende y avisa; el clic conmuta igual (hasta T52) ──
+  // ── 4. L1-N → T1 → B2 (PNP): no enciende y avisa; el clic no conmuta (T52) ──
   const d = await armar(
     p,
     `const l = poner("fuente.fase", -1, -8, "L1"); const n = poner("fuente.neutro", 1, -8, "N");
@@ -140,7 +140,7 @@ export default async function (p, comprobar) {
   await clic(d.s);
   await reposo();
   const e5 = await estadoSim();
-  comprobar("un clic en B2 lo acciona (conmuta sin alimentación hasta T52), sin otro aviso", e5?.pulsados.includes(d.s) && e5.avisos === 1, JSON.stringify(e5));
+  comprobar("un clic en B2 lo acciona sin conmutar (T52) y repite el aviso de T51", e5?.pulsados.includes(d.s) && e5.avisos === 2, JSON.stringify(e5));
   await p.captura("t51-pnp-alterna");
   await editar();
   await vaciar();

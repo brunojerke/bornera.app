@@ -1229,7 +1229,8 @@ export const TRAFO_TRIFASICO: DefinicionSimbolo = {
 //   (−) abajo a la izquierda. Es un contacto NA enclavado (un clic lo acciona
 //   y otro lo libera) con el polo BN-BK, más la carga BN-BU: BN está en los
 //   dos. El cuerpo se rellena con la carga encendida y el contacto se dibuja
-//   cerrado accionado. Conmuta aunque BU esté suelto (límite hasta 6b).
+//   cerrado accionado. Conmuta solo alimentado (T52): accionado y con la carga
+//   BN-BU encendida, BN en el + y BU en el −.
 // - Presostato y termostato NA y NC (D-B4 A): como el final de carrera, con
 //   la cabeza de presión («p») o de temperatura («θ») en un recuadro.
 // - Electroválvula (D-B5 A, D-B12 A, D-T40-5 A): 5/2 sin vías numeradas. Dos

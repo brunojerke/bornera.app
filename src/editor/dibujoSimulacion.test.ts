@@ -6,7 +6,7 @@ import { inversionPotencia } from "../core/circuitos/inversionPotencia";
 import { marchaParada } from "../core/circuitos/marchaParada";
 import { serializar } from "../core/io";
 import * as motor from "../core/sim/motor";
-import type { Hoja } from "../core/model/documento";
+import { crearDocumento, type Hoja } from "../core/model/documento";
 import type { Simulacion } from "../core/sim/motor";
 import { unirCajas, type Caja } from "../render/camara";
 import { DETALLE_COMPLETO } from "../render/detalle";
@@ -329,6 +329,73 @@ describe("dibujoDe: sensor y electroválvulas (T40, D-T40-1 A)", () => {
     expect(dibujoDe(s).componentes.has("z")).toBe(false);
     s = motor.pulsar(s, "s");
     expect(dibujoDe(s).componentes.has("y")).toBe(false);
+  });
+});
+
+describe("dibujoDe: sensor sin alimentación (T52, D-T52-1 B)", () => {
+  const circuito = (comps: [string, string, string][], nodos: string[][]): Hoja => {
+    const extremo = (s: string) => {
+      const [comp, borne] = s.split(":") as [string, string];
+      return { tipo: "borne" as const, comp, borne };
+    };
+    const cables = nodos.flatMap((nodo, k) => nodo.slice(1).map((b, i) => ({ id: `w${k}_${i}`, desde: extremo(nodo[i]!), hasta: extremo(b), codos: [] })));
+    return { nombre: "Hoja 1", componentes: comps.map(([id, tipo, etiqueta]) => ({ id, tipo, x: 0, y: 0, rot: 0 as const, espejado: false, etiqueta, params: {} })), cables };
+  };
+  // G1 alimenta a B1 (BN a L+); BU a M por S2 (NC); BK a K1 (A2 a M).
+  const h = circuito(
+    [
+      ["g", "fuente.continua", "G1"],
+      ["b", "sensor.inductivo", "B1"],
+      ["k", "contactor.bobina", "K1"],
+      ["s", "pulsador.nc", "S2"],
+    ],
+    [["g:L+", "b:BN"], ["b:BU", "s:11"], ["s:12", "g:M", "k:A2"], ["b:BK", "k:A1"]],
+  );
+  const entrar = (pausada: boolean) => {
+    const e = motor.entrarSimulacion(h, { pausada });
+    if (!e.ok) throw new Error("no entra");
+    return e.sim;
+  };
+
+  it("alimentado: accionado y relleno, sin marca; sin alimentación con el clic puesto: contacto abierto, sin relleno y marcado; vuelta la alimentación, sin marca", () => {
+    let s = motor.pulsar(entrar(false), "b");
+    expect(dibujoDe(s).componentes.get("b")).toEqual({ accionado: true, encendido: true, marcado: false });
+    s = motor.pulsar(s, "s");
+    expect(dibujoDe(s).componentes.get("b")).toEqual({ accionado: false, encendido: false, marcado: true });
+    s = motor.soltar(s, "s");
+    expect(dibujoDe(s).componentes.get("b")).toEqual({ accionado: true, encendido: true, marcado: false });
+    // Soltado sin alimentación: en reposo, sin marca.
+    s = motor.pulsar(s, "s");
+    s = motor.soltar(s, "b");
+    expect(dibujoDe(s).componentes.has("b")).toBe(false);
+  });
+
+  it("en Pausa, el sensor que espera el Paso lleva solo la espera; después del Paso, la marca", () => {
+    let s = entrar(true);
+    s = motor.pulsar(s, "b");
+    s = motor.paso(s);
+    s = motor.pulsar(s, "s");
+    expect(dibujoDe(s).componentes.get("b")).toEqual({ accionado: true, encendido: false, marcado: false, espera: true });
+    s = motor.paso(s);
+    expect(dibujoDe(s).componentes.get("b")).toEqual({ accionado: false, encendido: false, marcado: true });
+  });
+
+  it("en el Editor: el sensor sin BU accionado queda marcado en la escena y sin el dibujo accionado", () => {
+    const sinBu = circuito(
+      [
+        ["g", "fuente.continua", "G1"],
+        ["b", "sensor.inductivo", "B1"],
+      ],
+      [["g:L+", "b:BN"]],
+    );
+    const doc = crearDocumento({ titulo: "", autor: "" } as never);
+    doc.hojas[0] = sinBu;
+    const ed = new Editor(doc);
+    expect(ed.entrarSimulacion()).toBeNull();
+    expect(ed.presionarPulsador("b")).toBe(true);
+    expect(flags(ed, "b")).toEqual({ accionado: false, encendido: false, marcado: true });
+    expect(ed.presionarPulsador("b")).toBe(true);
+    expect(flags(ed, "b")).toEqual({ accionado: false, encendido: false, marcado: false });
   });
 });
 

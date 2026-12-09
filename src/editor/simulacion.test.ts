@@ -83,6 +83,34 @@ describe("texto de la Pausa (I1b)", () => {
     expect(textoEsperan(k(7))).toBe("Esperan K1 (entra), K2 (cae), K3 (entra) y 4 más");
     expect(textoEsperan([{ etiqueta: "", entra: true }])).toBe("Espera sin etiqueta (entra)");
   });
+
+  it("un sensor que espera el Paso (T52): cortada su alimentación con el clic puesto, «Espera B1 (cae)»", () => {
+    const comps = [
+      ["g", "fuente.continua", "G1"],
+      ["b", "sensor.inductivo", "B1"],
+      ["k", "contactor.bobina", "K1"],
+      ["s", "pulsador.nc", "S2"],
+    ];
+    const nodos = [["g:L+", "b:BN"], ["b:BU", "s:11"], ["s:12", "g:M", "k:A2"], ["b:BK", "k:A1"]];
+    const extremo = (x: string) => {
+      const [comp, borne] = x.split(":") as [string, string];
+      return { tipo: "borne" as const, comp, borne };
+    };
+    const h: Hoja = {
+      nombre: "Hoja 1",
+      componentes: comps.map(([id, tipo, etiqueta]) => ({ id: id!, tipo: tipo!, x: 0, y: 0, rot: 0 as const, espejado: false, etiqueta: etiqueta!, params: {} })),
+      cables: nodos.flatMap((nodo, k) => nodo.slice(1).map((b, i) => ({ id: `w${k}_${i}`, desde: extremo(nodo[i]!), hasta: extremo(b), codos: [] }))),
+    };
+    const s = sesion(h, true);
+    s.presionar("b", true);
+    expect(s.textoEstado()).toBe("Pausa · Espera K1 (entra)");
+    s.paso();
+    s.presionar("s", true);
+    expect(pendientesDe(s.sim)).toEqual([{ etiqueta: "B1", entra: false }]);
+    expect(s.textoEstado()).toBe("Pausa · Espera B1 (cae)");
+    s.paso();
+    expect(s.textoEstado()).toBe("Paso 1: cayó B1 · Espera K1 (cae)");
+  });
 });
 
 describe("SesionSimulacion: Pausa y Paso (I1a)", () => {

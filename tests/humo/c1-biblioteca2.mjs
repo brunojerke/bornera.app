@@ -3,10 +3,10 @@
 //  1. biblioteca2.brn abre (Ctrl+O) con 11 componentes, sin errores ni avisos.
 //  2. F5 entra a Simular sin detención; desde T51 (D-6c-6 A) con un aviso:
 //     B1 (de continua) en T1 no enciende. En reposo K1, Y1 y M1 apagados.
-//     Hasta T52 B1 conmuta igual: un clic enciende K1, Y1 y M1, sin otro
-//     aviso; B1 queda accionado e Y1 corrida (14).
-//  3. Mantener B2 (presostato NC) apaga los tres; al soltarlo vuelven.
-//  4. Otro clic en B1 apaga todo; F5 vuelve a Editar.
+//     Desde T52 B1 no conmuta: un clic deja K1, Y1 y M1 apagados, B1 sin
+//     accionar y marcado (D-T52-1 B), y repite el aviso de T51 (D-T52-3 A).
+//  3. Mantener B2 (presostato NC): no hay nada que cortar, siguen apagados.
+//  4. Otro clic en B1 le saca la marca; F5 vuelve a Editar.
 // Con `-- --capturas=CARPETA` guarda las capturas.
 
 import { dirname, resolve } from "node:path";
@@ -52,8 +52,10 @@ async function probar(p, comprobar) {
     p.evaluar(`(() => { const s = bornera.simulacion()?.sim; if (!s) return null; const i = s.netlist.valvulas.findIndex((v) => v.comp === "${id}"); return i < 0 ? null : s.posiciones[i]; })()`);
   const estadoSim = () =>
     p.evaluar(`(() => { const s = bornera.simulacion()?.sim; if (!s) return null; return JSON.stringify({ detenida: s.detenida, avisos: s.avisos.length, enCorto: s.netlist.enCorto.length }); })()`);
-  // T51 (D-6c-6 A): el único aviso, el de B1 al entrar.
+  // T51 (D-6c-6 A): el único aviso, el de B1 al entrar; desde T52 se repite con el clic en B1.
   const SANO = JSON.stringify({ detenida: null, avisos: 1, enCorto: 0 });
+  const CON_CLIC = JSON.stringify({ detenida: null, avisos: 2, enCorto: 0 });
+  const marcado = (id) => p.evaluar(`bornera.editor.escena.obtener("${id}")?.marcado === true`);
   /** Un punto de la página sobre el cuerpo de `id`. */
   const sobre = async (id) => {
     const g = await p.evaluar(`(() => { const ed = bornera.activo(); const c = ed.documento.hojas[0].componentes.find((x) => x.id === "${id}");
@@ -109,24 +111,24 @@ async function probar(p, comprobar) {
   await p.captura("biblioteca2-reposo");
   await clic(ids.b1);
   await reposo();
-  comprobar("un clic en B1 enciende K1, Y1 y M1", JSON.stringify(await tres(ids)) === "[true,true,true]", JSON.stringify(await tres(ids)));
-  comprobar("B1 queda accionado e Y1 corrida (14)", (await accionado(ids.b1)) && (await accionado(ids.y1)) && (await en14(ids.y1)) === true);
-  comprobar("sin detención, corto ni otro aviso", (await estadoSim()) === SANO, await estadoSim());
+  comprobar("un clic en B1 no conmuta (T52): K1, Y1 y M1 apagados", JSON.stringify(await tres(ids)) === "[false,false,false]", JSON.stringify(await tres(ids)));
+  comprobar("B1 sin accionar y marcado (D-T52-1 B); Y1 en 12", !(await accionado(ids.b1)) && (await marcado(ids.b1)) && (await en14(ids.y1)) === false);
+  comprobar("sin detención ni corto; el aviso de B1 otra vez (D-T52-3 A)", (await estadoSim()) === CON_CLIC, await estadoSim());
   await p.captura("biblioteca2-b1");
 
   // ── 3. Mantener B2 ──
   const q = await apretar(ids.b2);
   await reposo();
-  comprobar("mantener B2 (presostato NC) apaga K1, Y1 y M1", JSON.stringify(await tres(ids)) === "[false,false,false]", JSON.stringify(await tres(ids)));
+  comprobar("mantener B2 (presostato NC): K1, Y1 y M1 siguen apagados", JSON.stringify(await tres(ids)) === "[false,false,false]", JSON.stringify(await tres(ids)));
   await p.captura("biblioteca2-b2");
   await largar(q);
   await reposo();
-  comprobar("al soltar B2 vuelven K1, Y1 y M1, sin otro aviso", JSON.stringify(await tres(ids)) === "[true,true,true]" && (await estadoSim()) === SANO, `${JSON.stringify(await tres(ids))} ${await estadoSim()}`);
+  comprobar("al soltar B2 siguen apagados, sin otro aviso", JSON.stringify(await tres(ids)) === "[false,false,false]" && (await estadoSim()) === CON_CLIC, `${JSON.stringify(await tres(ids))} ${await estadoSim()}`);
 
   // ── 4. Otro clic en B1 ──
   await clic(ids.b1);
   await reposo();
-  comprobar("otro clic en B1 apaga todo; Y1 vuelve a 12", JSON.stringify(await tres(ids)) === "[false,false,false]" && !(await accionado(ids.b1)) && (await en14(ids.y1)) === false);
+  comprobar("otro clic en B1 le saca la marca; todo apagado e Y1 en 12", JSON.stringify(await tres(ids)) === "[false,false,false]" && !(await marcado(ids.b1)) && !(await accionado(ids.b1)) && (await en14(ids.y1)) === false);
   await tecla(F5);
   await esperar(80);
   comprobar("F5 vuelve a Editar", (await modo()) === "editar");

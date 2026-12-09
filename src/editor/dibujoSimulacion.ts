@@ -12,15 +12,19 @@
 // - La protección disparada o con un polo fundido (T44) no es estado de la
 //   escena: desde I2 (D12 A) su contorno va en la capa dinámica (`disparados`,
 //   `dibujarDisparos`) y parpadea al disparar (`parpadeo.ts`).
-// - En Pausa (I1b, D-I1b-1 C): las bobinas y los relés de fases que esperan el
-//   Paso, con contorno a rayas en `--sim-espera`. Nunca junto con lo que
-//   oscila: detenida, no espera ninguna.
+// - En Pausa (I1b, D-I1b-1 C): las bobinas, los relés de fases y los sensores
+//   (T52) que esperan el Paso, con contorno a rayas en `--sim-espera`. Nunca
+//   junto con lo que oscila: detenida, no espera ninguna.
+// - El sensor accionado que no conduce (T52, D-T52-1 B: sin alimentación):
+//   contacto abierto y el contorno de la detención (`marcado`, `--conflicto`),
+//   salvo que espere el Paso (entonces, solo la espera). No choca con lo
+//   disparado (I2): ese contorno y su parpadeo son de protecciones.
 // - Cada cambio toca solo lo que cambió (D8-A): `aplicarDibujo` compara el
 //   dibujo de antes con el nuevo y devuelve las cajas a rehacer.
 //
 // Sin DOM ni reloj: se prueba en Node.
 
-import type { Simulacion } from "../core/sim/motor";
+import { sensores, type Simulacion } from "../core/sim/motor";
 import type { Caja } from "../render/camara";
 import { CLASE_CORTO, CLASE_EDITAR, CLASE_FASE, CLASE_NEUTRO, type ClaseCable, type EscenaEditable } from "../render/escenaEditable";
 
@@ -97,10 +101,20 @@ export function dibujoDe(sim: Simulacion): DibujoSimulacion {
     const oscilan = new Set(d.etiquetas);
     for (const b of n.bobinas) if (oscilan.has(b.etiqueta)) for (const k of b.cargas) estado(n.cargas[k]!.comp).marcado = true;
   }
+  const B = n.bobinas.length;
+  const F = n.relesFases.length;
+  const sens = sim.sensores.length > 0 ? sensores(n) : null;
   for (const g of sim.enCurso?.anteriores ?? []) {
-    if (g >= n.bobinas.length) estado(n.relesFases[g - n.bobinas.length]!.comp).espera = true;
+    if (g >= B + F) estado(sens![g - B - F]!.comp).espera = true;
+    else if (g >= B) estado(n.relesFases[g - B]!.comp).espera = true;
     else for (const k of n.bobinas[g]!.cargas) estado(n.cargas[k]!.comp).espera = true;
   }
+  // Sensores (T52): accionado sin conducir, marcado (si no espera el Paso).
+  sens?.forEach((x, s) => {
+    if (!sim.pulsados.has(x.comp) || sim.sensores[s]) return;
+    const e = estado(x.comp);
+    if (e.espera !== true) e.marcado = true;
+  });
   return { clases, componentes, cables: n.redes.map((r) => r.cables), disparados };
 }
 

@@ -1,4 +1,4 @@
-// Circuitos chicos al azar para los tests del motor (T30, ajuste 7; T34, T36, T40, T43, T49, T50, T51),
+// Circuitos chicos al azar para los tests del motor (T30, ajuste 7; T34, T36, T40, T43, T49, T50, T51, T52),
 // compartidos por src/core/sim/motor-azar.test.ts y
 // tests/circuitos/no-regresion-T40.test.ts. Solo los importan los tests: el
 // código de la app no los usa.
@@ -23,7 +23,7 @@ export interface Armado {
   tope?: number;
 }
 
-export function generar(r: () => number, n: number, conPolos = false, conMando = false, conT40 = false, conT43 = false, conT45 = false, conT46 = false, conT49 = false, conT50 = false, conT51 = false): Armado {
+export function generar(r: () => number, n: number, conPolos = false, conMando = false, conT40 = false, conT43 = false, conT45 = false, conT46 = false, conT49 = false, conT50 = false, conT51 = false, conT52 = false): Armado {
   const entero = (a: number, b: number) => a + Math.floor(r() * (b - a + 1));
   const elegir = <T>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)]!;
   const componentes: Componente[] = [];
@@ -531,6 +531,72 @@ export function generar(r: () => number, n: number, conPolos = false, conMando =
     }
     if (r() < 0.4) nodos[1]!.push({ ...g61.neutro[0]! });
     if (r() < 0.2) pulsador(nodos[0]!, g61.fase);
+  }
+  // Solo en el lote de T52: sensores alimentados (docs/plan-T52.md). Una G de continua G81 siempre y a veces
+  // un mono T81 desde L1-N (alterna). De 2 a 4 PNP, cada uno con su bobina K8x (A1 en BK, A2 en el − de su
+  // fuente) y a veces un NA de esa K a una lámpara. El PNP va al derecho, al revés o con BN solo por su BK
+  // (con un pulsador en paralelo); BU directo, suelto, por un pulsador NC o por un NC de alguna K8x (lazos).
+  // Fuera del recorrido de arriba: los otros lotes no cambian.
+  if (conT52) {
+    type Nodo = { comp: string; borne: string }[];
+    const nuevo = (...bs: Nodo): Nodo => {
+      nodos.push(bs);
+      return bs;
+    };
+    const g = poner("fuente.continua", "G81");
+    const fuentes: { mas: Nodo; menos: Nodo }[] = [{ mas: nuevo({ comp: g, borne: "L+" }), menos: nuevo({ comp: g, borne: "M" }) }];
+    if (r() < 0.5) {
+      const t = poner("transformador.monofasico", "T81");
+      nodos[0]!.push({ comp: t, borne: "1U1" });
+      nodos[1]!.push({ comp: t, borne: "1U2" });
+      fuentes.push({ mas: nuevo({ comp: t, borne: "2U1" }), menos: nuevo({ comp: t, borne: "2U2" }) });
+    }
+    const cuantos = entero(2, 4);
+    for (let i = 1; i <= cuantos; i++) {
+      const f = r() < 0.75 ? fuentes[0]! : elegir(fuentes);
+      const b = poner("sensor.inductivo", r() < 0.1 ? "" : `B${80 + i}`);
+      pulsadores.push(b);
+      const k = poner("contactor.bobina", `K${80 + i}`);
+      const bk = nuevo({ comp: b, borne: "BK" }, { comp: k, borne: "A1" });
+      f.menos.push({ comp: k, borne: "A2" });
+      const lado = r();
+      if (lado < 0.1) {
+        // Al revés: BN en el − y BU en el +.
+        f.menos.push({ comp: b, borne: "BN" });
+        f.mas.push({ comp: b, borne: "BU" });
+      } else {
+        if (lado < 0.25) {
+          // BN solo por su BK (BK al +), con un pulsador NA en paralelo desde el +.
+          f.mas.push({ comp: b, borne: "BK" });
+          bk.length = 0;
+          f.mas.push({ comp: k, borne: "A1" });
+          const sx = poner("pulsador.na", `S${80 + i}`);
+          pulsadores.push(sx);
+          f.mas.push({ comp: sx, borne: "13" });
+          nuevo({ comp: sx, borne: "14" }, { comp: b, borne: "BN" });
+        } else f.mas.push({ comp: b, borne: "BN" });
+        const bu = r();
+        if (bu < 0.1) {
+          // BU suelto.
+        } else if (bu < 0.3) {
+          const sx = poner("pulsador.nc", `S${90 + i}`);
+          pulsadores.push(sx);
+          nuevo({ comp: b, borne: "BU" }, { comp: sx, borne: "11" });
+          f.menos.push({ comp: sx, borne: "12" });
+        } else if (bu < 0.55) {
+          const kn = poner("contactor.auxiliar_nc", `K${80 + entero(1, cuantos)}`);
+          nuevo({ comp: b, borne: "BU" }, { comp: kn, borne: "21" });
+          f.menos.push({ comp: kn, borne: "22" });
+        } else f.menos.push({ comp: b, borne: "BU" });
+      }
+      if (r() < 0.5) {
+        const ka = poner("contactor.auxiliar_na", `K${80 + i}`);
+        const h = poner("senalizacion.lampara", `H${80 + i}`);
+        f.mas.push({ comp: ka, borne: "13" });
+        nuevo({ comp: ka, borne: "14" }, { comp: h, borne: "X1" });
+        f.menos.push({ comp: h, borne: "X2" });
+      }
+    }
   }
   const cables: Cable[] = [];
   for (const nodo of nodos) {

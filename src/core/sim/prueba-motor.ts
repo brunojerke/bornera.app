@@ -42,6 +42,13 @@
 // T51: corriente con conjuntos de nombres («continua», «alterna»): las que
 // llegan (las de los sistemas de las fases de sus bornes) contra las que
 // acepta; avisa al pasar a rechazar en un estado estable, como la falta.
+// T52: sensor PNP. Un componente con un contacto a mano y una carga que
+// comparte un borne con su polo (por el nombre: BN); en la lista de actores,
+// después de los relés de fases, conduce accionado y con su carga encendida.
+// La polaridad, por papel: el borne del polo en una fase y el otro en un
+// neutro (después de la corriente). Al accionar arranca con la carga del
+// último cálculo; al soltar, abierto. Accionado sin conducir avisa al pasar
+// (o el de corriente, si su carga la rechaza).
 // Solo lo importan los tests: el código de la app no lo usa.
 import { buscarSimbolo } from "../symbols";
 import { compararEtiquetas, type CondicionadaNetlist, type Netlist } from "./netlist";
@@ -57,6 +64,7 @@ export interface FotoLenta {
   potencialDeRed: (number | null)[];
   giros: number[];
   fases: boolean[];
+  sensores: boolean[];
   alimentados: boolean[];
   protecciones: [string, string][];
   fundidos: string[];
@@ -80,7 +88,13 @@ export class SimulacionLenta {
   private fases: boolean[];
   /** Relés de fases: su estado en el último estado estable (T46). */
   private estadosFases: string[];
-  /** Bobinas (0…B−1) y relés de fases (B…), por etiqueta en orden natural (T46). */
+  /** Sensores (T52): componente, etiqueta, su carga y el borne del polo en ella. */
+  private readonly listaSensores: { comp: string; etiqueta: string; carga: number; bn: string }[];
+  /** Sensores que conducen (T52). */
+  private sensores: boolean[];
+  /** Sensores accionados sin conducir en el último estado estable (T52). */
+  private sinAlimentar: boolean[];
+  /** Bobinas (0…B−1), relés de fases (B…) y sensores (B + F…), por etiqueta en orden natural (T46, T52). */
   private orden: number[];
   /** Protecciones abiertas o disparadas (T44), por id. */
   private estados = new Map<string, string>();
@@ -96,14 +110,20 @@ export class SimulacionLenta {
 
   constructor(
     private readonly n: Netlist,
-    private readonly tope: number = 2 * (n.bobinas.length + n.relesFases.length) + 50,
+    private readonly tope: number = 2 * (n.bobinas.length + n.relesFases.length + SimulacionLenta.sensoresDe(n).length) + 50,
     private pausada = false,
   ) {
     this.tension = n.bobinas.map(() => false);
     this.fases = n.relesFases.map(() => false);
     this.estadosFases = n.relesFases.map(() => "sin");
+    this.listaSensores = SimulacionLenta.sensoresDe(n);
+    this.sensores = this.listaSensores.map(() => false);
+    this.sinAlimentar = this.listaSensores.map(() => false);
     const B = n.bobinas.length;
-    this.orden = [...n.bobinas.map((_, g) => g), ...n.relesFases.map((_, k) => B + k)].sort((x, y) => compararEtiquetas(this.etiqueta(x), this.etiqueta(y)) || x - y);
+    const F = n.relesFases.length;
+    this.orden = [...n.bobinas.map((_, g) => g), ...n.relesFases.map((_, k) => B + k), ...this.listaSensores.map((_, s) => B + F + s)].sort(
+      (x, y) => compararEtiquetas(this.etiqueta(x), this.etiqueta(y)) || x - y,
+    );
     this.posiciones = n.valvulas.map(() => false);
     this.faltas = n.motores.map(() => false);
     this.faltasPrimario = n.primarios.map(() => false);
@@ -112,12 +132,30 @@ export class SimulacionLenta {
     this.correr();
   }
 
+  /** Los sensores de una netlist (T52): un contacto a mano y una carga con un borne de su polo, del mismo componente. */
+  static sensoresDe(n: Netlist): { comp: string; etiqueta: string; carga: number; bn: string }[] {
+    const lista: { comp: string; etiqueta: string; carga: number; bn: string }[] = [];
+    for (const c of n.contactos) {
+      if (c.accionamiento !== "manual_momentaneo" && c.accionamiento !== "manual_enclavado") continue;
+      if (lista.some((s) => s.comp === c.comp)) continue;
+      const carga = n.cargas.findIndex((k) => k.comp === c.comp && k.bornes.some((b) => c.bornes.includes(b)));
+      if (carga < 0) continue;
+      const bn = n.cargas[carga]!.bornes.find((b) => c.bornes.includes(b))!;
+      lista.push({ comp: c.comp, etiqueta: c.etiqueta, carga, bn });
+    }
+    return lista;
+  }
+
   pulsar(...comps: string[]): void {
     if (this.detenida) return void (this.nuevos = []);
     const manuales = new Set(this.n.contactos.filter((c) => c.accionamiento === "manual_momentaneo" || c.accionamiento === "manual_enclavado").map((c) => c.comp));
     const nuevos = comps.filter((c) => manuales.has(c) && !this.pulsados.has(c));
     if (nuevos.length === 0) return void (this.nuevos = []);
     for (const c of nuevos) this.pulsados.add(c);
+    // T52: el sensor accionado arranca con su carga del último cálculo.
+    this.listaSensores.forEach((s, i) => {
+      if (nuevos.includes(s.comp)) this.sensores[i] = this.ultimo.encendidas[s.carga] === true;
+    });
     this.correr();
   }
 
@@ -126,6 +164,9 @@ export class SimulacionLenta {
     const sueltos = comps.filter((c) => this.pulsados.has(c));
     if (sueltos.length === 0) return void (this.nuevos = []);
     for (const c of sueltos) this.pulsados.delete(c);
+    this.listaSensores.forEach((s, i) => {
+      if (sueltos.includes(s.comp)) this.sensores[i] = false;
+    });
     this.correr();
   }
 
@@ -194,6 +235,7 @@ export class SimulacionLenta {
       potencialDeRed: this.ultimo.potencialDeRed,
       giros: [...this.giros],
       fases: [...this.fases],
+      sensores: [...this.sensores],
       alimentados: [...this.alimentados],
       protecciones: [...this.estados].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
       fundidos: [...this.fundidos].sort(),
@@ -212,22 +254,26 @@ export class SimulacionLenta {
     this.nuevos.push(a);
   }
 
-  /** La etiqueta de un actor: bobina o relé de fases (T46). */
+  /** La etiqueta de un actor: bobina, relé de fases (T46) o sensor (T52). */
   private etiqueta(a: number): string {
     const B = this.n.bobinas.length;
-    return a < B ? this.n.bobinas[a]!.etiqueta : this.n.relesFases[a - B]!.etiqueta;
+    const F = this.n.relesFases.length;
+    return a < B ? this.n.bobinas[a]!.etiqueta : a < B + F ? this.n.relesFases[a - B]!.etiqueta : this.listaSensores[a - B - F]!.etiqueta;
   }
 
-  /** El estado de un actor: tensión de la bobina o relé de fases accionado. */
+  /** El estado de un actor: tensión de la bobina, relé de fases accionado o sensor que conduce. */
   private actual(a: number): boolean {
     const B = this.n.bobinas.length;
-    return a < B ? this.tension[a]! : this.fases[a - B]!;
+    const F = this.n.relesFases.length;
+    return a < B ? this.tension[a]! : a < B + F ? this.fases[a - B]! : this.sensores[a - B - F]!;
   }
 
   private invertir(a: number): void {
     const B = this.n.bobinas.length;
+    const F = this.n.relesFases.length;
     if (a < B) this.tension[a] = !this.tension[a];
-    else this.fases[a - B] = !this.fases[a - B];
+    else if (a < B + F) this.fases[a - B] = !this.fases[a - B];
+    else this.sensores[a - B - F] = !this.sensores[a - B - F];
   }
 
   /**
@@ -324,7 +370,11 @@ export class SimulacionLenta {
     const n = this.n;
     const conducen = n.contactos.map((c) => {
       let activo = false;
-      if (c.accionamiento === "manual_momentaneo" || c.accionamiento === "manual_enclavado") activo = this.pulsados.has(c.comp);
+      if (c.accionamiento === "manual_momentaneo" || c.accionamiento === "manual_enclavado") {
+        // T52: el sensor, accionado y conduciendo.
+        const s = this.listaSensores.findIndex((x) => x.comp === c.comp);
+        activo = this.pulsados.has(c.comp) && (s < 0 || this.sensores[s]!);
+      }
       else if (c.accionamiento === null) {
         // Protección (T44): cerrada salvo abierta, disparada (menos el térmico y el 51, T46, que no abren sus polos) o fundida.
         const clase = n.protecciones.find((x) => x.comp === c.comp)?.clase;
@@ -386,6 +436,8 @@ export class SimulacionLenta {
       if (nuevas > 0) continue;
       // Relés de fases (T46): quieren accionar con la secuencia directa.
       for (const x of n.relesFases) r.deseado.push(this.secuencia(x.redes, r) === "directa");
+      // Sensores (T52): quieren conducir accionados y con su carga encendida.
+      for (const s of this.listaSensores) r.deseado.push(this.pulsados.has(s.comp) && r.encendidas[s.carga]!);
       return r;
     }
   }
@@ -424,7 +476,13 @@ export class SimulacionLenta {
       if (!on) return false;
       const llegan = new Set([pa, pb].filter((p) => n.potenciales[p]!.papel === "fase").map((p) => nombre(n.corrienteSistema[n.sistemaDe[p]!]!)));
       const acepta = n.acepta[i] === 3 ? ["continua", "alterna"] : [nombre(n.acepta[i]!)];
-      if ([...llegan].every((c) => acepta.includes(c))) return true;
+      if ([...llegan].every((c) => acepta.includes(c))) {
+        // T52: la carga de un sensor, con el borne de su polo en una fase y el otro en un neutro.
+        const s = this.listaSensores.find((x) => x.carga === i);
+        if (!s) return true;
+        const [enBn, enOtro] = k.bornes[0] === s.bn ? [pa, pb] : [pb, pa];
+        return n.potenciales[enBn]!.papel === "fase" && n.potenciales[enOtro]!.papel === "neutro";
+      }
       rechazos[i] = llegan.size === 2 ? "mixta" : [...llegan][0]!;
       return false;
     });
@@ -621,7 +679,7 @@ export class SimulacionLenta {
         });
         break;
       }
-      const clave = JSON.stringify([this.tension, this.fases]);
+      const clave = JSON.stringify([this.tension, this.fases, this.sensores]);
       const i = vistos.indexOf(clave);
       if (i >= 0) {
         const ciclo = [...new Set(cambiadas.slice(i))].sort((a, b) => this.orden.indexOf(a) - this.orden.indexOf(b));
@@ -697,6 +755,7 @@ export class SimulacionLenta {
       });
       this.faltasPrimario = dePrimario.map((e) => e === "falta");
       // Corriente (T51): avisa al pasar a rechazar.
+      const rechazosAntes = this.rechazos;
       r.rechazos.forEach((x, i) => {
         if (x === null || this.rechazos[i] !== null) return;
         const k = n.cargas[i]!;
@@ -715,6 +774,20 @@ export class SimulacionLenta {
         this.nuevos.push(a);
       });
       this.estadosFases = deFases;
+      // Sensores (T52): accionado sin conducir avisa al pasar; si su carga rechaza la corriente, el de
+      // corriente (si no salió recién, al pasar a rechazarla).
+      const sin = this.listaSensores.map((s, i) => this.pulsados.has(s.comp) && !this.sensores[i]);
+      sin.forEach((x, i) => {
+        if (!x || this.sinAlimentar[i]) return;
+        const s = this.listaSensores[i]!;
+        const llega = r.rechazos[s.carga];
+        let a: AvisoLento | null = { tipo: "sin_alimentacion", comp: s.comp, etiqueta: s.etiqueta };
+        if (llega !== null) a = rechazosAntes[s.carga] === null ? null : { tipo: "corriente", comp: s.comp, etiqueta: s.etiqueta, acepta: n.acepta[s.carga] === 1 ? "continua" : "alterna", llega };
+        if (!a) return;
+        this.avisos.push(a);
+        this.nuevos.push(a);
+      });
+      this.sinAlimentar = sin;
     }
     this.ultimo = { conducen: r.conducen, encendidas: r.encendidas, potencialDeRed: n.redes.map((_, i) => r.unico(i)) };
   }

@@ -31,6 +31,9 @@ De T50 (Bruno, 2026-12-09):
 De T51 (Bruno, 2026-12-09):
 - (b) «el PNP y el motor de continua solo andan con continua: con alterna no encienden y avisan ("B1 es de continua: no anda con alterna"); un mono o variac alimentado desde una G deja de dar tensión». Un `.brn` así simula distinto que en 0.1.8; de los 13 del repo cambia solo `biblioteca2` (B1 en T1 no enciende y avisa; hasta T52 conmuta igual).
 
+De T52 (2026-12-09):
+- (c) «el sensor PNP conmuta solo alimentado: BN en el + y BU en el − de una fuente con tensión (de continua). Accionado sin alimentación queda abierto, con contorno a rayas, y avisa "B1 no conmuta: sin alimentación" (en alterna, el aviso de T51)». Un `.brn` con un PNP sin BU, al revés o en alterna simula distinto que en 0.1.8; de los 13 del repo cambia solo `biblioteca2` (el clic en B1 ya no enciende K1, Y1 ni M1).
+
 ## Ocios cortos de la copia por partes en WebView2
 - **Qué:** en T40, en WebView2, las copias por partes tardaron unos 5 s cada una: los ratos de ocio eran cortos (de 0 a 7 ms, pantalla de 144 Hz). Averiguar la causa y si la copia por partes necesita un plazo propio (la de una vez ya tiene el de 1 s, `8ad3886`).
 - **Cuándo:** antes de la `0.1.7` (Bruno, 2026-11-28).
@@ -91,7 +94,8 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
 - **Pendiente de T46:** el relé de fases con N (falta de neutro, asimetría) y el 51 que se dispara solo por corriente (el motor no mide corriente; con temporizadores, el retardo).
 - Variador y arrancador como símbolo.
 - **Sistemas y secundario condicionado (biblioteca 2, D-B2 y D-B9 B):** hoy la salida de una G o de un trafo es una fuente propia siempre activa, y una carga entre L+ de una G (o un secundario) y el N de la red enciende: no hay aislamiento entre fuentes. En 6b, cada fuente con su sistema y la salida condicionada a la entrada; también el primario trifásico como carga (D-B11). **Sistemas por fuente, hechos en T49** (2026-12-07): aislamiento, unión por un cable y corto con el segundo. Salida condicionada y primario trifásico: **hechos en T50** (2026-12-09, `docs/plan-T50.md`).
-- **El sensor conmuta solo alimentado** (sección 3 de `docs/plan-biblioteca2.md`): hoy conmuta BN-BK aunque BU no esté cableado; pide un modo nuevo en el motor.
+- ~~**El sensor conmuta solo alimentado** (sección 3 de `docs/plan-biblioteca2.md`)~~: hecho en T52 (`docs/plan-T52.md`), modo 6 del motor.
+- **Texto del sensor en Pausa** (T52, Bruno 2026-12-09, sin fecha): la barra dice «Paso 1: cayó B1» / «Espera B1 (entra)» también para el PNP, con el texto de bobinas y relés de fases. Para un sensor quedaría mejor «B1 abre / cierra» o «B1 conmuta».
 - **Sensor PNP en continua:** un sensor PNP real es de continua; hoy funciona con alterna porque el motor no distingue AC de DC (Bruno, 2026-11-28).
 
 ## Fase interfaz

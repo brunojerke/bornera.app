@@ -7,8 +7,9 @@
 //  2. El circuito de la sección 0 del plan: T1 (L1-N) da 24 V a B1 (PNP) →
 //     B2 (presostato NC) → K1; un NA de K1 a Y1 (monoestable) y otro de G1 a
 //     M1 (continua). Desde T51, B1 (de continua) en T1 no enciende y avisa al
-//     entrar; hasta T52 conmuta igual: un clic en B1 enciende K1, Y1 y M1 sin
-//     otro aviso, y B1 e Y1 se dibujan accionados; otro clic los apaga.
+//     entrar; desde T52 no conmuta: un clic en B1 deja K1, Y1 y M1 apagados,
+//     B1 sin accionar y marcado (D-T52-1 B) y repite el aviso de T51; otro
+//     clic le saca la marca.
 //  3. Biestable Y1: un clic en S1 (a A1) la deja en 14 al soltar; uno en S2 (a
 //     B1), en 12. Con el selector S3 (a B1, en paralelo con S2) accionado,
 //     apretar S1 avisa «Y1 con las dos bobinas» y la deja en 12.
@@ -82,6 +83,8 @@ export default async function (p, comprobar) {
       return s.netlist.cargas.some((k, i) => k.comp === "${id}" && s.encendidas[i]); })()`);
   /** Dibujado accionado en la escena (el contacto o la válvula corrida). */
   const accionado = (id) => p.evaluar(`bornera.editor.escena.obtener("${id}")?.accionado === true`);
+  /** Con el contorno de la detención (T52: sensor accionado sin alimentación). */
+  const marcado = (id) => p.evaluar(`bornera.editor.escena.obtener("${id}")?.marcado === true`);
   /** Posición de la electroválvula en Simular: true en 14. */
   const en14 = (id) =>
     p.evaluar(`(() => { const s = bornera.simulacion()?.sim; if (!s) return null; const i = s.netlist.valvulas.findIndex((v) => v.comp === "${id}"); return i < 0 ? null : s.posiciones[i]; })()`);
@@ -160,13 +163,13 @@ export default async function (p, comprobar) {
   comprobar("la barra avisa «B1 es de continua: no anda con alterna»", (await aviso()).includes("B1 es de continua: no anda con alterna"), await aviso());
   await clic(ids.b1);
   await reposo();
-  comprobar("un clic en B1 enciende K1, Y1 y M1", (await encendido(ids.k)) && (await encendido(ids.y)) && (await encendido(ids.m)));
-  comprobar("B1 queda accionado (enclavado) e Y1 se dibuja con la válvula corrida", (await accionado(ids.b1)) && (await accionado(ids.y)) && (await en14(ids.y)) === true);
-  comprobar("sin detención ni corto; solo el aviso de B1 al entrar", JSON.stringify(await estadoSim()) === JSON.stringify({ detenida: null, avisos: 1, enCorto: 0 }), JSON.stringify(await estadoSim()));
+  comprobar("un clic en B1 no conmuta (T52): K1, Y1 y M1 siguen apagados", !(await encendido(ids.k)) && !(await encendido(ids.y)) && !(await encendido(ids.m)));
+  comprobar("B1 queda sin accionar y marcado (D-T52-1 B); Y1 en 12", !(await accionado(ids.b1)) && (await marcado(ids.b1)) && (await en14(ids.y)) === false);
+  comprobar("sin detención ni corto; el aviso de B1 otra vez (D-T52-3 A)", JSON.stringify(await estadoSim()) === JSON.stringify({ detenida: null, avisos: 2, enCorto: 0 }), JSON.stringify(await estadoSim()));
   await p.captura("simular-prueba");
   await clic(ids.b1);
   await reposo();
-  comprobar("otro clic en B1 apaga K1, Y1 y M1", !(await encendido(ids.k)) && !(await encendido(ids.y)) && !(await encendido(ids.m)) && !(await accionado(ids.y)));
+  comprobar("otro clic en B1 le saca la marca; todo apagado", !(await marcado(ids.b1)) && !(await encendido(ids.k)) && !(await encendido(ids.y)) && !(await encendido(ids.m)) && !(await accionado(ids.y)));
   await tecla(F5);
   await esperar(80);
   comprobar("F5 vuelve a Editar", (await modo()) === "editar");

@@ -21,6 +21,27 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - **Escena oficial nueva desde `codosBanco` (2026-11-22).** La escena con cables (2000 + 3030) se tiende entera como W: 0 conexiones aparentes (antes 10 250) y ningún cable entra por el cuerpo (antes 1670). La usan B1–B14, B16, F1–F3 y S5, `npm run bench` (escenarios con cables), F1 de T23 y los `*-node.mjs`. **Un ABBA de un commit desde este contra uno anterior no compara la misma escena: se juzga con el criterio J-A** (`docs/plan-codosBanco.md`): B15 y S1–S4 con la regla de siempre (son el control); las filas con la escena, solo por su tope en A, y A − B informa.
 - **Desde T48 (2026-12-07), la carga previa va igualada por defecto en `probar-webview2.mjs`.** La 1.ª corrida (la fría) corre el ítem de B en los dos exes, y antes de cada corrida se fuerza la GC (2× `HeapProfiler.collectGarbage` y 1 s de espera). Se informa el heap usado antes de cada corrida. Un ABBA igualado no se compara con las filas de antes de T48: para eso hace falta `--sin-igualar`, que repite lo de antes. Con el mismo ítem en A y en B solo agrega la GC. Las filas mantienen nombre y sentido (`docs/plan-T48.md`).
 
+## Sensor alimentado en Node (fase 6c, T52) — 2026-12-09
+
+**Criterio escrito antes de medir** (`docs/plan-T52.md`, §4): `node tests/bench/simular-node.mjs --base=<worktree de d7923da>`, 3 procesos por lado en orden ABBAAB, 15 vueltas medidas (+5 sin medir), misma sesión. Por ítem, mediana de A ≤ B + máx(1 ms, 10 %); si uno no pasa, decide Bruno. PC, Node. Escena nueva W («sensores», `escenaSensores`): 200 celdas G → PNP (BN a L+, BU a M) → K1, con un NA de K1 a H1; 1000 + 1400 cables, 400 potenciales; cargas 200 → 600 al apretar los 200 B (igual en A y en B). W1 entrar, W2 apretar los 200 B.
+
+**Resultado: la 1.ª corrida no pasó en W2; con la opción A de Bruno (un solo intento), la 2.ª pasa siete y W2 queda como causa conocida: solo informa (Bruno), como Z2 en T50.**
+
+| Ítem | 1.ª A / B | 2.ª A (por proceso) | 2.ª B (por proceso) | Tope | 2.ª |
+|---|---:|---:|---:|---:|---|
+| S6n | 5,92 / 6,26 | 5,35 (5,39 | 4,85 | 5,28) | 5,32 (5,32 | 5,86 | 5,30) | 6,32 | pasa |
+| S8n | 8,79 / 8,75 | 8,55 (8,77 | 8,29 | 8,55) | 8,91 (9,23 | 9,17 | 8,21) | 9,91 | pasa |
+| Y1 | 8,95 / 9,70 | 8,93 (9,22 | 8,39 | 7,68) | 9,36 (9,86 | 9,35 | 8,54) | 10,36 | pasa |
+| Y2 | 9,08 / 9,12 | 8,81 (8,81 | 8,73 | 8,81) | 8,99 (8,99 | 8,76 | 9,26) | 9,99 | pasa |
+| Z1 | 11,14 / 12,24 | 11,12 (11,73 | 10,99 | 11,12) | 11,28 (11,76 | 12,04 | 10,63) | 12,41 | pasa |
+| Z2 | 15,76 / 16,67 | 15,79 (16,52 | 15,96 | 15,48) | 16,11 (17,27 | 16,22 | 15,50) | 17,72 | pasa |
+| W1 | 3,14 / 3,42 | 3,17 (3,37 | 3,26 | 3,15) | 3,21 (3,33 | 3,08 | 3,02) | 4,21 | pasa |
+| W2 | **6,44** / 5,25 | 6,13 (6,18 | 6,11 | 5,97) | 5,11 (5,11 | 5,02 | 5,23) | 6,11 | **causa conocida** |
+
+- **Causa de W2 (conocida):** el clic acciona los 200 B a la vez; en Play se mueve una bobina por cálculo, así que son 201 cálculos (200 K y el estable). En A el estado de la iteración tiene 400 elementos (200 K + 200 sensores, modo 6) en vez de 200, y cada cálculo revisa los 200 sensores (alimentación, polaridad y `pulsados`). A − B = 1,02 ms / 201 ≈ **5,1 µs por cálculo** (unos 25 ns por sensor y cálculo). Es el costo del modelo (el sensor entra en la iteración, D-T52-2 A), no un error.
+- **Opción A (1.ª → 2.ª):** `mirar` ordenaba en cada cálculo la lista de lo que quiere cambiar por el orden natural de etiquetas; ahora la recorre ya en ese orden (`porRango`, la inversa de `rango`, en `preparar`). A − B en W2 bajó de 1,19 ms (5,9 µs por cálculo) a 1,02 ms. Oráculo y lotes al azar (Play y Pausa) siguen coincidiendo.
+- `--brn`: de los 13 `.brn`, solo `biblioteca2` da distinto (el clic en B1 ya no enciende K1, Y1 ni M1 y repite el aviso de T51).
+
 ## Corriente (AC/DC) en Node (fase 6c, T51) — 2026-12-09
 
 **Criterio escrito antes de medir** (`docs/plan-T51.md`, §4): `node tests/bench/simular-node.mjs --base=<worktree de 15242f1>`, 3 procesos por lado en orden ABBAAB, 15 vueltas medidas (+5 sin medir), misma sesión. Por ítem, mediana de A ≤ B + máx(1 ms, 10 %); si uno no pasa, decide Bruno. PC, Node. Escenas y control iguales a T50.

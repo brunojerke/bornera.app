@@ -25,3 +25,6 @@ ABBA 3 × 15 (5 de calentamiento) contra un worktree de `d7923da`, misma sesión
 
 ## 5. Formato y fuera
 `.brn` sin cambio; el estado del sensor no va. `formato-v1/` igual; `biblioteca2`: el clic en B1 no enciende K1, Y1 ni M1. Fuera: final conmutado (T53).
+
+## 6. Cierre (2026-12-09)
+Hecho. ABBA: siete pasan; W2 +1,02 ms (5,1 µs × 201 cálculos), causa conocida, solo informa (Bruno), tras `porRango` (opción A). `--brn`: solo `biblioteca2`. Ver `docs/bench.md`.
