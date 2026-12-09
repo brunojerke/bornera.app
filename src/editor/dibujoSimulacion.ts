@@ -80,6 +80,10 @@ export function dibujoDe(sim: Simulacion): DibujoSimulacion {
   n.valvulas.forEach((v, i) => {
     if (sim.posiciones[i]) estado(v.comp).accionado = true;
   });
+  // El primario trifásico alimentado (T50): relleno, como la entrada de un mono encendida.
+  n.primarios.forEach((p, i) => {
+    if (sim.alimentados[i]) estado(p.comp).encendido = true;
+  });
   n.motores.forEach((m, i) => {
     const g = sim.giros[i];
     if (g === 1 || g === -1) estado(m.comp).giro = g;

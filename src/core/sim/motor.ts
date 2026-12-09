@@ -19,6 +19,26 @@
 //   vez (`preparar`); un cálculo copia esas uniones solo si un grupo junta dos
 //   potenciales con más de un sistema. El potencial de un grupo es el menor
 //   (una fase, si tiene).
+// - Salidas condicionadas (T50; D-6c-7 A, D-T50-1 A, docs/plan-T50.md): un
+//   sistema tiene tensión siempre (la red, la continua y la variable) o con
+//   su entrada (`netlist.condicionadas`): la conmutada, el mono y el variac
+//   con su carga encendida (dos potenciales distintos de un mismo sistema con
+//   tensión, o de dos unidos, uno fase; los dos bornes en la misma fase,
+//   apagado); el trifásico con tres fases de un sistema en el primario (la
+//   regla del motor). Sin tensión, sus potenciales no existen: ni cargas, ni
+//   corto, ni unión. Se enciende desde apagado y solo se enciende: dos trafos
+//   que se alimentan entre sí, sin otra fuente, quedan apagados. Los de
+//   entrada fija por cables que llenan redes vacías se encienden una vez en
+//   `preparar` (la base); en cada cálculo, una cola: al encenderse un sistema
+//   se revisan solo las condicionadas cuya entrada puede tocar (por cables y
+//   contactos). Un corto o una unión fase-fase no son monótonos (pueden
+//   apagar una entrada): con alguno, pasadas desde apagado, como el oráculo.
+//   Signo (D-6c-7): la red +1; el trifásico, la secuencia de su primario × el
+//   signo del sistema de esas fases. El motor y el relé de fases miden la
+//   paridad × el signo de su sistema.
+// - Primario trifásico (T50): como un motor, alimentado con tres fases de un
+//   sistema (`alimentados`, se rellena) y «Falta de fase en T1» al pasar a
+//   falta en un estado estable.
 // - Iteración (D2-B): de las bobinas que tienen que cambiar, cambia la de
 //   etiqueta menor. Si al recalcular otra de esa lista ya no tiene que cambiar,
 //   el resultado dependía del orden: «Carrera entre K1 y K2».
@@ -51,7 +71,7 @@
 //   si no, quieto y sin aviso. Desde T49 las tres fases tienen que ser de su
 //   propio sistema (una unión no cuenta; con una unión fase-fase, la fase del
 //   grupo es la menor): si no, «Falta de fase en M1». El sentido es el de ese
-//   sistema; según el primario, T50 (D-6c-7). No mueve contactos.
+//   sistema por su signo (T50, D-6c-7). No mueve contactos.
 // - Protecciones a mano (T44; D-6b-8 a D-6b-11 A, docs/plan-T44.md):
 //   `protecciones` (abierta o disparada; sin entrada, cerrada) y `fundidos`
 //   (los polos fundidos de cada fusible), solo de la simulación: no van al
@@ -109,7 +129,7 @@
 import { buscarSimbolo } from "../symbols";
 import type { Hoja } from "../model/documento";
 import { listaY, validar, type Aviso } from "../model/validaciones";
-import { armarNetlist, compararEtiquetas, type ClaseProteccion, type MotorNetlist, type Netlist, type ProteccionNetlist } from "./netlist";
+import { armarNetlist, compararEtiquetas, type ClaseProteccion, type CondicionadaNetlist, type MotorNetlist, type Netlist, type ProteccionNetlist } from "./netlist";
 import { caminoDuenos, copiarUniones, sistemasUnidos, unionesPorCables, unirPotenciales, UNIDOS, CORTO, type Uniones } from "./sistemas";
 
 /** Sentido de giro de un motor trifásico (T43): 1 horario, −1 antihorario, 0 quieto. */
@@ -126,8 +146,8 @@ export type AvisoSim =
   | { readonly tipo: "tope"; readonly pasos: number }
   /** Electroválvula biestable con las dos bobinas con tensión (T40, D-B5 A); `etiqueta` normalizada, "" sin etiqueta. */
   | { readonly tipo: "dos_bobinas"; readonly comp: string; readonly etiqueta: string }
-  /** Motor trifásico con 1 o 2 fases (T43); `etiqueta` normalizada, "" sin etiqueta. Avisa en cada paso a falta. */
-  | { readonly tipo: "falta_fase"; readonly comp: string; readonly etiqueta: string }
+  /** Motor trifásico (T43) o primario trifásico (T50, `trafo`) con 1 o 2 fases; `etiqueta` normalizada, "" sin etiqueta. Avisa en cada paso a falta. */
+  | { readonly tipo: "falta_fase"; readonly comp: string; readonly etiqueta: string; readonly trafo?: true }
   /** Protección disparada con un clic (T44): el térmico y el guardamotor (sobrecarga) y el diferencial (su «T»). Avisa cada vez. */
   | { readonly tipo: "disparo"; readonly comp: string; readonly etiqueta: string; readonly clase: Extract<ClaseProteccion, "termico" | "guardamotor" | "diferencial" | "sobrecorriente"> }
   /** Relé de control de fases (T46) con falta de fase o con la secuencia invertida; `etiqueta` normalizada, "" sin etiqueta. Avisa en cada paso a ese estado. */
@@ -174,6 +194,10 @@ export interface Simulacion {
   readonly giros: readonly Giro[];
   /** Por motor: le faltaba fase en el último estado estable (interno: el aviso sale al pasar a falta). */
   readonly faltas: readonly boolean[];
+  /** Por primario de `netlist.primarios` (T50): alimentado, con tres fases de un sistema. */
+  readonly alimentados: readonly boolean[];
+  /** Por primario (T50): le faltaba fase en el último estado estable (interno, como `faltas`). */
+  readonly faltasPrimario: readonly boolean[];
   /** Por relé de `netlist.relesFases` (T46): accionado (fases bien: 11-14 cerrado, 11-12 abierto). */
   readonly fases: readonly boolean[];
   /** Por relé: su estado en el último estado estable (interno: 0 sin fases, 1 bien, −1 invertida, `FALTA`; el aviso sale al pasar). */
@@ -214,20 +238,61 @@ export interface Recorrido {
 /** Estado de una protección que no está cerrada (T44). */
 export type EstadoProteccion = "abierta" | "disparada";
 
+/** Lo de los cables solos con unos sistemas con tensión (T50): la base de un cálculo. */
+interface Base {
+  /** Por red: índice de su potencial con tensión menor (T49), -1 sin ninguno. */
+  potRed: Int32Array;
+  /** Por red, null si no hay ninguna: en corto por cables con su lazo (T49). */
+  cortoRed: Uint8Array | null;
+  /** Las uniones de los cables solos (T49). */
+  uniones: Uniones;
+  /** Por potencial: su sistema unido por los cables solos (T49). */
+  sisCables: Int32Array;
+}
+
+/** Las salidas condicionadas de la netlist (T50): lo que no cambia en toda la entrada. */
+interface Condicion {
+  /** Por sistema: 1 con tensión siempre (la red, la continua y la variable). */
+  siempre: Uint8Array;
+  /** Por sistema: 1 con tensión en la base (siempre, o encendido por cables en `preparar`). */
+  activoBase: Uint8Array;
+  /** Por sistema: su signo en la base (D-6c-7). */
+  signoBase: Int8Array;
+  /** Índices en `netlist.condicionadas` de las que no están en la base. */
+  dinamicas: number[];
+  /** De esas, las que puede tocar la base: las primeras de la cola. */
+  iniciales: number[];
+  /** Por sistema: las de `dinamicas` cuya entrada puede tocar (por cables y contactos, conduzcan o no). */
+  hijos: number[][];
+  /** Por sistema: sus potenciales. */
+  potsDe: number[][];
+  /** Por potencial: su red. */
+  redDePot: Int32Array;
+  /**
+   * Un sistema con dos condicionadas y alguna trifásica (dos T con la misma
+   * etiqueta): el signo depende de cuál enciende primero, así que van siempre
+   * las pasadas (gana la primera de la netlist en su pasada).
+   */
+  ambiguo: boolean;
+}
+
+/** Lo que miran la secuencia y la entrada de una condicionada. */
+type Fases = Pick<Pre, "esFase" | "sistemaDe">;
+
 /** Lo que no cambia en toda la entrada: armado una vez por netlist. */
 interface Pre {
-  /** Por red: índice de su potencial (el menor, T49), -1 sin potencial. */
-  potRed: Int32Array;
-  /** Por red, null si no hay ninguna: en corto por cables con su lazo (`netlist.enCorto`, T49). */
-  cortoRed: Uint8Array | null;
+  /** Los cables con los sistemas con tensión en la base (T50; sin condicionadas, todos). */
+  base: Base;
+  /** Las salidas condicionadas (T50); null si no hay ninguna. */
+  cond: Condicion | null;
+  /** Por sistema, 1: todos con tensión (sin condicionadas). */
+  unos: Uint8Array;
+  /** Por sistema, 1: el signo de todos (sin condicionadas). */
+  signos: Int8Array;
   /** Por potencial: su sistema (`netlist.sistemaDe`, T49). */
   sistemaDe: Int32Array;
   /** Más de un sistema (T49): con uno solo, dos potenciales en un grupo son corto sin más. */
   variosSistemas: boolean;
-  /** Las uniones de los cables solos (T49): la base de cada cálculo. */
-  uniones: Uniones;
-  /** Por potencial: su sistema unido por los cables solos (T49). */
-  sisCables: Int32Array;
   /** Por potencial: es fase. */
   esFase: boolean[];
   /**
@@ -277,22 +342,12 @@ function preparar(n: Netlist): Pre {
   const hecho = CACHE.get(n);
   if (hecho) return hecho;
   const R = n.redes.length;
-  const potRed = new Int32Array(R);
-  n.redes.forEach((r, i) => (potRed[i] = r.potenciales.length === 0 ? -1 : r.potenciales[0]!));
-  let cortoRed: Uint8Array | null = null;
-  if (n.enCorto.length > 0) {
-    cortoRed = new Uint8Array(R);
-    for (const i of n.enCorto) cortoRed[i] = 1;
-  }
   const sistemaDe = Int32Array.from(n.sistemaDe);
-  const { uniones } = unionesPorCables(
-    n.redes.map((r) => r.potenciales),
-    sistemaDe,
-    n.sistemas.length,
-  );
-  const sisCables = sistemasUnidos(uniones);
   const variosSistemas = n.sistemas.length > 1;
   const esFase = n.potenciales.map((p) => p.papel === "fase");
+  const { base, cond } = prepararCondicion(n, { esFase, sistemaDe });
+  const unos = new Uint8Array(n.sistemas.length).fill(1);
+  const signos = new Int8Array(n.sistemas.length).fill(1);
 
   const indiceBobina = new Map(n.bobinas.map((b, i) => [b.etiqueta, i]));
   const modo = new Int8Array(n.contactos.length);
@@ -372,9 +427,144 @@ function preparar(n: Netlist): Pre {
 
   const ceros = new Uint8Array(n.contactos.length);
   const cortan = n.protecciones.flatMap((p, k) => (buscarSimbolo(p.tipo)?.corta === true ? [k] : []));
-  const pre: Pre = { potRed, cortoRed, sistemaDe, variosSistemas, uniones, sisCables, esFase, modo, bobinaDe, rango, etiquetas, pulsables, enclavados, cargaBobina, cargasEnRed, contactosEnRed, otrosEnRed, objetivo, contactosTermico, ceros, cortan };
+  const pre: Pre = { base, cond, unos, signos, sistemaDe, variosSistemas, esFase, modo, bobinaDe, rango, etiquetas, pulsables, enclavados, cargaBobina, cargasEnRed, contactosEnRed, otrosEnRed, objetivo, contactosTermico, ceros, cortan };
   CACHE.set(n, pre);
   return pre;
+}
+
+/** La base con los potenciales de los sistemas de `activo` (null: todos): los cables solos (T49, T50). */
+function armarBase(n: Netlist, sistemaDe: Int32Array, activo: Uint8Array | null): Base {
+  const R = n.redes.length;
+  const conTension = (p: number) => activo![sistemaDe[p]!] === 1;
+  const listas = activo === null ? n.redes.map((r) => r.potenciales) : n.redes.map((r) => (r.potenciales.every(conTension) ? r.potenciales : r.potenciales.filter(conTension)));
+  const potRed = new Int32Array(R);
+  listas.forEach((ps, i) => (potRed[i] = ps.length === 0 ? -1 : ps[0]!));
+  const { uniones, enLazo } = unionesPorCables(listas, sistemaDe, n.sistemas.length);
+  let cortoRed: Uint8Array | null = null;
+  if (enLazo.length > 0) {
+    cortoRed = new Uint8Array(R);
+    for (const i of enLazo) cortoRed[i] = 1;
+  }
+  return { potRed, cortoRed, uniones, sisCables: sistemasUnidos(uniones) };
+}
+
+/** Las redes de la entrada de una condicionada (T50): las de su carga o las de su primario. */
+function redesEntrada(n: Netlist, c: CondicionadaNetlist): number[] {
+  if (c.primario >= 0) return n.primarios[c.primario]!.redes.filter((r) => r >= 0);
+  if (c.carga < 0) return [];
+  const k = n.cargas[c.carga]!;
+  return [k.a, k.b];
+}
+
+/** Pone cada potencial en su red si todas están vacías (−1) y son distintas; si no, no cambia nada. */
+function llenar(pots: readonly number[], redDePot: Int32Array, potG: Int32Array): boolean {
+  for (let j = 0; j < pots.length; j++) {
+    const red = redDePot[pots[j]!]!;
+    if (potG[red] !== -1) {
+      for (let x = 0; x < j; x++) potG[redDePot[pots[x]!]!] = -1;
+      return false;
+    }
+    potG[red] = pots[j]!;
+  }
+  return true;
+}
+
+/**
+ * La base y las condicionadas (T50). La base sale de los cables solos: desde
+ * la red, la continua y la variable, una condicionada entra si su entrada
+ * enciende y sus potenciales llenan redes vacías (sin unión ni corto nuevos);
+ * así, en cada cálculo sin corto ni unión fase-fase, está encendida. Las demás
+ * van a la cola de cada cálculo, con lo que cada sistema puede tocar.
+ */
+function prepararCondicion(n: Netlist, f: Fases): { base: Base; cond: Condicion | null } {
+  if (n.condicionadas.length === 0) return { base: armarBase(n, f.sistemaDe, null), cond: null };
+  const S = n.sistemas.length;
+  const R = n.redes.length;
+  const siempre = new Uint8Array(S).fill(1);
+  for (const c of n.condicionadas) siempre[c.sistema] = 0;
+  const potsDe: number[][] = Array.from({ length: S }, () => []);
+  f.sistemaDe.forEach((s, p) => potsDe[s]!.push(p));
+  const redDePot = new Int32Array(f.sistemaDe.length).fill(-1);
+  n.redes.forEach((r, i) => {
+    for (const p of r.potenciales) redDePot[p] = i;
+  });
+
+  const activoBase = siempre.slice();
+  const signoBase = new Int8Array(S).fill(1);
+  const b0 = armarBase(n, f.sistemaDe, siempre);
+  const raiz = new Int32Array(R);
+  for (let i = 0; i < R; i++) raiz[i] = i;
+  const potG = b0.potRed.slice();
+  if (b0.cortoRed !== null) for (let i = 0; i < R; i++) if (b0.cortoRed[i] === 1) potG[i] = -2;
+  let quedan = n.condicionadas.map((_, k) => k);
+  for (let cambio = true; cambio; ) {
+    cambio = false;
+    const siguen: number[] = [];
+    for (const k of quedan) {
+      const c = n.condicionadas[k]!;
+      const sg = encendida(n, f, c, raiz, potG, b0.sisCables, signoBase);
+      if (sg === 0 || !llenar(potsDe[c.sistema]!, redDePot, potG)) {
+        siguen.push(k);
+        continue;
+      }
+      activoBase[c.sistema] = 1;
+      signoBase[c.sistema] = sg;
+      cambio = true;
+    }
+    quedan = siguen;
+  }
+  const dinamicas = quedan;
+  // La base: la de la red, la continua y la variable más lo llenado. Cada potencial llenado quedó solo en
+  // una red vacía: no une sistemas ni cierra lazos, así que las uniones y el corto por cables son los de
+  // `b0` (sin armar la base otra vez).
+  const potRed = potG;
+  if (b0.cortoRed !== null) for (let i = 0; i < R; i++) if (b0.cortoRed[i] === 1) potRed[i] = b0.potRed[i]!;
+  const base: Base = { potRed, cortoRed: b0.cortoRed, uniones: b0.uniones, sisCables: b0.sisCables };
+
+  // Lo que puede tocar cada sistema: componentes de redes por cables y contactos, conduzcan o no.
+  const hijos: number[][] = Array.from({ length: S }, () => []);
+  let iniciales: number[] = [];
+  if (dinamicas.length > 0) {
+    const padre = new Int32Array(R);
+    for (let i = 0; i < R; i++) padre[i] = i;
+    const buscar = (i: number): number => {
+      while (padre[i] !== i) {
+        padre[i] = padre[padre[i]!]!;
+        i = padre[i]!;
+      }
+      return i;
+    };
+    for (const c of n.contactos) {
+      const a = buscar(c.a);
+      const b = buscar(c.b);
+      if (a !== b) padre[Math.max(a, b)] = Math.min(a, b);
+    }
+    const porComp = new Map<number, number[]>();
+    for (const k of dinamicas) {
+      for (const red of redesEntrada(n, n.condicionadas[k]!)) {
+        const r = buscar(red);
+        let l = porComp.get(r);
+        if (!l) porComp.set(r, (l = []));
+        if (l[l.length - 1] !== k) l.push(k);
+      }
+    }
+    const desdeBase = new Set<number>();
+    for (let s = 0; s < S; s++) {
+      const vistos = new Set<number>();
+      for (const p of potsDe[s]!) for (const k of porComp.get(buscar(redDePot[p]!)) ?? []) vistos.add(k);
+      hijos[s] = [...vistos];
+      if (activoBase[s] === 1) for (const k of vistos) desdeBase.add(k);
+    }
+    iniciales = [...desdeBase].sort((a, b) => a - b);
+  }
+  const cuantas = new Int32Array(S);
+  const conPrimario = new Uint8Array(S);
+  for (const c of n.condicionadas) {
+    cuantas[c.sistema]++;
+    if (c.primario >= 0) conPrimario[c.sistema] = 1;
+  }
+  const ambiguo = n.condicionadas.some((c) => cuantas[c.sistema]! > 1 && conPrimario[c.sistema] === 1);
+  return { base, cond: { siempre, activoBase, signoBase, dinamicas, iniciales, hijos, potsDe, redDePot, ambiguo } };
 }
 
 /** Un recálculo: pasos 1 a 3 de la sección 2, con las bobinas quietas. */
@@ -392,6 +582,199 @@ interface Calculo {
   sis: Int32Array;
   /** Por raíz en corto (T49): union-find de los grupos de un mismo lazo; null si cada corto es de un grupo solo. */
   lazo: Int32Array | null;
+  /** Por sistema (T50): 1 con tensión. No se cambia: puede ser el de la base. */
+  activo: Uint8Array;
+  /** Por sistema (T50, D-6c-7): su signo. No se cambia. */
+  signo: Int8Array;
+  /** La base con que se calculó (T50): por red, su potencial con tensión menor (−1 sin ninguno) y si está en corto por cables. */
+  potRed: Int32Array;
+  cortoRed: Uint8Array | null;
+}
+
+/** Los potenciales de los grupos de un cálculo (T49), antes de marcar los cortos. */
+interface Potenciales {
+  /** Por raíz: el potencial menor; −1 sin potencial (−2 en corto, después de `marcarCortos`). */
+  potG: Int32Array;
+  /** Las raíces en corto (con repetidas), o null. */
+  enCorto: number[] | null;
+  /** Las uniones del cálculo; null si ningún grupo juntó dos potenciales. */
+  u: Uniones | null;
+  lazo: Int32Array | null;
+  /** Hubo una unión fase-fase (T50): puede cambiar la fase de un grupo y apagar un primario. */
+  faseFase: boolean;
+}
+
+/**
+ * Diagnóstico de las salidas condicionadas (T50, docs/plan-T50.md): las
+ * pasadas y los encolados, acumulados desde que cargó el módulo. Solo lo leen
+ * el banco, el humo y los tests (por diferencia); no cambia nada del cálculo.
+ */
+export const diagnosticoSistemas = { pasadas: 0, encolados: 0 };
+
+/** Pasos 2 y 3 de T49 con una base: cada grupo equipara sus potenciales (las raíces de `raiz`). */
+function potencialesDe(n: Netlist, pre: Pre, base: Base, raiz: Int32Array): Potenciales {
+  const R = n.redes.length;
+  const potG = new Int32Array(R).fill(-1);
+  let enCorto: number[] | null = null;
+  let u: Uniones | null = null;
+  let lazo: Int32Array | null = null;
+  let faseFase = false;
+  // Las raíces en corto se marcan al final: así un grupo en corto sigue uniendo sus sistemas y el
+  // resultado no depende del orden de las redes.
+  for (let i = 0; i < R; i++) {
+    const r = raiz[i]!;
+    const p = base.potRed[i]!;
+    if (p < 0) continue;
+    if (base.cortoRed !== null && base.cortoRed[i] === 1) (enCorto ??= []).push(r);
+    const g = potG[r]!;
+    if (g === -1) {
+      potG[r] = p;
+      continue;
+    }
+    // Otro potencial en el grupo. Con un solo sistema, corto sin más (como antes de T49).
+    if (!pre.variosSistemas) {
+      (enCorto ??= []).push(r);
+      continue;
+    }
+    u ??= copiarUniones(base.uniones);
+    const res = unirPotenciales(u, g, p, r);
+    if (res === UNIDOS) {
+      if (pre.esFase[g]! && pre.esFase[p]!) faseFase = true;
+      if (p < g) potG[r] = p;
+    }
+    if (res !== CORTO) continue;
+    (enCorto ??= []).push(r);
+    // El lazo (D-T49-1 B): los grupos que unieron los dos sistemas (un dueño es una red o una raíz).
+    for (const d of caminoDuenos(u, pre.sistemaDe[g]!, pre.sistemaDe[p]!)) {
+      const rd = raiz[d]!;
+      enCorto.push(rd);
+      if (lazo === null) {
+        lazo = new Int32Array(R);
+        for (let j = 0; j < R; j++) lazo[j] = j;
+      }
+      let a = r;
+      let b = rd;
+      while (lazo[a] !== a) a = lazo[a]!;
+      while (lazo[b] !== b) b = lazo[b]!;
+      if (a !== b) lazo[Math.max(a, b)] = Math.min(a, b);
+    }
+  }
+  return { potG, enCorto, u, lazo, faseFase };
+}
+
+function marcarCortos(st: Potenciales): void {
+  if (st.enCorto !== null) for (const r of st.enCorto) st.potG[r] = -2;
+}
+
+/**
+ * Si la entrada de la condicionada `c` enciende su sistema (T50): 0 no; sí,
+ * su signo (D-6c-7): en el trifásico, la secuencia del primario por el signo
+ * del sistema de esas fases; 1 en los otros. `potG` por raíz (−2 en corto).
+ */
+function encendida(n: Netlist, f: Fases, c: CondicionadaNetlist, raiz: Int32Array, potG: Int32Array, sis: Int32Array, signo: Int8Array): number {
+  if (c.primario >= 0) {
+    const s = secuenciaDe(n.primarios[c.primario]!.redes, f, raiz, potG, signo);
+    return s === 1 || s === -1 ? s : 0;
+  }
+  if (c.carga < 0) return 0;
+  const k = n.cargas[c.carga]!;
+  const pa = potG[raiz[k.a]!]!;
+  const pb = potG[raiz[k.b]!]!;
+  return pa >= 0 && pb >= 0 && pa !== pb && (f.esFase[pa]! || f.esFase[pb]!) && sis[pa] === sis[pb] ? 1 : 0;
+}
+
+/** Lo que enciende un cálculo (T50): los sistemas con tensión, su signo y el sistema unido de cada potencial. */
+interface Encendido {
+  activo: Uint8Array;
+  signo: Int8Array;
+  sis: Int32Array;
+}
+
+/**
+ * La cola (T50) sobre `st`, sin corto ni unión fase-fase en la base: al
+ * encenderse un sistema, sus potenciales llenan grupos y se revisan las
+ * condicionadas que puede tocar (con una unión, todas las que faltan).
+ * Devuelve null si aparece un corto o una unión fase-fase: van las pasadas.
+ */
+function encender(n: Netlist, pre: Pre, cond: Condicion, raiz: Int32Array, st: Potenciales): Encendido | null {
+  let sis = st.u === null ? pre.base.sisCables : sistemasUnidos(st.u);
+  if (cond.dinamicas.length === 0) return { activo: cond.activoBase, signo: cond.signoBase, sis };
+  const activo = cond.activoBase.slice();
+  const signo = cond.signoBase.slice();
+  const enCola = new Uint8Array(n.condicionadas.length);
+  const cola = cond.iniciales.slice();
+  for (const k of cola) enCola[k] = 1;
+  const encolar = (k: number): void => {
+    if (enCola[k] === 1 || activo[n.condicionadas[k]!.sistema] === 1) return;
+    enCola[k] = 1;
+    cola.push(k);
+  };
+  const potG = st.potG;
+  for (let q = 0; q < cola.length; q++) {
+    const k = cola[q]!;
+    enCola[k] = 0;
+    const c = n.condicionadas[k]!;
+    const s = c.sistema;
+    if (activo[s] === 1) continue;
+    const sg = encendida(n, pre, c, raiz, potG, sis, signo);
+    if (sg === 0) continue;
+    activo[s] = 1;
+    signo[s] = sg;
+    let unio = false;
+    for (const p of cond.potsDe[s]!) {
+      const r = raiz[cond.redDePot[p]!]!;
+      const g = potG[r]!;
+      if (g === -1) {
+        potG[r] = p;
+        continue;
+      }
+      st.u ??= copiarUniones(pre.base.uniones);
+      const res = unirPotenciales(st.u, g, p, r);
+      if (res === CORTO || (res === UNIDOS && pre.esFase[g]! && pre.esFase[p]!)) {
+        diagnosticoSistemas.encolados += cola.length;
+        return null;
+      }
+      if (res === UNIDOS) {
+        unio = true;
+        if (p < g) potG[r] = p;
+      }
+    }
+    if (unio) {
+      sis = sistemasUnidos(st.u!);
+      for (const j of cond.dinamicas) encolar(j);
+    } else for (const j of cond.hijos[s]!) encolar(j);
+  }
+  diagnosticoSistemas.encolados += cola.length;
+  return { activo, signo, sis };
+}
+
+/**
+ * Las pasadas (T50), como el oráculo: desde la red, la continua y la
+ * variable, cada una con la base de los sistemas con tensión, hasta que no se
+ * enciende ninguno más (solo se encienden).
+ */
+function pasadas(n: Netlist, pre: Pre, cond: Condicion, raiz: Int32Array): Encendido & { base: Base; st: Potenciales } {
+  const activo = cond.siempre.slice();
+  const signo = new Int8Array(n.sistemas.length).fill(1);
+  for (;;) {
+    diagnosticoSistemas.pasadas++;
+    const base = armarBase(n, pre.sistemaDe, activo);
+    const st = potencialesDe(n, pre, base, raiz);
+    marcarCortos(st);
+    const sis = st.u === null ? base.sisCables : sistemasUnidos(st.u);
+    // Encender en el acto no cambia lo que miran las demás de esta pasada (sus potenciales entran en la
+    // próxima); de un sistema con dos que encienden, gana la primera.
+    let nuevas = 0;
+    for (const c of n.condicionadas) {
+      if (activo[c.sistema] === 1) continue;
+      const sg = encendida(n, pre, c, raiz, st.potG, sis, signo);
+      if (sg === 0) continue;
+      activo[c.sistema] = 1;
+      signo[c.sistema] = sg;
+      nuevas++;
+    }
+    if (nuevas === 0) return { activo, signo, sis, base, st };
+  }
 }
 
 /** La raíz del lazo de un grupo en corto (T49): la del grupo si cada corto es de un grupo solo. */
@@ -426,52 +809,26 @@ function calcular(n: Netlist, pre: Pre, pulsados: ReadonlySet<string>, tension: 
     return conduce;
   });
 
-  // Potenciales de cada grupo (T49): se equiparan; las raíces en corto se
-  // marcan al final, así un grupo en corto sigue uniendo sus sistemas y el
-  // resultado no depende del orden de las redes.
   const raiz = new Int32Array(R);
-  const potG = new Int32Array(R).fill(-1);
-  let enCorto: number[] | null = null;
-  let u: Uniones | null = null;
-  let lazo: Int32Array | null = null;
-  for (let i = 0; i < R; i++) {
-    const r = buscar(i);
-    raiz[i] = r;
-    const p = pre.potRed[i]!;
-    if (p < 0) continue;
-    if (pre.cortoRed !== null && pre.cortoRed[i] === 1) (enCorto ??= []).push(r);
-    const g = potG[r]!;
-    if (g === -1) {
-      potG[r] = p;
-      continue;
-    }
-    // Otro potencial en el grupo. Con un solo sistema, corto sin más (como antes de T49).
-    if (!pre.variosSistemas) {
-      (enCorto ??= []).push(r);
-      continue;
-    }
-    u ??= copiarUniones(pre.uniones);
-    const res = unirPotenciales(u, g, p, r);
-    if (res === UNIDOS && p < g) potG[r] = p;
-    if (res !== CORTO) continue;
-    (enCorto ??= []).push(r);
-    // El lazo (D-T49-1 B): los grupos que unieron los dos sistemas.
-    for (const d of caminoDuenos(u, pre.sistemaDe[g]!, pre.sistemaDe[p]!)) {
-      const rd = buscar(d);
-      enCorto.push(rd);
-      if (lazo === null) {
-        lazo = new Int32Array(R);
-        for (let j = 0; j < R; j++) lazo[j] = j;
-      }
-      let a = r;
-      let b = rd;
-      while (lazo[a] !== a) a = lazo[a]!;
-      while (lazo[b] !== b) b = lazo[b]!;
-      if (a !== b) lazo[Math.max(a, b)] = Math.min(a, b);
-    }
+  for (let i = 0; i < R; i++) raiz[i] = buscar(i);
+
+  // Potenciales de cada grupo (T49) con la base; con salidas condicionadas (T50), la cola o las pasadas.
+  let base = pre.base;
+  let st = potencialesDe(n, pre, base, raiz);
+  let activo = pre.unos;
+  let signo = pre.signos;
+  let sis: Int32Array;
+  const cond = pre.cond;
+  const rapido = cond !== null && !cond.ambiguo && st.enCorto === null && !st.faseFase ? encender(n, pre, cond, raiz, st) : null;
+  if (cond === null) {
+    marcarCortos(st);
+    sis = st.u === null ? base.sisCables : sistemasUnidos(st.u);
+  } else if (rapido !== null) {
+    ({ activo, signo, sis } = rapido);
+  } else {
+    ({ activo, signo, sis, base, st } = pasadas(n, pre, cond, raiz));
   }
-  if (enCorto !== null) for (const r of enCorto) potG[r] = -2;
-  const sis = u === null ? pre.sisCables : sistemasUnidos(u);
+  const potG = st.potG;
 
   const deseado = pre.etiquetas.map(() => false);
   const encendidas = n.cargas.map((k, i) => {
@@ -483,10 +840,10 @@ function calcular(n: Netlist, pre: Pre, pulsados: ReadonlySet<string>, tension: 
     return on;
   });
 
-  const calc: Calculo = { conducen, raiz, potG, encendidas, deseado, corto: enCorto !== null, sis, lazo };
-  // Relés de fases (T46): accionado con las fases bien.
+  const calc: Calculo = { conducen, raiz, potG, encendidas, deseado, corto: st.enCorto !== null, sis, lazo: st.lazo, activo, signo, potRed: base.potRed, cortoRed: base.cortoRed };
+  // Relés de fases (T46): accionado con las fases bien (con el signo de su sistema, T50).
   const B = n.bobinas.length;
-  for (let k = 0; k < n.relesFases.length; k++) deseado[B + k] = secuenciaDe(n.relesFases[k]!.redes, pre, calc) === 1;
+  for (let k = 0; k < n.relesFases.length; k++) deseado[B + k] = secuenciaDe(n.relesFases[k]!.redes, pre, raiz, potG, signo) === 1;
   return calc;
 }
 
@@ -496,7 +853,8 @@ function avisoCorto(n: Netlist, calc: Calculo): Detencion {
   for (let i = 0; i < n.redes.length; i++) {
     if (calc.potG[calc.raiz[i]!] !== -2) continue;
     redes.push(i);
-    for (const p of n.redes[i]!.potenciales) pots.add(p);
+    // Solo los de sistemas con tensión (T50).
+    for (const p of n.redes[i]!.potenciales) if (calc.activo[n.sistemaDe[p]!] === 1) pots.add(p);
   }
   const potenciales = [...pots].sort((a, b) => a - b);
   return { tipo: "corto", redes, potenciales, nombres: nombresPotenciales(n, potenciales) };
@@ -546,11 +904,12 @@ function cortarCorto(n: Netlist, pre: Pre, pulsados: ReadonlySet<string>, tensio
   const dist = new Int32Array(R).fill(-1);
   for (const [r, redesG] of grupos) {
     // Un corto por cables (D10-A, con su lazo desde T49) no lo corta ninguna.
-    if (pre.cortoRed !== null && redesG.some((i) => pre.cortoRed![i] === 1)) return null;
-    // Distancia a la fuente: BFS por los contactos que conducen, desde las redes con potencial.
+    const cortoRed = calc.cortoRed;
+    if (cortoRed !== null && redesG.some((i) => cortoRed[i] === 1)) return null;
+    // Distancia a la fuente: BFS por los contactos que conducen, desde las redes con potencial (con tensión, T50).
     const cola: number[] = [];
     for (const i of redesG) {
-      if (pre.potRed[i]! < 0) continue;
+      if (calc.potRed[i]! < 0) continue;
       dist[i] = 0;
       cola.push(i);
     }
@@ -603,7 +962,7 @@ function cortarCorto(n: Netlist, pre: Pre, pulsados: ReadonlySet<string>, tensio
     }
     if (cortan.length === 0) return null;
     const pots = new Set<number>();
-    for (const i of redesG) for (const p of n.redes[i]!.potenciales) pots.add(p);
+    for (const i of redesG) for (const p of n.redes[i]!.potenciales) if (calc.activo[n.sistemaDe[p]!] === 1) pots.add(p);
     for (const cand of cortan) {
       const hecho = elegidos.get(cand.k);
       if (!hecho) {
@@ -713,20 +1072,21 @@ function estadoMotor(m: MotorNetlist, pre: Pre, calc: Calculo): number {
     const triangulo = g(0) === g(5) && g(1) === g(3) && g(2) === g(4);
     if (!estrella && !triangulo) return 0;
   }
-  return secuenciaDe(r, pre, calc);
+  return secuenciaDe(r, pre, calc.raiz, calc.potG, calc.signo);
 }
 
 /**
  * La secuencia de las fases de las tres primeras redes de `r` (U, V y W del
- * motor, U1, V1 y W1 en el de 6; L1, L2 y L3 del relé de fases, T46): 1
- * directa (paridad par), −1 invertida, `FALTA` con 1 o 2 fases distintas (el
- * neutro no cuenta) y 0 sin fases. No arma arreglos.
+ * motor, U1, V1 y W1 en el de 6; L1, L2 y L3 del relé de fases, T46; 1U, 1V y
+ * 1W del primario, T50): 1 directa, −1 invertida (paridad × el signo de su
+ * sistema, D-6c-7), `FALTA` con 1 o 2 fases distintas (el neutro no cuenta) y
+ * 0 sin fases. `potG` por raíz de `raiz`. No arma arreglos.
  */
-function secuenciaDe(r: readonly number[], pre: Pre, calc: Calculo): number {
+function secuenciaDe(r: readonly number[], pre: Fases, raiz: Int32Array, potG: Int32Array, signo: Int8Array): number {
   // La fase de cada borne: índice del potencial, −1 sin fase (sin potencial o neutro).
   const fase = (i: number): number => {
     if (r[i]! < 0) return -1;
-    const p = calc.potG[calc.raiz[r[i]!]!]!;
+    const p = potG[raiz[r[i]!]!]!;
     return p >= 0 && pre.esFase[p]! ? p : -1;
   };
   const u = fase(0);
@@ -738,7 +1098,7 @@ function secuenciaDe(r: readonly number[], pre: Pre, calc: Calculo): number {
   const s = pre.sistemaDe[u]!;
   if (pre.sistemaDe[v] !== s || pre.sistemaDe[w] !== s) return FALTA;
   const inversiones = (u > v ? 1 : 0) + (u > w ? 1 : 0) + (v > w ? 1 : 0);
-  return inversiones % 2 === 0 ? 1 : -1;
+  return (inversiones % 2 === 0 ? 1 : -1) * signo[s]!;
 }
 
 /** Clave de un aviso para darlo una sola vez por entrada. */
@@ -957,11 +1317,27 @@ function cerrar(c: Curso, sigue: boolean, pausada: boolean): Simulacion {
     });
   }
 
+  // Primarios trifásicos (T50): alimentados del último cálculo; la falta, como en el motor.
+  let alimentados = base.alimentados;
+  let faltasPrimario = base.faltasPrimario;
+  if (n.primarios.length > 0) {
+    const deP = n.primarios.map((p) => secuenciaDe(p.redes, pre, calc.raiz, calc.potG, calc.signo));
+    alimentados = deP.map((e) => e === 1 || e === -1);
+    if (estable) {
+      faltasPrimario = deP.map((e) => e === FALTA);
+      faltasPrimario.forEach((f, i) => {
+        if (!f || base.faltasPrimario[i]) return;
+        const p = n.primarios[i]!;
+        nuevos.push({ tipo: "falta_fase", comp: p.comp, etiqueta: p.etiqueta, trafo: true });
+      });
+    }
+  }
+
   // Relés de fases (T46): avisan al pasar a falta o a invertida, solo en un estado estable (ajuste 4: mientras oscila, nada).
   const B = n.bobinas.length;
   let estadoFases = base.estadoFases;
   if (estable && conReles) {
-    estadoFases = n.relesFases.map((r) => secuenciaDe(r.redes, pre, calc));
+    estadoFases = n.relesFases.map((r) => secuenciaDe(r.redes, pre, calc.raiz, calc.potG, calc.signo));
     estadoFases.forEach((e, i) => {
       if (e === base.estadoFases[i] || (e !== FALTA && e !== -1)) return;
       const r = n.relesFases[i]!;
@@ -985,6 +1361,8 @@ function cerrar(c: Curso, sigue: boolean, pausada: boolean): Simulacion {
     }),
     giros,
     faltas,
+    alimentados,
+    faltasPrimario,
     protecciones: c.protecciones,
     fundidos: c.fundidos,
     forzado: c.forzado,
@@ -1017,6 +1395,8 @@ export function iniciar(n: Netlist, opciones: OpcionesSimulacion = {}): Simulaci
     potencialDeRed: [],
     giros: [],
     faltas: n.motores.map(() => false),
+    alimentados: [],
+    faltasPrimario: n.primarios.map(() => false),
     fases: SIN_FASES,
     estadoFases: n.relesFases.map(() => 0),
     protecciones: new Map(),
@@ -1274,7 +1654,7 @@ export function textoAvisoSim(a: AvisoSim): string {
     case "dos_bobinas":
       return `${a.etiqueta || "Electroválvula sin etiqueta"} con las dos bobinas`;
     case "falta_fase":
-      return `Falta de fase en ${a.etiqueta || "un motor sin etiqueta"}`;
+      return `Falta de fase en ${a.etiqueta || (a.trafo ? "un trafo sin etiqueta" : "un motor sin etiqueta")}`;
     case "disparo":
       return `${a.etiqueta || SIN_ETIQUETA[a.clase]} disparó (${CAUSA_DISPARO[a.clase]})`;
     case "fundido":

@@ -15,9 +15,14 @@
 // - Salida propia (T39; D-B2, D-B8, D-B10): fuentes de continua, conmutada,
 //   trafos y variac. Cada borne de `salida` da papel del borne más etiqueta +
 //   borne («G1.L+», «T1.2U1»): dos fuentes no se unen entre sí ni con la red,
-//   y una Fase «T1.2U1» es la misma red que esa salida (D-T39-2 A). Siempre
-//   activa: no depende de la entrada (hasta T50). Sin etiqueta no da
-//   potencial (R3 avisa; ajuste 4 B de T39: entra igual a Simular).
+//   y una Fase «T1.2U1» es la misma red que esa salida (D-T39-2 A). Sin
+//   etiqueta no da potencial (R3 avisa; ajuste 4 B de T39: entra igual a
+//   Simular).
+// - Salida condicionada (T50, docs/plan-T50.md): la conmutada, el mono y el
+//   variac dan tensión con su entrada encendida (su carga); el trifásico, con
+//   su primario (`primarios`, como los motores: 1U, 1V y 1W). La continua y
+//   la variable, siempre. Acá solo se anota qué decide cada sistema
+//   (`condicionadas`); si tiene tensión lo decide el motor en cada cálculo.
 // - Sistemas (T49, D-6c-9 B; `sistemas.ts`): la red es el sistema 0 y cada G
 //   o T con etiqueta, otro (`sistemas`, `sistemaDe`), numerados por primera
 //   aparición en los potenciales. Un potencial es del sistema cuya salida lo
@@ -98,6 +103,11 @@ export const BORNES_MOTOR: Readonly<Record<string, readonly string[]>> = {
 /** Bornes de medida del relé de control de fases (T46), por tipo: L1, L2 y L3. */
 export const BORNES_RELE_FASES: Readonly<Record<string, readonly string[]>> = {
   "rele.fases": ["L1", "L2", "L3"],
+};
+
+/** Bornes del primario del trafo trifásico (T50), por tipo: 1U, 1V y 1W. */
+export const BORNES_PRIMARIO: Readonly<Record<string, readonly string[]>> = {
+  "transformador.trifasico": ["1U", "1V", "1W"],
 };
 
 /** Los símbolos con salida propia (T39), por tipo: armado una vez. */
@@ -185,6 +195,29 @@ export interface ReleFasesNetlist {
   redes: readonly number[];
 }
 
+/** Un primario trifásico (T50): lo fijo, como un motor; si está alimentado es de la simulación. */
+export interface PrimarioNetlist {
+  comp: string;
+  /** Etiqueta normalizada ("" sin etiqueta). */
+  etiqueta: string;
+  /** Red de 1U, 1V y 1W (un borne sin cable es una red propia); −1 si no está en ninguna. */
+  redes: readonly number[];
+}
+
+/**
+ * Un sistema cuya salida sigue a su entrada (T50): el de una conmutada, un
+ * mono o un variac (su carga de entrada) o un trifásico (su primario), con
+ * etiqueta. La red, la continua y la variable no están: tienen tensión siempre.
+ */
+export interface CondicionadaNetlist {
+  /** Su sistema: índice en `Netlist.sistemas`. */
+  sistema: number;
+  /** La carga de su entrada: índice en `Netlist.cargas`; −1 en el trifásico o sin carga. */
+  carga: number;
+  /** El primario del trifásico: índice en `Netlist.primarios`; −1 en los otros. */
+  primario: number;
+}
+
 /**
  * Qué hace el clic en una protección en Simular (T44, docs/plan-T44.md §1):
  * la maniobra (TM y seccionador) abre y cierra; el diferencial y el
@@ -262,6 +295,10 @@ export interface Netlist {
   protecciones: ProteccionNetlist[];
   /** Relés de control de fases (T46), en el orden de la hoja. */
   relesFases: ReleFasesNetlist[];
+  /** Primarios de los trafos trifásicos (T50), con o sin etiqueta, en el orden de la hoja. */
+  primarios: PrimarioNetlist[];
+  /** Sistemas con la salida condicionada a su entrada (T50), en el orden de la hoja. */
+  condicionadas: CondicionadaNetlist[];
 }
 
 /** Orden por unidades de código: el mismo en cualquier idioma del sistema. */
@@ -453,6 +490,8 @@ export function armarNetlist(hoja: Hoja): Netlist {
   const motores: MotorNetlist[] = [];
   const protecciones: ProteccionNetlist[] = [];
   const relesFases: ReleFasesNetlist[] = [];
+  const primarios: PrimarioNetlist[] = [];
+  const condicionadas: CondicionadaNetlist[] = [];
   /** Los contactos 95-96 y 97-98 por etiqueta normalizada (T44): los del térmico de esa etiqueta. */
   const deTermico = new Map<string, string[]>();
   /** Los contactos 11-14 y 11-12 por etiqueta normalizada (T46): los del relé de sobrecorriente de esa etiqueta. */
@@ -477,6 +516,15 @@ export function armarNetlist(hoja: Hoja): Netlist {
     const deFases = BORNES_RELE_FASES[c.tipo];
     if (deFases) {
       relesFases.push({ comp: c.id, etiqueta: normalizarEtiqueta(c.etiqueta), redes: deFases.map((b) => redDe(c.id, b) ?? -1) });
+      continue;
+    }
+    // Primario trifásico (T50): como un motor; con etiqueta, decide la salida de su sistema.
+    const dePrimario = BORNES_PRIMARIO[c.tipo];
+    if (dePrimario) {
+      const etiqueta = normalizarEtiqueta(c.etiqueta);
+      const sistema = etiqueta === "" ? undefined : indiceSistema.get(etiqueta);
+      if (sistema !== undefined) condicionadas.push({ sistema, carga: -1, primario: primarios.length });
+      primarios.push({ comp: c.id, etiqueta, redes: dePrimario.map((b) => redDe(c.id, b) ?? -1) });
       continue;
     }
     const contacto = def.elemento === "contacto_na" || def.elemento === "contacto_nc" || def.elemento === "proteccion";
@@ -507,6 +555,9 @@ export function armarNetlist(hoja: Hoja): Netlist {
     const tipo = def.elemento === "bobina" ? "bobina" : "carga";
     const valvula = def.valvula;
     const indices = valvula ? [-1, -1] : undefined;
+    // Conmutada, mono y variac (T50): con etiqueta, su carga es la entrada de su sistema.
+    const sistema = def.salida !== undefined && etiqueta !== "" ? indiceSistema.get(etiqueta) : undefined;
+    if (sistema !== undefined) condicionadas.push({ sistema, carga: -1, primario: -1 });
     for (let i = 0; i < pares.length; i++) {
       const bornes = pares[i]!;
       const a = redDe(c.id, bornes[0]);
@@ -515,6 +566,7 @@ export function armarNetlist(hoja: Hoja): Netlist {
       const polos = contacto ? polosDe(def) : undefined;
       const enPolo: readonly [boolean, boolean] = polos ? [polos.some((p) => p.includes(bornes[0])), polos.some((p) => p.includes(bornes[1]))] : SIN_POLO;
       if (indices) indices[i] = cargas.length;
+      if (sistema !== undefined && i === 0) condicionadas[condicionadas.length - 1]!.carga = cargas.length;
       cargas.push({ comp: c.id, etiqueta, tipo, bornes, enPolo, a, b });
     }
     if (indices) valvulas.push({ comp: c.id, etiqueta, biestable: valvula === "biestable", a: indices[0]!, b: indices[1]! });
@@ -540,5 +592,5 @@ export function armarNetlist(hoja: Hoja): Netlist {
     }
   }
 
-  return { redes: salida, potenciales, redDeBorne, enCorto, sistemas, sistemaDe, contactos, cargas, bobinas, valvulas, motores, protecciones, relesFases };
+  return { redes: salida, potenciales, redDeBorne, enCorto, sistemas, sistemaDe, contactos, cargas, bobinas, valvulas, motores, protecciones, relesFases, primarios, condicionadas };
 }

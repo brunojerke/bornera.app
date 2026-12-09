@@ -1,6 +1,8 @@
 // Fuentes propias y trafos (T39, biblioteca 2): docs/plan-T39.md. La salida
-// da potenciales propios de nombre etiqueta + borne (D-B8, D-B10), siempre
-// activos (D-B2 A); la entrada L-N es carga; el primario trifásico no (D-B11).
+// da potenciales propios de nombre etiqueta + borne (D-B8, D-B10); la entrada
+// L-N es carga; el primario trifásico no (D-B11). Desde T50 (D-6c-7), la
+// salida de la conmutada y de los trafos tiene tensión solo con su entrada
+// (antes siempre, D-B2 A); la continua y la variable, siempre.
 // El límite de D-B9 (una carga entre una fase de una fuente y el neutro de
 // otra enciende) lo resuelven los sistemas de T49 (`sistemas.test.ts`).
 import { describe, expect, it } from "vitest";
@@ -151,21 +153,32 @@ describe("entrada: carga en la conmutada, el trafo mono y el variac; el primario
   });
 });
 
-// ── Carga en la salida (D-B2: siempre activa) ─────────────────────────────
+// ── Carga en la salida (T50: con tensión en la entrada, salvo G1 y G2) ─────
 
-describe("una carga en la salida enciende sin tensión en la entrada (D-B2 A)", () => {
+describe("una carga en la salida: la continua y la variable siempre; la conmutada y los trafos, con su entrada (T50)", () => {
   it.each([
-    ["T1", MONO, "2U1", "2U2"],
-    ["T2", TRIFASICO, "2U", "2N"],
-    ["T3", VARIAC, "2U1", "2U2"],
     ["G1", CONTINUA, "L+", "M"],
     ["G2", VARIABLE, "V+", "V-"],
-    ["G3", CONMUTADA, "+V", "-V"],
-  ])("%s (%s): H1 entre %s y %s enciende", (etiqueta, tipo, a, b) => {
+  ])("%s (%s): H1 entre %s y %s enciende sin entrada", (etiqueta, tipo, a, b) => {
     const s = entrar(circuito([["x", tipo, etiqueta], ["h1", LAMPARA, "H1"]], [[`x:${a}`, "h1:X1"], [`x:${b}`, "h1:X2"]]));
     expect(encendido(s, "h1")).toBe(true);
-    // La entrada, sin cablear, no enciende (los que la tienen).
-    if (s.netlist.cargas.some((c) => c.comp === "x")) expect(encendido(s, "x")).toBe(false);
+  });
+
+  it.each([
+    ["T1", MONO, "2U1", "2U2", ["1U1", "1U2"]],
+    ["T2", TRIFASICO, "2U", "2N", ["1U", "1V", "1W"]],
+    ["T3", VARIAC, "2U1", "2U2", ["1U1", "1U2"]],
+    ["G3", CONMUTADA, "+V", "-V", ["L", "N"]],
+  ])("%s (%s): H1 entre %s y %s no enciende sin entrada; con la entrada, sí", (etiqueta, tipo, a, b, entrada) => {
+    const salida = [[`x:${a}`, "h1:X1"], [`x:${b}`, "h1:X2"]];
+    const sin = entrar(circuito([["x", tipo, etiqueta], ["h1", LAMPARA, "H1"]], salida));
+    expect(encendido(sin, "h1")).toBe(false);
+    if (sin.netlist.cargas.some((c) => c.comp === "x")) expect(encendido(sin, "x")).toBe(false);
+    // La entrada: L1, L2 y L3 de la trifásica, o L y N.
+    const fuentes: [string, string, string?][] = entrada.length === 3 ? [["r", "fuente.trifasica"]] : [["l", "fuente.fase", "L"], ["n", "fuente.neutro", "N"]];
+    const desde = entrada.length === 3 ? ["r:L1", "r:L2", "r:L3"] : ["l:L", "n:N"];
+    const con = entrar(circuito([["x", tipo, etiqueta], ["h1", LAMPARA, "H1"], ...fuentes], [...salida, ...entrada.map((e, k) => [desde[k]!, `x:${e}`])]));
+    expect(encendido(con, "h1")).toBe(true);
   });
 });
 

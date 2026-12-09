@@ -3,8 +3,8 @@
 // de un solo componente, en solo lectura.
 //
 // - El índice (`indiceEstado`) dice, por id, dónde está cada componente en la
-//   netlist: sus polos de contacto, sus cargas, su motor, su protección, su
-//   válvula y su relé de fases. La netlist no cambia en toda la sesión: se
+//   netlist: sus polos de contacto, sus cargas, su motor, su primario
+//   trifásico (T50), su protección, su válvula y su relé de fases. La netlist no cambia en toda la sesión: se
 //   arma una vez por entrada a Simular (O(n)) y después cada consulta mira
 //   solo ese componente, sin recorrer la hoja.
 // - Lo que se muestra es lo que dibuja la escena (`dibujoSimulacion.ts`): la
@@ -23,6 +23,8 @@ interface Lugar {
   contactos: number[];
   cargas: number[];
   motor: number;
+  /** Primario trifásico (T50): su índice en `netlist.primarios`. */
+  primario: number;
   proteccion: number;
   valvula: number;
   rele: number;
@@ -41,12 +43,13 @@ export function indiceEstado(n: Netlist): IndiceEstado {
   const lugares = new Map<string, Lugar>();
   const lugar = (comp: string) => {
     let l = lugares.get(comp);
-    if (!l) lugares.set(comp, (l = { contactos: [], cargas: [], motor: -1, proteccion: -1, valvula: -1, rele: -1 }));
+    if (!l) lugares.set(comp, (l = { contactos: [], cargas: [], motor: -1, primario: -1, proteccion: -1, valvula: -1, rele: -1 }));
     return l;
   };
   n.contactos.forEach((c, i) => lugar(c.comp).contactos.push(i));
   n.cargas.forEach((c, i) => lugar(c.comp).cargas.push(i));
   n.motores.forEach((m, i) => (lugar(m.comp).motor = i));
+  n.primarios.forEach((p, i) => (lugar(p.comp).primario = i));
   n.protecciones.forEach((p, i) => (lugar(p.comp).proteccion = i));
   n.valvulas.forEach((v, i) => (lugar(v.comp).valvula = i));
   n.relesFases.forEach((r, i) => (lugar(r.comp).rele = i));
@@ -115,6 +118,9 @@ export function estadoDe(sim: Simulacion, indice: IndiceEstado, comp: string): E
     const g = indice.bobinaDeCarga[k]!;
     const espera = g >= 0 && sim.enCurso?.anteriores.includes(g) ? (sim.tension[g] ? "cae" : "entra") : null;
     e.carga = { bobina, encendida, espera };
+  } else if (l.primario >= 0) {
+    // El primario trifásico (T50) cuenta como una carga: encendido, alimentado con tres fases de un sistema.
+    e.carga = { bobina: false, encendida: sim.alimentados[l.primario] === true, espera: null };
   }
   if (l.motor >= 0) e.motor = { giro: sim.giros[l.motor] ?? 0 };
   if (l.rele >= 0) e.rele = { fases: sim.fases[l.rele] === true };

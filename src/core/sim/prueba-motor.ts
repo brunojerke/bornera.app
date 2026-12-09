@@ -33,9 +33,15 @@
 // potencial está en una sola red, es lo mismo. Dos en corto son del mismo lazo
 // si están en un ciclo común (ningún nodo, quitado, los separa), y lo que esto
 // junta. Los cables solos, igual, con una red por grupo.
+// T50: salidas condicionadas por pasadas, sin cola ni base: cada pasada
+// recalcula todo con los potenciales de los sistemas con tensión (de entrada,
+// la red, la continua y la variable) y enciende los que su entrada enciende
+// (la carga encendida; el primario, con la secuencia), hasta que no se
+// enciende ninguno. El signo de cada sistema (D-6c-7) va en un mapa y da
+// vuelta la secuencia de las rotaciones.
 // Solo lo importan los tests: el código de la app no lo usa.
 import { buscarSimbolo } from "../symbols";
-import { compararEtiquetas, type Netlist } from "./netlist";
+import { compararEtiquetas, type CondicionadaNetlist, type Netlist } from "./netlist";
 
 type AvisoLento = { tipo: string; [k: string]: unknown };
 
@@ -48,6 +54,7 @@ export interface FotoLenta {
   potencialDeRed: (number | null)[];
   giros: number[];
   fases: boolean[];
+  alimentados: boolean[];
   protecciones: [string, string][];
   fundidos: string[];
   detenida: unknown;
@@ -61,6 +68,9 @@ export class SimulacionLenta {
   private posiciones: boolean[];
   private giros: number[] = [];
   private faltas: boolean[];
+  /** Primarios trifásicos (T50): alimentados y su falta en el último estado estable. */
+  private alimentados: boolean[] = [];
+  private faltasPrimario: boolean[];
   /** Relés de fases accionados (T46). */
   private fases: boolean[];
   /** Relés de fases: su estado en el último estado estable (T46). */
@@ -91,6 +101,7 @@ export class SimulacionLenta {
     this.orden = [...n.bobinas.map((_, g) => g), ...n.relesFases.map((_, k) => B + k)].sort((x, y) => compararEtiquetas(this.etiqueta(x), this.etiqueta(y)) || x - y);
     this.posiciones = n.valvulas.map(() => false);
     this.faltas = n.motores.map(() => false);
+    this.faltasPrimario = n.primarios.map(() => false);
     this.ultimo = { conducen: [], encendidas: [], potencialDeRed: [] };
     this.correr();
   }
@@ -177,6 +188,7 @@ export class SimulacionLenta {
       potencialDeRed: this.ultimo.potencialDeRed,
       giros: [...this.giros],
       fases: [...this.fases],
+      alimentados: [...this.alimentados],
       protecciones: [...this.estados].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
       fundidos: [...this.fundidos].sort(),
       detenida: this.detenida,
@@ -217,7 +229,7 @@ export class SimulacionLenta {
    * 2 distintas), «directa» (una rotación del orden de menor a mayor) o
    * «invertida».
    */
-  private secuencia(redes: readonly number[], r: ReturnType<SimulacionLenta["recalcular"]>): string {
+  private secuencia(redes: readonly number[], r: ReturnType<SimulacionLenta["conTension"]>): string {
     const n = this.n;
     const fases = [0, 1, 2].map((b) => {
       const p = redes[b]! >= 0 ? r.unico(redes[b]!) : null;
@@ -234,7 +246,9 @@ export class SimulacionLenta {
       [b, c, a],
       [c, a, b],
     ];
-    return rotaciones.some((x) => x.every((p, k) => p === fases[k])) ? "directa" : "invertida";
+    // T50 (D-6c-7): con el signo −1 de su sistema, la directa es la invertida.
+    const rota = rotaciones.some((x) => x.every((p, k) => p === fases[k]));
+    return rota === (r.signo(n.sistemaDe[a]!) === 1) ? "directa" : "invertida";
   }
 
   /**
@@ -348,10 +362,45 @@ export class SimulacionLenta {
       }
       grupos.push(miembros.sort((a, b) => a - b));
     }
-    const potsDe = grupos.map((m) => new Set(m.flatMap((r) => n.redes[r]!.potenciales)));
+    // T50: pasadas desde la red, la continua y la variable; en cada una se enciende toda condicionada cuya
+    // entrada enciende (de un sistema con dos, la primera), hasta que no se enciende ninguna.
+    const activo = new Set(n.sistemas.map((_, s) => s).filter((s) => !n.condicionadas.some((c) => c.sistema === s)));
+    const signos = new Map<number, number>();
+    for (;;) {
+      const r = this.conTension(conducen, grupoDe, grupos, activo, signos);
+      let nuevas = 0;
+      for (const c of n.condicionadas) {
+        if (activo.has(c.sistema)) continue;
+        const sg = this.entrada(c, r);
+        if (sg === 0) continue;
+        activo.add(c.sistema);
+        signos.set(c.sistema, sg);
+        nuevas++;
+      }
+      if (nuevas > 0) continue;
+      // Relés de fases (T46): quieren accionar con la secuencia directa.
+      for (const x of n.relesFases) r.deseado.push(this.secuencia(x.redes, r) === "directa");
+      return r;
+    }
+  }
+
+  /** Si la entrada de una condicionada enciende (T50): 0 no; si sí, su signo (el trifásico, la secuencia de su primario). */
+  private entrada(c: CondicionadaNetlist, r: ReturnType<SimulacionLenta["conTension"]>): number {
+    if (c.primario >= 0) {
+      const s = this.secuencia(this.n.primarios[c.primario]!.redes, r);
+      return s === "directa" ? 1 : s === "invertida" ? -1 : 0;
+    }
+    return c.carga >= 0 && r.encendidas[c.carga]! ? 1 : 0;
+  }
+
+  /** Lo de un recálculo con los potenciales de los sistemas de `activo` (T50). */
+  private conTension(conducen: boolean[], grupoDe: number[], grupos: number[][], activo: ReadonlySet<number>, signos: ReadonlyMap<number, number>) {
+    const n = this.n;
+    const conTension = (p: number) => activo.has(n.sistemaDe[p]!);
+    const potsDe = grupos.map((m) => new Set(m.flatMap((r) => n.redes[r]!.potenciales.filter(conTension))));
     // T49: corto, lazos y sistemas unidos; los de los cables solos (una red por grupo), para el corto por cables.
     const { enCorto, lazoDe, sistemaUnido } = this.sistemas(potsDe.map((s) => [...s]));
-    const cortoRed = this.sistemas(n.redes.map((x) => x.potenciales)).enCorto;
+    const cortoRed = this.sistemas(n.redes.map((x) => x.potenciales.filter(conTension))).enCorto;
     // El potencial del grupo: el menor (una fase, si tiene); null sin potencial o en corto.
     const unico = (r: number): number | null => {
       const g = grupoDe[r]!;
@@ -365,10 +414,8 @@ export class SimulacionLenta {
       return pa !== null && pb !== null && pa !== pb && (n.potenciales[pa]!.papel === "fase" || n.potenciales[pb]!.papel === "fase") && mismoSistema(pa, pb);
     });
     const deseado = n.bobinas.map((b) => b.cargas.some((k) => encendidas[k]));
-    const r = { conducen, grupoDe, grupos, potsDe, unico, encendidas, deseado, enCorto, lazoDe, cortoRed, mismoSistema };
-    // Relés de fases (T46): quieren accionar con la secuencia directa.
-    for (const x of n.relesFases) deseado.push(this.secuencia(x.redes, r) === "directa");
-    return r;
+    const signo = (s: number) => signos.get(s) ?? 1;
+    return { conducen, grupoDe, grupos, potsDe, unico, encendidas, deseado, enCorto, lazoDe, cortoRed, mismoSistema, activo, signo };
   }
 
   /** Nombres de unos potenciales, como en «Cortocircuito entre…». */
@@ -398,7 +445,9 @@ export class SimulacionLenta {
       const miembros = delLazo.flatMap((g) => r.grupos[g]!);
       if (miembros.some((red) => r.cortoRed[red])) return null;
       // Distancias: relajar hasta que nada cambie.
-      const dist = new Map<number, number>(miembros.filter((red) => n.redes[red]!.potenciales.length > 0).map((red) => [red, 0]));
+      // T50: solo los potenciales con tensión.
+      const conTension = (red: number) => n.redes[red]!.potenciales.filter((p) => r.activo.has(n.sistemaDe[p]!));
+      const dist = new Map<number, number>(miembros.filter((red) => conTension(red).length > 0).map((red) => [red, 0]));
       for (let cambio = true; cambio; ) {
         cambio = false;
         n.contactos.forEach((c, j) => {
@@ -439,7 +488,7 @@ export class SimulacionLenta {
       });
       if (cortan.length === 0) return null;
       const lejos = Math.max(...cortan.map((c) => c.d));
-      const potenciales = [...new Set(miembros.flatMap((red) => n.redes[red]!.potenciales))];
+      const potenciales = [...new Set(miembros.flatMap(conTension))];
       for (const c of cortan.filter((x) => x.d === lejos)) {
         const e = elegidas.get(c.k) ?? { k: c.k, polos: [], lados: [], potenciales: [] };
         c.polos.forEach((polo, j) => {
@@ -484,7 +533,8 @@ export class SimulacionLenta {
         const disparos = this.cortar(r);
         if (disparos === null) {
           const redes = n.redes.map((_, i) => i).filter((i) => r.enCorto[r.grupoDe[i]!]);
-          const potenciales = [...new Set(redes.flatMap((i) => n.redes[i]!.potenciales))].sort((a, b) => a - b);
+          // T50: solo los potenciales con tensión.
+          const potenciales = [...new Set(redes.flatMap((i) => n.redes[i]!.potenciales.filter((p) => r.activo.has(n.sistemaDe[p]!))))].sort((a, b) => a - b);
           this.detenida = { tipo: "corto", redes, potenciales, nombres: this.nombres(potenciales) };
           break;
         }
@@ -618,6 +668,19 @@ export class SimulacionLenta {
         this.nuevos.push(a);
       });
       this.faltas = estados.map((e) => e === "falta");
+    }
+    // Primarios trifásicos (T50): alimentados con la secuencia directa o invertida; la falta, como en el motor.
+    const dePrimario = n.primarios.map((x) => this.secuencia(x.redes, r));
+    this.alimentados = dePrimario.map((e) => e === "directa" || e === "invertida");
+    if (estable) {
+      dePrimario.forEach((e, i) => {
+        if (e !== "falta" || this.faltasPrimario[i]) return;
+        const x = n.primarios[i]!;
+        const a = { tipo: "falta_fase", comp: x.comp, etiqueta: x.etiqueta, trafo: true };
+        this.avisos.push(a);
+        this.nuevos.push(a);
+      });
+      this.faltasPrimario = dePrimario.map((e) => e === "falta");
       // Relés de fases (T46): avisan al pasar a falta o a invertida.
       const deFases = n.relesFases.map((x) => this.secuencia(x.redes, r));
       deFases.forEach((e, i) => {

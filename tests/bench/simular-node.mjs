@@ -10,6 +10,9 @@
 //   trafos encadenados y una G conmutada, 2000 símbolos y 2800 cables.
 // - Y2: apretar a la vez los 200 S1 de esa escena (200 bobinas, una por paso
 //   de la iteración).
+// - Z1 y Z2 (T50, docs/plan-T50.md §5): lo mismo con la escena «trifásica»
+//   (abajo): 200 celdas con dos trafos trifásicos encadenados detrás de una Q
+//   y un motor por un KM; en A, cada cálculo enciende los 400 por la cola.
 //
 // La escena «sistemas» se arma acá, sin importar nada (la hoja es un objeto),
 // para que A y B usen la misma. Celda: Fase «L1» y Neutro «N» → primario de
@@ -17,6 +20,12 @@
 // TB a la bobina K1; la G conmutada desde L1-N, con su +V por un NA de K1 a
 // la lámpara H1. Sin uniones entre sistemas: en `213af9d` una unión es corto
 // y la escena no haría lo mismo en A y en B.
+//
+// La escena «trifásica» (T50), igual, sin importar nada. Celda: trifásica →
+// Q (TM tripolar) → primario de TX; su secundario → primario de TY; de 2U, 2V
+// y 2W de TY, el KM (contactos principales) al motor M; S1 (NA) y la
+// autorretención del KM desde 2U de TY a la bobina, y A2 a 2N. Fases en
+// orden: el motor gira horario en A (T50, signos +1) y en B (paridad).
 //
 // A es este árbol; B, la raíz de `--base` (un worktree de la base). Cada
 // proceso carga el código de su raíz con su Vite (sin vite.config: el código
@@ -33,7 +42,7 @@
 // Opciones:
 //   --base=RUTA         raíz de B (un worktree de la base)
 //   --procesos=N        procesos por lado (por defecto 3)
-//   --calentamiento=N   vueltas sin medir de S6n, Y1 e Y2 (por defecto 5)
+//   --calentamiento=N   vueltas sin medir de S6n, Y1, Y2, Z1 y Z2 (por defecto 5)
 //   --vueltas=N         vueltas medidas por proceso (por defecto 15)
 //   --brn               compara los .brn en vez de medir (pide --base)
 //   --json              imprime el resultado crudo en JSON
@@ -47,7 +56,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const RAIZ = fileURLToPath(new URL("../..", import.meta.url));
 const ESTE = fileURLToPath(import.meta.url);
-const ITEMS = ["S6n", "S8n", "Y1", "Y2"];
+const ITEMS = ["S6n", "S8n", "Y1", "Y2", "Z1", "Z2"];
 const CELDAS = 200;
 
 const args = process.argv.slice(2);
@@ -112,6 +121,50 @@ export function escenaSistemas(celdas = CELDAS) {
   return { hoja: { nombre: "Hoja 1", componentes, cables }, s1 };
 }
 
+// ── La escena «trifásica» (T50) ────────────────────────────────────────────
+
+/** La hoja de la escena «trifásica» y los ids de sus S1. */
+export function escenaTrifasica(celdas = CELDAS) {
+  const componentes = [];
+  const cables = [];
+  const s1 = [];
+  const poner = (id, tipo, x, y, etiqueta) => componentes.push({ id, tipo, x, y, rot: 0, espejado: false, etiqueta, params: {} });
+  const unir = (a, b) => {
+    const [ca, ba] = a.split(":");
+    const [cb, bb] = b.split(":");
+    cables.push({ id: `w${cables.length + 1}`, desde: { tipo: "borne", comp: ca, borne: ba }, hasta: { tipo: "borne", comp: cb, borne: bb }, codos: [] });
+  };
+  for (let k = 0; k < celdas; k++) {
+    const ox = (k % 20) * 80;
+    const oy = Math.floor(k / 20) * 30;
+    const id = (x) => `c${k + 1}${x}`;
+    poner(id("r"), "fuente.trifasica", ox, oy, "");
+    poner(id("q"), "proteccion.termomagnetica_tripolar", ox, oy + 6, `Q${k + 1}`);
+    poner(id("tx"), "transformador.trifasico", ox, oy + 14, `T${2 * k + 1}`);
+    poner(id("ty"), "transformador.trifasico", ox + 12, oy + 14, `T${2 * k + 2}`);
+    poner(id("km"), "contactor.principal", ox + 24, oy + 14, `K${k + 1}`);
+    poner(id("m"), "motor.trifasico", ox + 24, oy + 22, `M${k + 1}`);
+    poner(id("s"), "pulsador.na", ox + 36, oy + 14, `S${k + 1}`);
+    poner(id("kh"), "contactor.auxiliar_na", ox + 40, oy + 14, `K${k + 1}`);
+    poner(id("k"), "contactor.bobina", ox + 44, oy + 14, `K${k + 1}`);
+    for (let f = 0; f < 3; f++) {
+      const uvw = "UVW"[f];
+      unir(`${id("r")}:L${f + 1}`, `${id("q")}:${2 * f + 1}`);
+      unir(`${id("q")}:${2 * f + 2}`, `${id("tx")}:1${uvw}`);
+      unir(`${id("tx")}:2${uvw}`, `${id("ty")}:1${uvw}`);
+      unir(`${id("ty")}:2${uvw}`, `${id("km")}:${2 * f + 1}`);
+      unir(`${id("km")}:${2 * f + 2}`, `${id("m")}:${uvw}`);
+    }
+    unir(`${id("ty")}:2U`, `${id("s")}:13`);
+    unir(`${id("ty")}:2U`, `${id("kh")}:13`);
+    unir(`${id("s")}:14`, `${id("k")}:A1`);
+    unir(`${id("kh")}:14`, `${id("k")}:A1`);
+    unir(`${id("k")}:A2`, `${id("ty")}:2N`);
+    s1.push(id("s"));
+  }
+  return { hoja: { nombre: "Hoja 1", componentes, cables }, s1 };
+}
+
 // ── Un proceso ─────────────────────────────────────────────────────────────
 
 async function servidorDe(raiz) {
@@ -137,6 +190,7 @@ async function medirProceso(raiz, calentamiento, vueltas) {
 
     const hojaS6 = bancoPotencia().doc.hojas[0];
     const { hoja: hojaY, s1 } = escenaSistemas();
+    const { hoja: hojaZ, s1: s1Z } = escenaTrifasica();
     const entrar = (hoja, nombre) => {
       const e = entrarSimulacion(hoja);
       if (!e.ok) throw new Error(`${nombre}: no entra a Simular (${e.errores.map((a) => a.regla).join(", ")}).`);
@@ -156,12 +210,23 @@ async function medirProceso(raiz, calentamiento, vueltas) {
     if (conS1.detenida || escena.encendidasY[0] !== 3 * CELDAS || escena.encendidasY[1] !== 5 * CELDAS || escena.bobinasY !== CELDAS) {
       throw new Error(`Y: la escena no hace lo esperado (${JSON.stringify(escena)}).`);
     }
+    // La escena «trifásica» hace lo mismo en A y en B: al entrar, motores quietos y bobinas sin
+    // tensión; con los S1, 200 bobinas y 200 motores en horario.
+    const simZ = entrar(hojaZ, "Z1");
+    const conS1Z = pulsar(simZ, ...s1Z);
+    escena.z = { componentes: hojaZ.componentes.length, cables: hojaZ.cables.length, potenciales: simZ.netlist.potenciales.length };
+    escena.girosZ = [contar(simZ.giros.map((g) => g === 1)), contar(conS1Z.giros.map((g) => g === 1))];
+    escena.bobinasZ = [contar(simZ.tension), contar(conS1Z.tension)];
+    if (conS1Z.detenida || escena.girosZ[0] !== 0 || escena.girosZ[1] !== CELDAS || escena.bobinasZ[0] !== 0 || escena.bobinasZ[1] !== CELDAS) {
+      throw new Error(`Z: la escena no hace lo esperado (${JSON.stringify(escena)}).`);
+    }
 
     let suma = 0;
     for (let i = 0; i < calentamiento; i++) {
       suma += entrar(hojaS6, "S6n").encendidas.length + entrar(hojaY, "Y1").encendidas.length + pulsar(simY, ...s1).tension.length;
+      suma += entrar(hojaZ, "Z1").giros.length + pulsar(simZ, ...s1Z).tension.length;
     }
-    const tiempos = { S6n: [], S8n: [], Y1: [], Y2: [] };
+    const tiempos = { S6n: [], S8n: [], Y1: [], Y2: [], Z1: [], Z2: [] };
     for (let i = 0; i < vueltas; i++) {
       let t0 = performance.now();
       suma += entrar(hojaS6, "S6n").encendidas.length;
@@ -172,6 +237,12 @@ async function medirProceso(raiz, calentamiento, vueltas) {
       t0 = performance.now();
       suma += pulsar(simY, ...s1).tension.length;
       tiempos.Y2.push(performance.now() - t0);
+      t0 = performance.now();
+      suma += entrar(hojaZ, "Z1").giros.length;
+      tiempos.Z1.push(performance.now() - t0);
+      t0 = performance.now();
+      suma += pulsar(simZ, ...s1Z).tension.length;
+      tiempos.Z2.push(performance.now() - t0);
     }
     const r8 = await medirS8(vueltas);
     tiempos.S8n = r8.s8;
@@ -300,7 +371,7 @@ async function principal() {
   }
   const escena = res.A[0].escena;
   console.log(`simular-node: A = ${git(RAIZ, "rev-parse", "--short", "HEAD")} + árbol${base ? `, B = ${git(base, "rev-parse", "--short", "HEAD")}` : ""}; orden ${orden.join("")}; ${vueltas} vueltas por proceso (+${calentamiento} sin medir)`);
-  console.log(`S6: ${escena.s6.componentes} componentes + ${escena.s6.cables} cables; S8: ${escena.candidatasS8} candidatas; Y: ${escena.y.componentes} + ${escena.y.cables}, ${escena.y.potenciales} potenciales, cargas ${escena.encendidasY.join(" → ")}`);
+  console.log(`S6: ${escena.s6.componentes} componentes + ${escena.s6.cables} cables; S8: ${escena.candidatasS8} candidatas; Y: ${escena.y.componentes} + ${escena.y.cables}, ${escena.y.potenciales} potenciales, cargas ${escena.encendidasY.join(" → ")}; Z: ${escena.z.componentes} + ${escena.z.cables}, ${escena.z.potenciales} potenciales, giros ${escena.girosZ.join(" → ")}`);
   for (const f of filas) {
     const linea = `  ${f.item.padEnd(4)} A ${e(f.a)} ms (${porProceso("A", f.item)})`;
     console.log(base ? `${linea}  B ${e(f.b)} ms (${porProceso("B", f.item)})  tope ${e(f.tope)}  ${f.pasa ? "pasa" : "NO PASA"}` : linea);
@@ -308,7 +379,7 @@ async function principal() {
   if (base && filas.some((f) => !f.pasa)) process.exitCode = 1;
 }
 
-// Solo si se corre este archivo (así otro puede importar `escenaSistemas`).
+// Solo si se corre este archivo (así otro puede importar `escenaSistemas` y `escenaTrifasica`).
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   principal().catch((err) => {
     console.error(err instanceof Error ? err.message : err);

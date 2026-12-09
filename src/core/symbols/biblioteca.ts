@@ -1169,8 +1169,10 @@ function enCirculo(cy: number, grados: number): [number, number] {
 }
 
 /**
- * Transformador trifásico, 8×6: primario 1U, 1V y 1W arriba (x −2, 0, 2), sin
- * carga hasta 6b (D-B11 A); secundario 2U, 2V, 2W y 2N abajo (x −3, −1, 1, 3).
+ * Transformador trifásico, 8×6: primario 1U, 1V y 1W arriba (x −2, 0, 2), que
+ * no es una carga de dos bornes (D-B11 A) sino un primario como el motor
+ * (`BORNES_PRIMARIO` de la netlist, T50); secundario 2U, 2V, 2W y 2N abajo
+ * (x −3, −1, 1, 3), con tensión solo con el primario alimentado.
  * Los de los lados bajan un poco y van en diagonal al círculo.
  */
 export const TRAFO_TRIFASICO: DefinicionSimbolo = {

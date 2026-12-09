@@ -5,7 +5,7 @@
 // (estable con algo prendido, carrera, cargas en serie, oscila, tope y corto).
 import { describe, expect, it } from "vitest";
 import { buscarSimbolo } from "../symbols";
-import { accionDe, iniciar, pulsar, soltar, tocar, type Simulacion } from "./motor";
+import { accionDe, diagnosticoSistemas, iniciar, pulsar, soltar, tocar, type Simulacion } from "./motor";
 import { armarNetlist } from "./netlist";
 import { azar, generar } from "./prueba-azar";
 import { SimulacionLenta } from "./prueba-motor";
@@ -27,6 +27,8 @@ const SEMILLA_T45 = 45;
 const SEMILLA_T46 = 46;
 /** Lote con sistemas (T49): trafos, una G, uniones y lazos, con el generador de T46 más su bloque: los otros ocho no cambian. */
 const SEMILLA_T49 = 49;
+/** Lote con salidas condicionadas (T50): cadenas, ciclos y fases cruzadas, con el generador de T49 más su bloque: los otros nueve no cambian. */
+const SEMILLA_T50 = 50;
 const CIRCUITOS = 200;
 const ACCIONES = 10;
 
@@ -40,6 +42,7 @@ function foto(s: Simulacion) {
     potencialDeRed: [...s.potencialDeRed],
     giros: [...s.giros],
     fases: [...s.fases],
+    alimentados: [...s.alimentados],
     protecciones: [...s.protecciones].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
     fundidos: [...s.fundidos].flatMap(([c, polos]) => [...polos].map((p) => `${c}|${p}`)).sort(),
     detenida: s.detenida,
@@ -359,7 +362,9 @@ describe("motor contra el cálculo lento, al azar, con relés (T46)", () => {
 describe("motor contra el cálculo lento, al azar, con sistemas (T49)", () => {
   it(`${CIRCUITOS} circuitos con trafos, una G, uniones por cable, pulsador o fusible y lazos, con clics en protecciones, semilla ${SEMILLA_T49}: el mismo resultado en cada paso, y cubre cada caso`, () => {
     const r = azar(SEMILLA_T49);
-    const casos = { estable: 0, unionPorCable: 0, encendidaUnida: 0, apagadaAislada: 0, cortoLazo: 0, disparoLazo: 0, faltaMezclada: 0 };
+    // T50: sin «disparoLazo» ni «faltaMezclada» (los secundarios sin entrada quedan sin tensión, y aquí la red casi siempre está
+    // en corto): los cubre el lote de T50.
+    const casos = { estable: 0, unionPorCable: 0, encendidaUnida: 0, apagadaAislada: 0, cortoLazo: 0 };
     for (let n = 0; n < CIRCUITOS; n++) {
       const { hoja, pulsadores, tope } = generar(r, n, true, true, false, true, true, true, true);
       const netlist = armarNetlist(hoja);
@@ -380,12 +385,6 @@ describe("motor contra el cálculo lento, al azar, con sistemas (T49)", () => {
         });
         for (const v of s.nuevos) {
           if (v.tipo === "corto" && deDos(v.potenciales)) casos.cortoLazo++;
-          if (v.tipo === "disparo_corto" && v.nombres.some((x) => x.includes(".")) && v.nombres.some((x) => !x.includes("."))) casos.disparoLazo++;
-          if (v.tipo === "falta_fase" && v.comp === netlist.motores.find((m) => m.etiqueta === "M49")?.comp) {
-            const m = netlist.motores.find((x) => x.comp === v.comp)!;
-            const fases = m.redes.slice(0, 3).map((x) => (x >= 0 ? s.potencialDeRed[x]! : null));
-            if (fases.every((p) => p !== null && netlist.potenciales[p]!.papel === "fase") && new Set(fases).size === 3) casos.faltaMezclada++;
-          }
         }
       };
       mirar();
@@ -408,6 +407,67 @@ describe("motor contra el cálculo lento, al azar, con sistemas (T49)", () => {
         expect(foto(s), `circuito ${n}, acción ${a}`).toEqual(lenta.foto());
         mirar();
       }
+      if (!s.detenida) casos.estable++;
+    }
+    for (const [caso, veces] of Object.entries(casos)) expect(veces, `el lote no cubre «${caso}»`).toBeGreaterThan(0);
+  });
+});
+
+describe("motor contra el cálculo lento, al azar, con salidas condicionadas (T50)", () => {
+  it(`${CIRCUITOS} circuitos con cadenas de trafos, trafos que se alimentan entre sí, fases cruzadas o de menos y uniones con la red, semilla ${SEMILLA_T50}: el mismo resultado en cada paso, y cubre cada caso`, () => {
+    const r = azar(SEMILLA_T50);
+    const casos = { estable: 0, cadena: 0, horario: 0, antihorario: 0, faltaTrafo: 0, cicloApagado: 0, cicloEncendido: 0, misma: 0, disparoLazo: 0, faltaMezclada: 0, pasadas: 0, encolados: 0 };
+    for (let n = 0; n < CIRCUITOS; n++) {
+      const { hoja, pulsadores, tope } = generar(r, n, true, false, false, true, false, false, false, true);
+      const netlist = armarNetlist(hoja);
+      const tocables = netlist.protecciones.map((p) => p.comp);
+      if (netlist.primarios.filter((p) => p.etiqueta === "T55").length > 1) casos.misma++;
+      const antes = { ...diagnosticoSistemas };
+      let s = iniciar(netlist, tope === undefined ? {} : { tope });
+      const lenta = new SimulacionLenta(netlist, tope);
+      expect(foto(s), `circuito ${n}, al entrar`).toEqual(lenta.foto());
+      const deT53 = hoja.componentes.find((c) => c.etiqueta === "T53");
+      const red53 = deT53 ? netlist.redes.findIndex((x) => x.bornes.some((b) => b.comp === deT53.id && b.borne === "2U1")) : -1;
+      const m50 = netlist.motores.findIndex((m) => m.etiqueta === "M50");
+      const t56 = netlist.primarios.findIndex((p) => p.etiqueta === "T56");
+      const mirar = (entrar: boolean) => {
+        if (t56 >= 0 && s.alimentados[t56]) casos.cadena++;
+        if (m50 >= 0 && s.giros[m50] === 1) casos.horario++;
+        if (m50 >= 0 && s.giros[m50] === -1) casos.antihorario++;
+        if (s.nuevos.some((v) => v.tipo === "falta_fase" && v.trafo)) casos.faltaTrafo++;
+        for (const v of s.nuevos) {
+          if (v.tipo === "disparo_corto" && v.nombres.some((x) => x.includes(".")) && v.nombres.some((x) => !x.includes("."))) casos.disparoLazo++;
+          if (v.tipo === "falta_fase" && !v.trafo && v.etiqueta === "M51") {
+            const m = netlist.motores.find((x) => x.comp === v.comp)!;
+            const fases = m.redes.slice(0, 3).map((x) => (x >= 0 ? s.potencialDeRed[x]! : null));
+            if (fases.every((p) => p !== null && netlist.potenciales[p]!.papel === "fase") && new Set(fases).size === 3) casos.faltaMezclada++;
+          }
+        }
+        if (red53 >= 0 && entrar && s.potencialDeRed[red53] === null) casos.cicloApagado++;
+        if (red53 >= 0 && !entrar && s.potencialDeRed[red53] !== null) casos.cicloEncendido++;
+      };
+      mirar(true);
+      for (let a = 0; a < 2 * ACCIONES; a++) {
+        if (tocables.length > 0 && r() < 0.2) {
+          const comp = tocables[Math.floor(r() * tocables.length)]!;
+          const toque = { disparo: r() < 0.3, polo: Math.floor(r() * 3) };
+          s = tocar(s, comp, toque);
+          lenta.tocar(comp, toque);
+        } else {
+          const cuales = pulsadores.filter(() => r() < 0.5);
+          if (r() < 0.6) {
+            s = pulsar(s, ...cuales);
+            lenta.pulsar(...cuales);
+          } else {
+            s = soltar(s, ...cuales);
+            lenta.soltar(...cuales);
+          }
+        }
+        expect(foto(s), `circuito ${n}, acción ${a}`).toEqual(lenta.foto());
+        mirar(false);
+      }
+      if (diagnosticoSistemas.pasadas > antes.pasadas) casos.pasadas++;
+      if (diagnosticoSistemas.encolados > antes.encolados) casos.encolados++;
       if (!s.detenida) casos.estable++;
     }
     for (const [caso, veces] of Object.entries(casos)) expect(veces, `el lote no cubre «${caso}»`).toBeGreaterThan(0);

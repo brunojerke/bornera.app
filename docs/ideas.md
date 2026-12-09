@@ -24,6 +24,10 @@ De `docs/plan-fase6b.md` (ajuste 5 de Bruno, 2026-11-28):
 
 **Verificación de (d) y (a) (C1 de 6b, 2026-11-29):** `desempaquetar` + `deserializar` de `v0.1.6`, en un worktree temporal (test temporal, sin commit). `inversion-fases.brn`: no abre («el símbolo «rele.contacto_na» de «c3» no está en la biblioteca y tiene cables en sus bornes»; lo mismo para «rele.fases» de «c23»). `inversion-corto.brn` e `inversion-potencia.brn`: abren sin avisos. `biblioteca2.brn`: no abre (el mismo mensaje para transformador.monofasico, sensor.inductivo, sensor.presostato_nc, valvula.monoestable, fuente.continua y motor.continua): **(a) verificada**. Relé de sobrecorriente, sintético (F2 de `inversion-potencia` con `proteccion.sobrecorriente`): no abre, el mismo mensaje. Sin `.brn` real con él.
 
+## Notas para la release 0.1.9
+De T50 (Bruno, 2026-12-09):
+- (a) «secundario sin primario conectado ahora queda sin tensión» (el de un trafo y la salida de la conmutada; la continua y la variable siguen siempre con tensión). Un `.brn` con un trafo de primario suelto simula distinto que en 0.1.8; los 13 `.brn` del repo dan lo mismo.
+
 ## Ocios cortos de la copia por partes en WebView2
 - **Qué:** en T40, en WebView2, las copias por partes tardaron unos 5 s cada una: los ratos de ocio eran cortos (de 0 a 7 ms, pantalla de 144 Hz). Averiguar la causa y si la copia por partes necesita un plazo propio (la de una vez ya tiene el de 1 s, `8ad3886`).
 - **Cuándo:** antes de la `0.1.7` (Bruno, 2026-11-28).
@@ -73,7 +77,7 @@ De `docs/plan-fase6b.md` (ajuste 5 de Bruno, 2026-11-28):
 Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (2026-11-28): `docs/plan-fase6b.md`. Variador y arrancador pasan a Automatización; sistemas, secundario condicionado, AC/DC (sensor PNP en continua), sensor alimentado y motor de continua, a 6c (D-6b-17 A).
 - **6c (plan aprobado 2026-12-07, `docs/plan-fase6c.md`):** sistemas en T49, secundario condicionado y primario trifásico en T50, AC/DC en T51 y sensor alimentado en T52. **Quedan afuera** (D-6c-1 A), acá y sin fecha: los pendientes de T44 (polo fundido), T45 (dos cortos) y T46 (relé de fases con N).
 - El motor como carga muestra si gira y en qué sentido (secuencia U-V-W). **Hecho en T43** (2026-11-28).
-- **Limitación conocida de T43, hasta la 6c (D-6b-12 A):** el sentido sale del orden natural de los nombres de fase de todas las fuentes juntas. Con fases de sistemas distintos (L1 de la red y la salida «T1.2V1» de un trafo, por ejemplo), el motor gira si las tres son distintas y el sentido puede no ser el real. No se arregla en 6b: lo corrigen los sistemas por fuente de la 6c (nota (c) de la release 0.1.7). **Resuelta en T49** (2026-12-07, `docs/plan-T49.md`): el motor y el relé de fases piden las tres fases de su propio sistema; L1 de la red con «T2.2V» y «T2.2W» da «Falta de fase». La secuencia según el primario queda para T50.
+- **Limitación conocida de T43, hasta la 6c (D-6b-12 A):** el sentido sale del orden natural de los nombres de fase de todas las fuentes juntas. Con fases de sistemas distintos (L1 de la red y la salida «T1.2V1» de un trafo, por ejemplo), el motor gira si las tres son distintas y el sentido puede no ser el real. No se arregla en 6b: lo corrigen los sistemas por fuente de la 6c (nota (c) de la release 0.1.7). **Resuelta en T49** (2026-12-07, `docs/plan-T49.md`): el motor y el relé de fases piden las tres fases de su propio sistema; L1 de la red con «T2.2V» y «T2.2W» da «Falta de fase». La secuencia según el primario: **hecha en T50** (2026-12-09, D-6c-7 A).
 - Un clic en el térmico de potencia lo dispara (abre 95-96, cierra 97-98 y corta el mando), con rearme. **Hecho en T44** (2026-11-28), también con el clic en 95-96 o 97-98.
 - Abrir y cerrar a mano las termomagnéticas y los diferenciales (todos los polos). **Hecho en T44**, con el guardamotor, el seccionador, los fusibles (un polo por clic) y el botón «T» del diferencial (`docs/plan-T44.md`).
 - **Pendiente de T44 (ajuste 4 de Bruno):** dibujar el polo fundido del fusible (hoy el fundido se ve solo por el contorno y el aviso: el fusible no tiene dibujo abierto y el estado se dibuja por componente, no por polo).
@@ -83,7 +87,7 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
 - Relé de control de fases y relé de sobrecorriente. **Hecho en T46** (2026-11-28, `docs/plan-T46.md`): el de fases, al instante, por falta y secuencia; el de sobrecorriente, a mano como el térmico. Los dos con NA 11-14 y NC 11-12 por la etiqueta.
 - **Pendiente de T46:** el relé de fases con N (falta de neutro, asimetría) y el 51 que se dispara solo por corriente (el motor no mide corriente; con temporizadores, el retardo).
 - Variador y arrancador como símbolo.
-- **Sistemas y secundario condicionado (biblioteca 2, D-B2 y D-B9 B):** hoy la salida de una G o de un trafo es una fuente propia siempre activa, y una carga entre L+ de una G (o un secundario) y el N de la red enciende: no hay aislamiento entre fuentes. En 6b, cada fuente con su sistema y la salida condicionada a la entrada; también el primario trifásico como carga (D-B11). **Sistemas por fuente, hechos en T49** (2026-12-07): aislamiento, unión por un cable y corto con el segundo. Salida condicionada y primario trifásico, en T50.
+- **Sistemas y secundario condicionado (biblioteca 2, D-B2 y D-B9 B):** hoy la salida de una G o de un trafo es una fuente propia siempre activa, y una carga entre L+ de una G (o un secundario) y el N de la red enciende: no hay aislamiento entre fuentes. En 6b, cada fuente con su sistema y la salida condicionada a la entrada; también el primario trifásico como carga (D-B11). **Sistemas por fuente, hechos en T49** (2026-12-07): aislamiento, unión por un cable y corto con el segundo. Salida condicionada y primario trifásico: **hechos en T50** (2026-12-09, `docs/plan-T50.md`).
 - **El sensor conmuta solo alimentado** (sección 3 de `docs/plan-biblioteca2.md`): hoy conmuta BN-BK aunque BU no esté cableado; pide un modo nuevo en el motor.
 - **Sensor PNP en continua:** un sensor PNP real es de continua; hoy funciona con alterna porque el motor no distingue AC de DC (Bruno, 2026-11-28).
 
@@ -175,3 +179,11 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
 ## El banco limpia sus copias viejas al arrancar
 - **Qué:** las copias `medicion-…` (de «Medir la copia» y F1) que quedan en la base `bornera` del webview cuando una medición se corta (cuelgue, cierre a la fuerza) no se borran nunca. La recuperación ya las ignora, pero ocupan lugar. Que la app, al arrancar, borre las `medicion-…` viejas (registro y trozos), sin tocar las copias de recuperación.
 - **Cuándo:** sin fecha (Bruno, 2026-11-27, en la tarea aparte del cuelgue de la copia de una vez).
+
+## Corto en un secundario: disparar la protección del primario (D-T50-2 A)
+- **Qué:** en la realidad, un corto en el secundario de un trafo con tensión hace disparar la protección del primario. Desde T50 se detiene como corto sin protección (salvo una del lado del secundario, que dispara por T45). La conmutada no: limita la corriente. Hacerlo es extender el disparo de T45 a través del trafo (candidatas y distancia), y eso toca S8.
+- **Cuándo:** sin fecha (Bruno, 2026-12-09, D-T50-2 A en `docs/plan-T50.md`).
+
+## Simular: protecciones cerradas en la base de las salidas condicionadas
+- **Qué:** en T50, Z2 de `simular-node` no pasó (+5,8 ms en 201 cálculos, ≈ 29 µs por cálculo con 400 T; la cola es lineal, ~72 ns por encolado): el trafo detrás de una Q no entra en la base de `preparar`, que solo enciende las entradas por cables, y cada cálculo vuelve a encender los 400 por la cola. Optimización posible (opción A de T50): armar la base por cables y por los polos de las protecciones cerradas, una base por estado de protecciones (se rehace con un clic o un disparo). Un trafo detrás de un KM o de un pulsador seguiría por la cola.
+- **Cuándo:** si hace falta (Bruno, 2026-12-09: Z2 queda como causa conocida, opción C; `docs/bench.md`, T50).

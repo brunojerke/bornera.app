@@ -148,15 +148,17 @@ describe("sistemas: cargas entre fuentes", () => {
 
 describe("sistemas: M y relé de fases con las fases de su propio sistema (nota (c) de 0.1.7)", () => {
   const comps: [string, string, string?][] = [["t", "fuente.trifasica_n"], ["t2", TRIFASICO, "T2"], ["m", "motor.trifasico", "M1"]];
+  // T50: el primario de T2 en L1, L2 y L3 (sin él, el secundario no tiene tensión).
+  const P = [["t:L1", "t2:1U"], ["t:L2", "t2:1V"], ["t:L3", "t2:1W"]];
 
   it("M1 en 2U, 2V y 2W de T2: gira horario; en 2U, 2W y 2V, antihorario", () => {
-    expect(caso(circuito(comps, [["t2:2U", "m:U"], ["t2:2V", "m:V"], ["t2:2W", "m:W"]])).giros).toEqual({ m: 1 });
-    expect(caso(circuito(comps, [["t2:2U", "m:U"], ["t2:2W", "m:V"], ["t2:2V", "m:W"]])).giros).toEqual({ m: -1 });
+    expect(caso(circuito(comps, [...P, ["t2:2U", "m:U"], ["t2:2V", "m:V"], ["t2:2W", "m:W"]])).giros).toEqual({ m: 1 });
+    expect(caso(circuito(comps, [...P, ["t2:2U", "m:U"], ["t2:2W", "m:V"], ["t2:2V", "m:W"]])).giros).toEqual({ m: -1 });
   });
 
   it("M1 en L1 de la red y 2V y 2W de T2: no gira y avisa falta de fase, también con 2N unido a N", () => {
     for (const extra of [[], [["t2:2N", "t:N"]]]) {
-      const r = caso(circuito(comps, [["t:L1", "m:U"], ["t2:2V", "m:V"], ["t2:2W", "m:W"], ...extra]));
+      const r = caso(circuito(comps, [...P, ["t:L1", "m:U"], ["t2:2V", "m:V"], ["t2:2W", "m:W"], ...extra]));
       expect(r.giros).toEqual({ m: 0 });
       expect(r.avisos).toEqual(["Falta de fase en M1"]);
       expect(r.corto).toBeNull();
@@ -164,7 +166,7 @@ describe("sistemas: M y relé de fases con las fases de su propio sistema (nota 
   });
 
   it("fase-fase: L1 unida a 2U de T2 y M1 en L1, 2V y 2W: el grupo toma L1, la menor, y avisa falta de fase; una lámpara entre L1 y 2V enciende (unidos)", () => {
-    const r = caso(circuito([...comps, ["h1", LAMPARA, "H1"]], [["t:L1", "t2:2U", "m:U", "h1:X1"], ["t2:2V", "m:V", "h1:X2"], ["t2:2W", "m:W"]]));
+    const r = caso(circuito([...comps, ["h1", LAMPARA, "H1"]], [...P, ["t:L1", "t2:2U", "m:U", "h1:X1"], ["t2:2V", "m:V", "h1:X2"], ["t2:2W", "m:W"]]));
     expect(r.corto).toBeNull();
     expect(r.giros).toEqual({ m: 0 });
     expect(r.avisos).toEqual(["Falta de fase en M1"]);
@@ -173,8 +175,8 @@ describe("sistemas: M y relé de fases con las fases de su propio sistema (nota 
 
   it("el relé de fases en 2U, 2V y 2W de T2 acciona; en L1, 2V y 2W, no", () => {
     const rel: [string, string, string?][] = [["t", "fuente.trifasica_n"], ["t2", TRIFASICO, "T2"], ["f", "rele.fases", "F3"]];
-    expect(entrar(circuito(rel, [["t2:2U", "f:L1"], ["t2:2V", "f:L2"], ["t2:2W", "f:L3"]])).fases).toEqual([true]);
-    expect(entrar(circuito(rel, [["t:L1", "f:L1"], ["t2:2V", "f:L2"], ["t2:2W", "f:L3"]])).fases).toEqual([false]);
+    expect(entrar(circuito(rel, [...P, ["t2:2U", "f:L1"], ["t2:2V", "f:L2"], ["t2:2W", "f:L3"]])).fases).toEqual([true]);
+    expect(entrar(circuito(rel, [...P, ["t:L1", "f:L1"], ["t2:2V", "f:L2"], ["t2:2W", "f:L3"]])).fases).toEqual([false]);
   });
 });
 

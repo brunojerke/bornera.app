@@ -21,6 +21,27 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - **Escena oficial nueva desde `codosBanco` (2026-11-22).** La escena con cables (2000 + 3030) se tiende entera como W: 0 conexiones aparentes (antes 10 250) y ningún cable entra por el cuerpo (antes 1670). La usan B1–B14, B16, F1–F3 y S5, `npm run bench` (escenarios con cables), F1 de T23 y los `*-node.mjs`. **Un ABBA de un commit desde este contra uno anterior no compara la misma escena: se juzga con el criterio J-A** (`docs/plan-codosBanco.md`): B15 y S1–S4 con la regla de siempre (son el control); las filas con la escena, solo por su tope en A, y A − B informa.
 - **Desde T48 (2026-12-07), la carga previa va igualada por defecto en `probar-webview2.mjs`.** La 1.ª corrida (la fría) corre el ítem de B en los dos exes, y antes de cada corrida se fuerza la GC (2× `HeapProfiler.collectGarbage` y 1 s de espera). Se informa el heap usado antes de cada corrida. Un ABBA igualado no se compara con las filas de antes de T48: para eso hace falta `--sin-igualar`, que repite lo de antes. Con el mismo ítem en A y en B solo agrega la GC. Las filas mantienen nombre y sentido (`docs/plan-T48.md`).
 
+## Salidas condicionadas en Node (fase 6c, T50) — 2026-12-09
+
+**Criterio escrito antes de medir** (`docs/plan-T50.md`, §5): `node tests/bench/simular-node.mjs --base=<worktree de f54853f>`, 3 procesos por lado en orden ABBAAB, 15 vueltas medidas (+5 sin medir), misma sesión. Por ítem, mediana de A ≤ B + máx(1 ms, 10 %); si uno no pasa, decide Bruno. PC, Node. Escena nueva Z («trifásica», `escenaTrifasica`): 200 celdas trifásica → Q → T 3F → T 3F → KM → M, con S1 y autorretención en el 2.º T; 1800 + 4000 cables, 1603 potenciales; motores 0 → 200 en horario al apretar los S1 (igual en A y en B). Z1 entrar, Z2 apretar los 200 S1.
+
+**Resultado: Z2 no pasa; los otros cinco pasan. Decisión de Bruno: opción C, causa conocida, sin código nuevo.**
+
+| Ítem | A (por proceso) | B (por proceso) | Tope | |
+|---|---:|---:|---:|---|
+| S6n entrar (S6) | 7,46 (6,07 \| 5,86 \| 9,55) | 6,68 (6,16 \| 5,84 \| 8,18) | 7,68 | pasa |
+| S8n clic (S8) | 9,23 (8,82 \| 9,06 \| 9,96) | 9,27 (8,92 \| 8,99 \| 9,62) | 10,27 | pasa |
+| Y1 entrar («sistemas») | 10,09 (9,19 \| 9,15 \| 13,28) | 9,77 (9,77 \| 8,98 \| 12,41) | 10,77 | pasa |
+| Y2 apretar 200 S1 | 8,98 (8,51 \| 8,30 \| 9,45) | 9,87 (9,41 \| 7,94 \| 11,25) | 10,87 | pasa |
+| Z1 entrar («trifásica») | 12,98 (12,86 \| 12,09 \| 14,75) | 12,67 (11,81 \| 10,72 \| 15,05) | 13,93 | pasa |
+| Z2 apretar 200 S1 | 17,69 (17,69 \| 16,08 \| 19,22) | 11,87 (11,50 \| 11,00 \| 14,24) | 13,06 | **no pasa** |
+
+- **Causa de Z2 (causa conocida, opción C de Bruno):** +5,8 ms en 201 cálculos, ≈ 29 µs por cálculo con 400 T. Cada T está detrás de una Q (TX) o de otro T (TY): ninguno entra en la base de `preparar` (solo entradas por cables), y la cola vuelve a encender los 400 en cada cálculo. La cola es lineal, ~72 ns por encolado: 400 encolados al entrar y 80 400 con los 200 S1, sin pasadas (diagnóstico en Vitest y humo `t50`). B no calcula primarios. Optimización posible en `docs/ideas.md` (protecciones cerradas en la base).
+- **C1:** Z2 en la netbook solo informa (Bruno, 2026-12-09).
+- El 1.er intento no llegó a medir: el worktree de B no tenía `.svelte-kit/tsconfig.json` (`svelte-kit sync`). No cuenta como corrida.
+- `--brn`: los 13 `.brn` dan lo mismo en A y en B (entrar y cada pulsador solo).
+- Cadena de 50 T (`condicionadas.test.ts`, informa): entrar por cables 1,43 ms, sin encolados; con S1 en la entrada, pulsar 0,21 ms, 50 encolados.
+
 ## Sistemas por fuente en Node (fase 6c, T49) — 2026-12-07
 
 **Criterio escrito antes de medir** (`docs/plan-T49.md`, §4): `node tests/bench/simular-node.mjs --base=<worktree de 213af9d>`, el mismo archivo para A y B (cada lado carga el código de su raíz), 3 procesos por lado en orden ABBAAB, 15 vueltas medidas (+5 sin medir). Por ítem, mediana de A ≤ B + máx(1 ms, 10 %); si uno no pasa, decide Bruno. PC, Node. Escenas: S6 2000 + 3519 cables; S8 191 candidatas; «sistemas» 2000 + 2800 cables, 1202 potenciales, 601 sistemas, encendidas 600 → 1000 al apretar los S1.

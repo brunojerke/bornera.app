@@ -24,6 +24,15 @@
 // trafo con la red unen sistemas (antes, corto; en el 144 el corto llega
 // después, al juntar L1 y N); una conmutada y una lámpara entre la salida de un
 // trafo y la red ya no encienden. El resto, igual que `5aeec6a`.
+//
+// T50 (salidas condicionadas, D-6c-7; docs/plan-T50.md): el secundario y la
+// salida de la conmutada tienen tensión solo con su entrada. De los 150 al
+// azar cambian 83, y sus huellas se regeneraron: todos tienen un trafo o una
+// conmutada con etiqueta (84 los tienen; los sin ellos no cambian): 1, 2, 5–8,
+// 11, 13, 14, 16, 17, 19–21, 23, 25–28, 30–34, 36, 38, 44, 47, 51, 53–55,
+// 57–59, 63, 64, 66, 68–72, 75, 78, 87–89, 91, 94, 96, 99, 100, 103, 108, 109,
+// 111, 114–122, 125, 128–132, 134, 135, 137–139, 141, 142, 144, 145, 147 y
+// 150. El corpus, los .brn y los tres lotes no cambian.
 // @ts-expect-error sin el paquete @types/node (como vite.config.js)
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
