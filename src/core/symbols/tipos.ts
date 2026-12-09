@@ -129,6 +129,9 @@ export type Rotacion = 0 | 90 | 180 | 270;
 /** Papel de un borne de salida (T39, D-B1 A): el + es fase y el − neutro; sin papel nuevo. */
 export type PapelSalida = "fase" | "neutro";
 
+/** Corriente (T51, D-6c-2 A): la que da una salida o la que acepta una carga. La red es alterna. */
+export type Corriente = "continua" | "alterna";
+
 export interface Transformacion {
   /** Rotación en sentido horario, sobre el origen (centro del símbolo). */
   rotacion: Rotacion;
@@ -202,6 +205,16 @@ export type DefinicionSimbolo = Comportamiento & {
    * lleva es titular, con prefijo, y no es fuente (`validarDefinicion`).
    */
   salida?: Readonly<Record<string, PapelSalida>>;
+  /** La corriente que da `salida` (T51): obligatoria con ella y solo con ella (`validarDefinicion`). */
+  corrienteSalida?: Corriente;
+  /**
+   * La corriente que aceptan sus cargas (T51, D-6c-2 A); sin campo, las dos.
+   * Una carga encendida con otra no enciende y avisa. Solo en una carga, una
+   * bobina o un símbolo con `cargas` (`validarDefinicion`). El motor y el
+   * primario trifásicos y el relé de fases la llevan sin efecto: una G da
+   * una sola fase.
+   */
+  corriente?: Corriente;
   /**
    * Electroválvula (T40, D-T40-2 A): una carga con dibujo accionado, la
    * válvula corrida (D-B12 A). La monoestable (una carga, A1-A2) se dibuja

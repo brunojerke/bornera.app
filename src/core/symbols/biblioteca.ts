@@ -4,7 +4,7 @@
 // Las alimentaciones (fase y neutro) tienen un solo borne.
 // Escala: 1 unidad de grilla = 2,5 mm, así un contacto de 4 unidades mide 10 mm.
 
-import type { DefinicionSimbolo, Linea, Primitiva } from "./tipos";
+import type { Corriente, DefinicionSimbolo, Linea, Primitiva } from "./tipos";
 
 // ── Ayudas para armar primitivas ───────────────────────────────────────────
 
@@ -746,6 +746,7 @@ export const MOTOR_TRIFASICO: DefinicionSimbolo = {
   nombre: "Motor trifásico",
   subgrupo: "cargas",
   elemento: "carga",
+  corriente: "alterna",
   prefijoEtiqueta: "M",
   tamano: { ancho: 6, alto: 4 },
   primitivas: [...conexionesMotor(-2, 0.5), ...cuerpoMotor(0.5)],
@@ -765,6 +766,7 @@ export const MOTOR_ESTRELLA_TRIANGULO: DefinicionSimbolo = {
   nombre: "Motor estrella-triángulo",
   subgrupo: "cargas",
   elemento: "carga",
+  corriente: "alterna",
   prefijoEtiqueta: "M",
   tamano: { ancho: 6, alto: 6 },
   primitivas: [...conexionesMotor(-3, 0), ...conexionesMotor(3, 0), ...cuerpoMotor(0)],
@@ -1048,6 +1050,7 @@ export const FUENTE_CONTINUA: DefinicionSimbolo = {
   bornes: bornesSalidaContinua("L+", "M"),
   cargas: [],
   salida: { "L+": "fase", M: "neutro" },
+  corrienteSalida: "continua",
 };
 
 /** Fuente variable: V+ y V-, con la flecha de regulación cruzando el cuerpo. */
@@ -1063,6 +1066,7 @@ export const FUENTE_VARIABLE: DefinicionSimbolo = {
   bornes: bornesSalidaContinua("V+", "V-"),
   cargas: [],
   salida: { "V+": "fase", "V-": "neutro" },
+  corrienteSalida: "continua",
 };
 
 /**
@@ -1098,6 +1102,7 @@ export const FUENTE_CONMUTADA: DefinicionSimbolo = {
   ],
   cargas: [["L", "N"]],
   salida: { "+V": "fase", "-V": "neutro" },
+  corrienteSalida: "continua",
 };
 
 /** Radio y centros de los dos círculos del trafo mono y del variac (06-09-01, forma 1). */
@@ -1129,6 +1134,7 @@ export const TRAFO_MONOFASICO: DefinicionSimbolo = {
   nombre: "Transformador monofásico",
   subgrupo: "transformacion",
   elemento: "carga",
+  corriente: "alterna",
   prefijoEtiqueta: "T",
   tamano: { ancho: 4, alto: 6 },
   primitivas: CUERPO_TRAFO,
@@ -1136,6 +1142,7 @@ export const TRAFO_MONOFASICO: DefinicionSimbolo = {
   bornes: BORNES_TRAFO,
   cargas: [["1U1", "1U2"]],
   salida: { "2U1": "fase", "2U2": "neutro" },
+  corrienteSalida: "alterna",
 };
 
 /** Variac: el trafo mono con la flecha de regulación cruzando los dos círculos. */
@@ -1144,6 +1151,7 @@ export const VARIAC: DefinicionSimbolo = {
   nombre: "Variac",
   subgrupo: "transformacion",
   elemento: "carga",
+  corriente: "alterna",
   prefijoEtiqueta: "T",
   tamano: { ancho: 4, alto: 6 },
   primitivas: [...CUERPO_TRAFO, ...flecha(-1.7, 1.9, 1.7, -1.9)],
@@ -1151,6 +1159,7 @@ export const VARIAC: DefinicionSimbolo = {
   bornes: BORNES_TRAFO,
   cargas: [["1U1", "1U2"]],
   salida: { "2U1": "fase", "2U2": "neutro" },
+  corrienteSalida: "alterna",
 };
 
 /**
@@ -1180,6 +1189,7 @@ export const TRAFO_TRIFASICO: DefinicionSimbolo = {
   nombre: "Transformador trifásico",
   subgrupo: "transformacion",
   elemento: "carga",
+  corriente: "alterna",
   prefijoEtiqueta: "T",
   tamano: { ancho: 8, alto: 6 },
   primitivas: (() => {
@@ -1211,6 +1221,7 @@ export const TRAFO_TRIFASICO: DefinicionSimbolo = {
   ],
   cargas: [],
   salida: { "2U": "fase", "2V": "fase", "2W": "fase", "2N": "neutro" },
+  corrienteSalida: "alterna",
 };
 
 // ── Sensores, electroválvulas y motor de continua (T40, biblioteca 2) ──────
@@ -1297,6 +1308,7 @@ function sensor(tipo: string, nombre: string, marca: Primitiva[]): DefinicionSim
     ],
     polos: [["BN", "BK"]],
     cargas: [["BN", "BU"]],
+    corriente: "continua",
   };
 }
 
@@ -1520,6 +1532,7 @@ export const MOTOR_CONTINUA: DefinicionSimbolo = {
   nombre: "Motor de continua",
   subgrupo: "cargas",
   elemento: "carga",
+  corriente: "continua",
   prefijoEtiqueta: "M",
   tamano: { ancho: 4, alto: 4 },
   primitivas: [
@@ -1564,6 +1577,7 @@ export const RELE_FASES: DefinicionSimbolo = {
   nombre: "Relé de control de fases",
   subgrupo: "proteccion",
   elemento: "carga",
+  corriente: "alterna",
   prefijoEtiqueta: "F",
   tamano: { ancho: 6, alto: 4 },
   primitivas: [
@@ -1627,6 +1641,19 @@ export const RELE_NC: DefinicionSimbolo = {
   bornes: dosBornes("11", "12"),
 };
 
+/**
+ * Todas con `corriente` y `corrienteSalida` (T51): la que no los tiene los
+ * recibe con su valor por defecto (undefined: acepta las dos, sin salida). Así
+ * el campo existe en todas y no solo en 14 cuando la netlist lo lee por carga.
+ * Se agregan en el mismo objeto: `buscarSimbolo` devuelve la constante.
+ */
+function conCorriente(d: DefinicionSimbolo): DefinicionSimbolo {
+  const m = d as { corriente?: Corriente; corrienteSalida?: Corriente };
+  if (!("corriente" in m)) m.corriente = undefined;
+  if (!("corrienteSalida" in m)) m.corrienteSalida = undefined;
+  return d;
+}
+
 /** Todos los símbolos de la biblioteca. */
 export const SIMBOLOS: readonly DefinicionSimbolo[] = [
   FASE,
@@ -1682,7 +1709,7 @@ export const SIMBOLOS: readonly DefinicionSimbolo[] = [
   SOBRECORRIENTE,
   RELE_NA,
   RELE_NC,
-];
+].map(conCorriente);
 
 const POR_TIPO = new Map(SIMBOLOS.map((s) => [s.tipo, s]));
 

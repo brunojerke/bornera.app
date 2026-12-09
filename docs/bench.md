@@ -21,6 +21,25 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - **Escena oficial nueva desde `codosBanco` (2026-11-22).** La escena con cables (2000 + 3030) se tiende entera como W: 0 conexiones aparentes (antes 10 250) y ningún cable entra por el cuerpo (antes 1670). La usan B1–B14, B16, F1–F3 y S5, `npm run bench` (escenarios con cables), F1 de T23 y los `*-node.mjs`. **Un ABBA de un commit desde este contra uno anterior no compara la misma escena: se juzga con el criterio J-A** (`docs/plan-codosBanco.md`): B15 y S1–S4 con la regla de siempre (son el control); las filas con la escena, solo por su tope en A, y A − B informa.
 - **Desde T48 (2026-12-07), la carga previa va igualada por defecto en `probar-webview2.mjs`.** La 1.ª corrida (la fría) corre el ítem de B en los dos exes, y antes de cada corrida se fuerza la GC (2× `HeapProfiler.collectGarbage` y 1 s de espera). Se informa el heap usado antes de cada corrida. Un ABBA igualado no se compara con las filas de antes de T48: para eso hace falta `--sin-igualar`, que repite lo de antes. Con el mismo ítem en A y en B solo agrega la GC. Las filas mantienen nombre y sentido (`docs/plan-T48.md`).
 
+## Corriente (AC/DC) en Node (fase 6c, T51) — 2026-12-09
+
+**Criterio escrito antes de medir** (`docs/plan-T51.md`, §4): `node tests/bench/simular-node.mjs --base=<worktree de 15242f1>`, 3 procesos por lado en orden ABBAAB, 15 vueltas medidas (+5 sin medir), misma sesión. Por ítem, mediana de A ≤ B + máx(1 ms, 10 %); si uno no pasa, decide Bruno. PC, Node. Escenas y control iguales a T50.
+
+**Resultado: la 1.ª corrida no pasó en Y1 y la 2.ª en Y2; con los arreglos (decisiones de Bruno), la 3.ª pasa los seis.**
+
+| Ítem | 1.ª A / B | 2.ª A / B | 3.ª A (por proceso) | 3.ª B (por proceso) | Tope | 3.ª |
+|---|---:|---:|---:|---:|---:|---|
+| S6n | 6,85 / 6,61 | 6,66 / 6,29 | 6,07 (6,85 \| 6,63 \| 5,98) | 6,27 (6,07 \| 6,48 \| 6,27) | 7,27 | pasa |
+| S8n | 8,65 / 8,47 | 8,78 / 8,80 | 8,71 (8,77 \| 8,71 \| 8,54) | 8,50 (8,74 \| 8,57 \| 8,43) | 9,50 | pasa |
+| Y1 | **9,68** / 8,39 | 9,34 / 9,37 | 9,58 (9,06 \| 9,58 \| 10,10) | 8,79 (8,55 \| 9,00 \| 9,08) | 9,79 | pasa |
+| Y2 | 9,34 / 8,48 | **9,54** / 8,35 | 9,04 (9,04 \| 9,04 \| 8,97) | 8,53 (8,53 \| 8,47 \| 8,53) | 9,53 | pasa |
+| Z1 | 11,85 / 12,00 | 11,83 / 11,91 | 12,35 (12,26 \| 11,83 \| 12,57) | 11,73 (11,43 \| 11,73 \| 11,74) | 12,90 | pasa |
+| Z2 | 16,23 / 15,82 | 16,00 / 15,72 | 16,09 (16,22 \| 16,33 \| 15,89) | 16,13 (16,00 \| 16,53 \| 15,92) | 17,74 | pasa |
+
+- **Diagnóstico de Y1 (no juicio):** A y B intercalados en un proceso, escena Y, mediana A − B: validar +0,01 / +0,02, `armarNetlist` +0,70 / +0,31, entrar (iniciar) +0,14 / +0,13 (100 / 300 vueltas). Arreglo (opción A de Bruno): `corriente` y `corrienteSalida` en todas las definiciones (undefined por defecto, en el mismo objeto) y la corriente por sistema en un arreglo, sin un Map por etiqueta. Después: `armarNetlist` +0,08 / 0,00; iniciar +0,18 / +0,15.
+- **Diagnóstico de Y2 (no juicio):** B, A sin y A con la lista propia de cargas que rechazan (`netlist.rechazan`, decisión de Bruno), intercalados, 200 vueltas: Y2 A − B +0,48 sin la lista y +0,59 con ella; Y1 +0,16 / +0,15. En un proceso la lista no mejora Y2 (en la escena Y la revisan 400 de 1000 cargas, las entradas de los mono). La 3.ª corrida pasa con la regla fijada; la medida más fina de lo que suma T51 en Y2 es ~+0,5 ms en un proceso, bajo el piso de 1 ms.
+- `--brn`: de los 13 `.brn`, solo `biblioteca2` da distinto (B1 en T1 no enciende y avisa «B1 es de continua: no anda con alterna»; con el clic, K1, Y1 y M1 encienden igual hasta T52), con y sin la lista.
+
 ## Salidas condicionadas en Node (fase 6c, T50) — 2026-12-09
 
 **Criterio escrito antes de medir** (`docs/plan-T50.md`, §5): `node tests/bench/simular-node.mjs --base=<worktree de f54853f>`, 3 procesos por lado en orden ABBAAB, 15 vueltas medidas (+5 sin medir), misma sesión. Por ítem, mediana de A ≤ B + máx(1 ms, 10 %); si uno no pasa, decide Bruno. PC, Node. Escena nueva Z («trifásica», `escenaTrifasica`): 200 celdas trifásica → Q → T 3F → T 3F → KM → M, con S1 y autorretención en el 2.º T; 1800 + 4000 cables, 1603 potenciales; motores 0 → 200 en horario al apretar los S1 (igual en A y en B). Z1 entrar, Z2 apretar los 200 S1.

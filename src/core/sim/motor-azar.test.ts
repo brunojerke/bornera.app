@@ -29,6 +29,8 @@ const SEMILLA_T46 = 46;
 const SEMILLA_T49 = 49;
 /** Lote con salidas condicionadas (T50): cadenas, ciclos y fases cruzadas, con el generador de T49 más su bloque: los otros nueve no cambian. */
 const SEMILLA_T50 = 50;
+/** Lote con corriente (T51): G de continua, conmutada y monos, cargas de una o de las dos, uniones; solo su bloque: los otros diez no cambian. */
+const SEMILLA_T51 = 51;
 const CIRCUITOS = 200;
 const ACCIONES = 10;
 
@@ -150,7 +152,8 @@ describe("motor contra el cálculo lento, al azar, con cortos detrás de protecc
 describe("motor contra el cálculo lento, al azar, con sensores y electroválvulas (T40)", () => {
   it(`${CIRCUITOS} circuitos con sensores, presostato, termostato, electroválvulas, motor de continua y diferencial 3P, semilla ${SEMILLA_T40}: el mismo resultado en cada paso, y cubre cada caso`, () => {
     const r = azar(SEMILLA_T40);
-    const casos = { estable: 0, encendida: 0, serie: 0, oscila: 0, corto: 0, dos_bobinas: 0, sensorEncendido: 0, sensorAccionado: 0, en14: 0, vuelveA12: 0, monoAccionada: 0, quietaAlDetenerse: 0 };
+    // T51: todo es de la red (alterna): el sensor y el motor de continua no encienden y avisan («corriente»).
+    const casos = { estable: 0, encendida: 0, serie: 0, oscila: 0, corto: 0, dos_bobinas: 0, corriente: 0, sensorAccionado: 0, en14: 0, vuelveA12: 0, monoAccionada: 0, quietaAlDetenerse: 0 };
     for (let n = 0; n < CIRCUITOS; n++) {
       const { hoja, pulsadores, tope } = generar(r, n, false, true, true);
       const netlist = armarNetlist(hoja);
@@ -172,7 +175,7 @@ describe("motor contra el cálculo lento, al azar, con sensores y electroválvul
         }
         expect(foto(s), `circuito ${n}, acción ${a}`).toEqual(lenta.foto());
         if (s.encendidas.some((x) => x)) casos.encendida++;
-        if (sensores.some((k) => s.encendidas[k])) casos.sensorEncendido++;
+        expect(sensores.some((k) => s.encendidas[k]), `circuito ${n}, acción ${a}: un sensor encendido con alterna`).toBe(false);
         if (sensoresComp.some((p) => s.pulsados.has(p))) casos.sensorAccionado++;
         netlist.valvulas.forEach((v, i) => {
           if (v.biestable && !antes[i] && s.posiciones[i]) casos.en14++;
@@ -232,7 +235,7 @@ describe("motor contra el cálculo lento, al azar, con mando y protecciones (T36
         if (!s.detenida && protecciones.some((i) => s.potencialDeRed[netlist.contactos[i]!.a] !== null)) casos.proteccionConTension++;
       }
       if (!s.detenida) casos.estable++;
-      for (const v of s.avisos) if (v.tipo !== "dos_bobinas" && v.tipo !== "falta_fase" && v.tipo !== "disparo" && v.tipo !== "fundido" && v.tipo !== "disparo_corto" && v.tipo !== "rele_fases") casos[v.tipo]++;
+      for (const v of s.avisos) if (v.tipo !== "dos_bobinas" && v.tipo !== "falta_fase" && v.tipo !== "disparo" && v.tipo !== "fundido" && v.tipo !== "disparo_corto" && v.tipo !== "rele_fases" && v.tipo !== "corriente") casos[v.tipo]++;
     }
     for (const [caso, veces] of Object.entries(casos)) expect(veces, `el lote no cubre «${caso}»`).toBeGreaterThan(0);
   });
@@ -474,6 +477,57 @@ describe("motor contra el cálculo lento, al azar, con salidas condicionadas (T5
   });
 });
 
+describe("motor contra el cálculo lento, al azar, con corriente (T51)", () => {
+  it(`${CIRCUITOS} circuitos con una G de continua, conmutada, monos desde la red y desde la G, sensores, motores de continua y uniones, semilla ${SEMILLA_T51}: el mismo resultado en cada paso, y cubre cada caso`, () => {
+    const r = azar(SEMILLA_T51);
+    const casos = { estable: 0, sensorEncendido: 0, motorContinua: 0, conAlterna: 0, conContinua: 0, mixta: 0, monoDesdeG: 0, unidaPorNeutro: 0, faseFase: 0, porPaso: 0 };
+    for (let n = 0; n < CIRCUITOS; n++) {
+      const { hoja, pulsadores, tope } = generar(r, n, false, false, false, false, false, false, false, false, true);
+      const netlist = armarNetlist(hoja);
+      const tipoDe = (comp: string) => hoja.componentes.find((k) => k.id === comp)!.tipo;
+      const de = (prefijo: string) => netlist.cargas.flatMap((c, i) => (tipoDe(c.comp).startsWith(prefijo) ? [i] : []));
+      const [sensores, motores] = [de("sensor."), de("motor.continua")];
+      const g61 = hoja.componentes.find((c) => c.etiqueta === "G61")!.id;
+      const redN = netlist.redes.findIndex((x) => x.bornes.some((b) => b.comp === g61 && b.borne === "M"));
+      const l1 = netlist.redes.findIndex((x) => x.potenciales.some((q) => netlist.potenciales[q]!.nombre === "L1"));
+      if (netlist.redes[redN]!.potenciales.length > 1) casos.unidaPorNeutro++;
+      let s = iniciar(netlist, tope === undefined ? {} : { tope });
+      const lenta = new SimulacionLenta(netlist, tope);
+      expect(foto(s), `circuito ${n}, al entrar`).toEqual(lenta.foto());
+      const mirar = () => {
+        if (sensores.some((k) => s.encendidas[k])) casos.sensorEncendido++;
+        if (motores.some((k) => s.encendidas[k])) casos.motorContinua++;
+        for (const v of s.nuevos) {
+          if (v.tipo !== "corriente") continue;
+          if (v.llega === "alterna") casos.conAlterna++;
+          if (v.llega === "continua") casos.conContinua++;
+          if (v.llega === "mixta") casos.mixta++;
+          if (v.acepta === "alterna" && tipoDe(v.comp) === "transformador.monofasico") casos.monoDesdeG++;
+        }
+        // Unión fase-fase (contra de D-T51-1 A): la red de L1 toma «G61.L+», el menor del grupo.
+        const p = s.potencialDeRed[l1];
+        if (p !== null && p !== undefined && netlist.potenciales[p]!.nombre === "G61.L+") casos.faseFase++;
+      };
+      mirar();
+      for (let a = 0; a < ACCIONES; a++) {
+        const cuales = pulsadores.filter(() => r() < 0.5);
+        if (r() < 0.6) {
+          s = pulsar(s, ...cuales);
+          lenta.pulsar(...cuales);
+        } else {
+          s = soltar(s, ...cuales);
+          lenta.soltar(...cuales);
+        }
+        expect(foto(s), `circuito ${n}, acción ${a}`).toEqual(lenta.foto());
+        if (s.nuevos.some((v) => v.tipo === "corriente")) casos.porPaso++;
+        mirar();
+      }
+      if (!s.detenida) casos.estable++;
+    }
+    for (const [caso, veces] of Object.entries(casos)) expect(veces, `el lote no cubre «${caso}»`).toBeGreaterThan(0);
+  });
+});
+
 describe("motor contra el cálculo lento, al azar, con polos (T34)", () => {
   it(`${CIRCUITOS} circuitos con trifásica y principales, semilla ${SEMILLA_POLOS}: el mismo resultado en cada paso, y cubre cada caso`, () => {
     const r = azar(SEMILLA_POLOS);
@@ -499,7 +553,7 @@ describe("motor contra el cálculo lento, al azar, con polos (T34)", () => {
         if (!s.detenida && principales.some((i) => s.conducen[i])) casos.polosCerrados++;
       }
       if (!s.detenida) casos.estable++;
-      for (const v of s.avisos) if (v.tipo !== "dos_bobinas" && v.tipo !== "falta_fase" && v.tipo !== "disparo" && v.tipo !== "fundido" && v.tipo !== "disparo_corto" && v.tipo !== "rele_fases") casos[v.tipo]++;
+      for (const v of s.avisos) if (v.tipo !== "dos_bobinas" && v.tipo !== "falta_fase" && v.tipo !== "disparo" && v.tipo !== "fundido" && v.tipo !== "disparo_corto" && v.tipo !== "rele_fases" && v.tipo !== "corriente") casos[v.tipo]++;
       const d = s.detenida;
       if (d?.tipo === "corto" && d.potenciales.filter((p) => /^L[123]$/.test(netlist.potenciales[p]!.nombre)).length >= 2) casos.cortoEntreFases++;
     }
@@ -530,7 +584,7 @@ describe("motor contra el cálculo lento, al azar (ajuste 7)", () => {
         if (s.encendidas.some((x) => x)) casos.encendida++;
       }
       if (!s.detenida) casos.estable++;
-      for (const v of s.avisos) if (v.tipo !== "dos_bobinas" && v.tipo !== "falta_fase" && v.tipo !== "disparo" && v.tipo !== "fundido" && v.tipo !== "disparo_corto" && v.tipo !== "rele_fases") casos[v.tipo]++;
+      for (const v of s.avisos) if (v.tipo !== "dos_bobinas" && v.tipo !== "falta_fase" && v.tipo !== "disparo" && v.tipo !== "fundido" && v.tipo !== "disparo_corto" && v.tipo !== "rele_fases" && v.tipo !== "corriente") casos[v.tipo]++;
     }
     for (const [caso, veces] of Object.entries(casos)) expect(veces, `el lote no cubre «${caso}»`).toBeGreaterThan(0);
   });

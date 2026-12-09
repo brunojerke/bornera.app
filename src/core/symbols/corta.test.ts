@@ -18,9 +18,9 @@ function huella(texto: string): string {
   return h.toString(16).padStart(8, "0");
 }
 
-/** La definición sin `corta`, como texto (las claves en el orden en que se escriben). */
+/** La definición sin `corta` ni la corriente de T51, como texto (las claves en el orden en que se escriben). */
 function sinCorta(d: DefinicionSimbolo): string {
-  const { corta: _corta, ...resto } = d as DefinicionSimbolo & { corta?: boolean };
+  const { corta: _corta, corriente: _c, corrienteSalida: _s, ...resto } = d as DefinicionSimbolo & { corta?: boolean };
   return JSON.stringify(resto);
 }
 

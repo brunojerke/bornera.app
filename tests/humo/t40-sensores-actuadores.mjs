@@ -6,8 +6,9 @@
 //     cada uno; al final, la hoja se vacía.
 //  2. El circuito de la sección 0 del plan: T1 (L1-N) da 24 V a B1 (PNP) →
 //     B2 (presostato NC) → K1; un NA de K1 a Y1 (monoestable) y otro de G1 a
-//     M1 (continua). Un clic en B1 enciende K1, Y1 y M1 sin avisos, y B1 e Y1
-//     se dibujan accionados; otro clic los apaga.
+//     M1 (continua). Desde T51, B1 (de continua) en T1 no enciende y avisa al
+//     entrar; hasta T52 conmuta igual: un clic en B1 enciende K1, Y1 y M1 sin
+//     otro aviso, y B1 e Y1 se dibujan accionados; otro clic los apaga.
 //  3. Biestable Y1: un clic en S1 (a A1) la deja en 14 al soltar; uno en S2 (a
 //     B1), en 12. Con el selector S3 (a B1, en paralelo con S2) accionado,
 //     apretar S1 avisa «Y1 con las dos bobinas» y la deja en 12.
@@ -155,12 +156,13 @@ export default async function (p, comprobar) {
   await esperar(80);
   await reposo();
   comprobar("F5 entra a Simular con el circuito de la prueba", (await modo()) === "simular", await aviso());
-  comprobar("en reposo K1, Y1 y M1 apagados; B1 alimentado", !(await encendido(ids.k)) && !(await encendido(ids.y)) && !(await encendido(ids.m)) && (await encendido(ids.b1)));
+  comprobar("en reposo K1, Y1 y M1 apagados; B1 no enciende con alterna (T51)", !(await encendido(ids.k)) && !(await encendido(ids.y)) && !(await encendido(ids.m)) && !(await encendido(ids.b1)));
+  comprobar("la barra avisa «B1 es de continua: no anda con alterna»", (await aviso()).includes("B1 es de continua: no anda con alterna"), await aviso());
   await clic(ids.b1);
   await reposo();
   comprobar("un clic en B1 enciende K1, Y1 y M1", (await encendido(ids.k)) && (await encendido(ids.y)) && (await encendido(ids.m)));
   comprobar("B1 queda accionado (enclavado) e Y1 se dibuja con la válvula corrida", (await accionado(ids.b1)) && (await accionado(ids.y)) && (await en14(ids.y)) === true);
-  comprobar("sin detención, avisos ni corto", JSON.stringify(await estadoSim()) === JSON.stringify({ detenida: null, avisos: 0, enCorto: 0 }), JSON.stringify(await estadoSim()));
+  comprobar("sin detención ni corto; solo el aviso de B1 al entrar", JSON.stringify(await estadoSim()) === JSON.stringify({ detenida: null, avisos: 1, enCorto: 0 }), JSON.stringify(await estadoSim()));
   await p.captura("simular-prueba");
   await clic(ids.b1);
   await reposo();

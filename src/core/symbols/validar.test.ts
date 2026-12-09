@@ -320,10 +320,23 @@ describe("validarDefinicion: cargas y salida (T39, D-B7 A)", () => {
     prefijoEtiqueta: "G",
     cargas: [["L", "N"]],
     salida: { "L+": "fase", M: "neutro" },
+    corrienteSalida: "continua",
   };
 
   it("acepta una fuente con entrada L-N y salida L+ y M", () => {
     expect(validarDefinicion(FUENTE)).toEqual([]);
+  });
+
+  it("corriente (T51): la de salida va con la salida; la que se acepta, solo en una carga, una bobina o con cargas", () => {
+    const { corrienteSalida: _, ...sinCorriente } = FUENTE;
+    const quien = "La corriente de salida va con la salida, y la salida con su corriente.";
+    expect(validarDefinicion(sinCorriente as DefinicionSimbolo)).toEqual([quien]);
+    expect(validarDefinicion({ ...FUENTE, salida: undefined, cargas: undefined })).toEqual([quien]);
+    expect(validarDefinicion({ ...FUENTE, corrienteSalida: "trifasica" as never })).toEqual(['Corriente de salida "trifasica": continua o alterna.']);
+    expect(validarDefinicion({ ...FUENTE, corriente: "alterna" })).toEqual([]);
+    expect(validarDefinicion({ ...FUENTE, corriente: "pulsante" as never })).toEqual(['Corriente "pulsante": continua o alterna.']);
+    const { salida: _s, corrienteSalida: _c, cargas: _k, ...contacto } = FUENTE;
+    expect(validarDefinicion({ ...contacto, elemento: "contacto_na", accionamiento: "manual_momentaneo", corriente: "continua" } as DefinicionSimbolo)).toContain("Solo una carga, una bobina o un símbolo con cargas acepta una corriente.");
   });
 
   it("rechaza cargas con bornes repetidos o que no existen", () => {

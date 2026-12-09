@@ -33,6 +33,11 @@
 // 57–59, 63, 64, 66, 68–72, 75, 78, 87–89, 91, 94, 96, 99, 100, 103, 108, 109,
 // 111, 114–122, 125, 128–132, 134, 135, 137–139, 141, 142, 144, 145, 147 y
 // 150. El corpus, los .brn y los tres lotes no cambian.
+//
+// T51 (corriente, D-6c-2 A; docs/plan-T51.md): no cambia ninguno. Los 38 no
+// tienen PNP ni motor de continua, y en ningún circuito una G lleva continua a
+// la entrada de un mono o un variac (test del ajuste 2). Los arreglos nuevos
+// de la netlist (`corrienteSistema`, `acepta`) no entran en la huella (ajuste 1).
 // @ts-expect-error sin el paquete @types/node (como vite.config.js)
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -274,6 +279,44 @@ describe("no regresión de T40: los 38 símbolos de antes, como en 5aeec6a", () 
     [36, true, true],
   ])("lote de motor-azar con semilla %i", async (semilla, conPolos, conMando) => {
     await expect(lineas(lote(semilla, conPolos, conMando))).toMatchFileSnapshot(`./__snapshots__/no-regresion-T40-lote${semilla}.txt`);
+  });
+});
+
+describe("no regresión de T40: la huella y los campos nuevos (ajuste 1 de T51)", () => {
+  it("arreglos nuevos de la netlist, aparte o dentro de cada carga, no cambian la huella", () => {
+    const r = azar(405);
+    const hojas = [enSerie(), ...Array.from({ length: 150 }, (_, i) => generar(r, i))];
+    for (const h of hojas) {
+      const n = armarNetlist(h);
+      const conMas = { ...n, corrienteSistema: n.sistemas.map(() => 2), acepta: n.cargas.map(() => 3), cargas: n.cargas.map((k) => ({ ...k, acepta: 3 })) } as Netlist;
+      expect(lineas([netlistVieja(conMas)])).toBe(lineas([netlistVieja(n)]));
+    }
+  });
+
+  it("ajuste 2 de T51: no cambia ninguno. Sin PNP ni M de continua (no están en los 38); ningún mono o variac recibe continua", () => {
+    const r = azar(405);
+    const hojas = [enSerie(), ...Array.from({ length: 150 }, (_, i) => generar(r, i))];
+    const restringidas = new Set(["sensor.inductivo", "sensor.capacitivo", "sensor.fotoelectrico", "motor.continua"]);
+    expect(TIPOS_38.filter((t) => restringidas.has(t))).toEqual([]);
+    const conAviso: number[] = [];
+    let monoConG = 0;
+    hojas.forEach((h, i) => {
+      const tipos = new Set(h.componentes.filter((c) => c.etiqueta !== "").map((c) => c.tipo));
+      if ((tipos.has("transformador.monofasico") || tipos.has("transformador.variac")) && ["fuente.continua", "fuente.variable", "fuente.conmutada"].some((t) => tipos.has(t))) monoConG++;
+      const n = armarNetlist(h);
+      let s = iniciar(sinDisparo(n));
+      const todos = [...s.avisos];
+      for (const p of [...pulsables(n)].sort()) {
+        s = pulsar(s, p);
+        todos.push(...s.nuevos);
+        s = soltar(s, p);
+        todos.push(...s.nuevos);
+      }
+      if (todos.some((a) => a.tipo === "corriente")) conAviso.push(i);
+    });
+    expect(conAviso).toEqual([]);
+    // Hay circuitos con un mono o variac y una G con etiqueta: ninguno lleva la G a la entrada.
+    expect(monoConG).toBeGreaterThan(0);
   });
 });
 

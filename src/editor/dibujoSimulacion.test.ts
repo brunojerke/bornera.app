@@ -291,11 +291,11 @@ describe("dibujoDe: sensor y electroválvulas (T40, D-T40-1 A)", () => {
     const cables = nodos.flatMap((nodo, k) => nodo.slice(1).map((b, i) => ({ id: `w${k}_${i}`, desde: extremo(nodo[i]!), hasta: extremo(b), codos: [] })));
     return { nombre: "Hoja 1", componentes: comps.map(([id, tipo, etiqueta]) => ({ id, tipo, x: 0, y: 0, rot: 0 as const, espejado: false, etiqueta, params: {} })), cables };
   };
-  // B1 (sensor) alimentado entre L1 y N lleva L1 a Y1 (biestable, A1) y a Y2 (monoestable); S1 a B1 de Y1.
+  // B1 (sensor) alimentado entre L+ y M de G1 lleva L+ a Y1 (biestable, A1) y a Y2 (monoestable); S1 a B1 de Y1.
+  // Desde T51 con G1 (continua), no con L1 y N: el sensor y el motor de continua no andan con alterna.
   const h = circuito(
     [
-      ["l", "fuente.fase", "L1"],
-      ["n", "fuente.neutro", "N"],
+      ["g", "fuente.continua", "G1"],
       ["b", "sensor.inductivo", "B1"],
       ["y", "valvula.biestable", "Y1"],
       ["z", "valvula.monoestable", "Y2"],
@@ -303,10 +303,10 @@ describe("dibujoDe: sensor y electroválvulas (T40, D-T40-1 A)", () => {
       ["m", "motor.continua", "M1"],
     ],
     [
-      ["l:L", "b:BN", "s:13"],
+      ["g:L+", "b:BN", "s:13"],
       ["b:BK", "y:A1", "z:A1", "m:A1"],
       ["s:14", "y:B1"],
-      ["n:N", "b:BU", "y:A2", "y:B2", "z:A2", "m:A2"],
+      ["g:M", "b:BU", "y:A2", "y:B2", "z:A2", "m:A2"],
     ],
   );
 

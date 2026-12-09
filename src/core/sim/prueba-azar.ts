@@ -1,4 +1,4 @@
-// Circuitos chicos al azar para los tests del motor (T30, ajuste 7; T34, T36, T40, T43, T49, T50),
+// Circuitos chicos al azar para los tests del motor (T30, ajuste 7; T34, T36, T40, T43, T49, T50, T51),
 // compartidos por src/core/sim/motor-azar.test.ts y
 // tests/circuitos/no-regresion-T40.test.ts. Solo los importan los tests: el
 // código de la app no los usa.
@@ -23,7 +23,7 @@ export interface Armado {
   tope?: number;
 }
 
-export function generar(r: () => number, n: number, conPolos = false, conMando = false, conT40 = false, conT43 = false, conT45 = false, conT46 = false, conT49 = false, conT50 = false): Armado {
+export function generar(r: () => number, n: number, conPolos = false, conMando = false, conT40 = false, conT43 = false, conT45 = false, conT46 = false, conT49 = false, conT50 = false, conT51 = false): Armado {
   const entero = (a: number, b: number) => a + Math.floor(r() * (b - a + 1));
   const elegir = <T>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)]!;
   const componentes: Componente[] = [];
@@ -476,6 +476,61 @@ export function generar(r: () => number, n: number, conPolos = false, conMando =
         fase.push({ comp: f, borne: "2" });
       }
     }
+  }
+  // Solo en el lote de T51: corriente (D-6c-2 A, D-T51-1 A). Una G de continua G61 siempre; a veces una
+  // conmutada G62 y un mono T61 desde L1-N y un mono T62 desde G61 (no enciende). De 3 a 6 cargas (sensor,
+  // motor de continua, lámpara, bobina, electroválvula o la entrada de un mono T6x), cada una entre una
+  // fase de alguna fuente (directo o por un pulsador) y un neutro de alguna, o a veces otra fase (mixta).
+  // El sensor lleva BK a una lámpara al neutro de G61. A veces M de G61 a N (unión por los neutros) y a
+  // veces L+ con L1 por un pulsador (unión fase-fase). Fuera del recorrido de arriba: los otros lotes no
+  // cambian.
+  if (conT51) {
+    type Nodo = { comp: string; borne: string }[];
+    const nuevo = (...bs: Nodo): Nodo => {
+      nodos.push(bs);
+      return bs;
+    };
+    const pulsador = (a: Nodo, b: Nodo) => {
+      const sx = poner("pulsador.na", `S${70 + pulsadores.length}`);
+      pulsadores.push(sx);
+      a.push({ comp: sx, borne: "13" });
+      b.push({ comp: sx, borne: "14" });
+    };
+    const fases: Nodo[] = [nodos[0]!];
+    const neutros: Nodo[] = [nodos[1]!];
+    const fuente = (tipo: string, etiqueta: string, entrada: [string, string] | null, desde: [Nodo, Nodo] | null, fase: string, neutro: string) => {
+      const g = poner(tipo, etiqueta);
+      if (entrada && desde) {
+        desde[0].push({ comp: g, borne: entrada[0] });
+        desde[1].push({ comp: g, borne: entrada[1] });
+      }
+      const x = { fase: nuevo({ comp: g, borne: fase }), neutro: nuevo({ comp: g, borne: neutro }) };
+      fases.push(x.fase);
+      neutros.push(x.neutro);
+      return x;
+    };
+    const g61 = fuente("fuente.continua", "G61", null, null, "L+", "M");
+    if (r() < 0.6) fuente("fuente.conmutada", "G62", ["L", "N"], [nodos[0]!, nodos[1]!], "+V", "-V");
+    if (r() < 0.6) fuente("transformador.monofasico", "T61", ["1U1", "1U2"], [nodos[0]!, nodos[1]!], "2U1", "2U2");
+    if (r() < 0.4) fuente("transformador.monofasico", "T62", ["1U1", "1U2"], [g61.fase, g61.neutro], "2U1", "2U2");
+    for (let i = entero(3, 6); i > 0; i--) {
+      const tipo = elegir(["sensor.inductivo", "sensor.inductivo", "motor.continua", "motor.continua", "senalizacion.lampara", "contactor.bobina", "valvula.monoestable", "transformador.monofasico"]);
+      const etiqueta = tipo === "contactor.bobina" ? `K${entero(1, bobinas)}` : tipo === "sensor.inductivo" ? `B${60 + i}` : tipo === "motor.continua" ? `M${60 + i}` : tipo === "valvula.monoestable" ? `Y${60 + i}` : tipo === "transformador.monofasico" ? `T${70 + i}` : `H${60 + i}`;
+      const c = poner(tipo, r() < 0.1 ? "" : etiqueta);
+      const [b1, b2] = tipo === "sensor.inductivo" ? ["BN", "BU"] : tipo === "senalizacion.lampara" ? ["X1", "X2"] : tipo === "transformador.monofasico" ? ["1U1", "1U2"] : ["A1", "A2"];
+      const fase = elegir(fases);
+      if (r() < 0.25) pulsador(fase, nuevo({ comp: c, borne: b1 }));
+      else fase.push({ comp: c, borne: b1 });
+      (r() < 0.15 ? elegir(fases) : elegir(neutros)).push({ comp: c, borne: b2 });
+      if (tipo === "sensor.inductivo") {
+        pulsadores.push(c);
+        const h = poner("senalizacion.lampara", `H${70 + i}`);
+        nuevo({ comp: c, borne: "BK" }, { comp: h, borne: "X1" });
+        g61.neutro.push({ comp: h, borne: "X2" });
+      }
+    }
+    if (r() < 0.4) nodos[1]!.push({ ...g61.neutro[0]! });
+    if (r() < 0.2) pulsador(nodos[0]!, g61.fase);
   }
   const cables: Cable[] = [];
   for (const nodo of nodos) {

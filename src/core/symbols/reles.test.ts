@@ -26,7 +26,9 @@ describe("símbolos: relés (T46)", () => {
   it("los 49 de antes, enteros, iguales a los de 7d2e7bd", () => {
     const antes = SIMBOLOS.filter((d) => !NUEVOS.includes(d.tipo));
     expect(antes).toHaveLength(49);
-    expect(Object.fromEntries(antes.map((d) => [d.tipo, huella(JSON.stringify(d))]))).toMatchSnapshot();
+    // Sin la corriente de T51 (`corriente`, `corrienteSalida`): fuera de ella, ninguno cambia.
+    const sinCorriente = ({ corriente: _c, corrienteSalida: _s, ...resto }: (typeof antes)[number]) => resto;
+    expect(Object.fromEntries(antes.map((d) => [d.tipo, huella(JSON.stringify(sinCorriente(d)))]))).toMatchSnapshot();
   });
 
   it.each(NUEVOS)("%s: definición válida, al final de la biblioteca", (tipo) => {

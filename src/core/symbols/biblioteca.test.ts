@@ -880,3 +880,34 @@ describe("sensores, presostato, termostato, electroválvulas, motor de continua 
     expect(DIFERENCIAL_TRIPOLAR.tamano).toEqual({ ancho: 8, alto: 6 });
   });
 });
+
+describe("corriente (T51, D-6c-2 A)", () => {
+  it("lo que da cada salida y lo que acepta cada carga; el resto, sin campo (las dos)", () => {
+    const da = Object.fromEntries(SIMBOLOS.filter((s) => s.corrienteSalida !== undefined).map((s) => [s.tipo, s.corrienteSalida]));
+    expect(da).toEqual({
+      "fuente.continua": "continua",
+      "fuente.variable": "continua",
+      "fuente.conmutada": "continua",
+      "transformador.monofasico": "alterna",
+      "transformador.variac": "alterna",
+      "transformador.trifasico": "alterna",
+    });
+    const acepta = Object.fromEntries(SIMBOLOS.filter((s) => s.corriente !== undefined).map((s) => [s.tipo, s.corriente]));
+    expect(acepta).toEqual({
+      "sensor.inductivo": "continua",
+      "sensor.capacitivo": "continua",
+      "sensor.fotoelectrico": "continua",
+      "motor.continua": "continua",
+      "transformador.monofasico": "alterna",
+      "transformador.variac": "alterna",
+      "transformador.trifasico": "alterna",
+      "motor.trifasico": "alterna",
+      "motor.estrella_triangulo": "alterna",
+      "rele.fases": "alterna",
+    });
+    // Las dos: bobina, lámpara, bocina, electroválvulas y la entrada de la conmutada.
+    for (const t of ["contactor.bobina", "senalizacion.lampara", "senalizacion.bocina", "valvula.monoestable", "valvula.biestable", "fuente.conmutada"]) expect(buscarSimbolo(t)!.corriente).toBeUndefined();
+    // La red no lleva campo: es alterna (sistema 0).
+    for (const s of SIMBOLOS) if (esFuente(s)) expect([s.corriente, s.corrienteSalida]).toEqual([undefined, undefined]);
+  });
+});

@@ -1,5 +1,5 @@
 // Pausa y Paso al azar (I1a, docs/plan-I1a.md §2), con los generadores de los
-// 8 lotes de `motor-azar.test.ts` más el de T50 (salidas condicionadas), con semillas propias:
+// 8 lotes de `motor-azar.test.ts` más los de T50 (salidas condicionadas) y T51 (corriente), con semillas propias:
 //  1. Entrar en Pausa y dar pasos después de cada clic hasta que nada cambie
 //     termina igual que Play: todos los campos y los mismos avisos, en orden.
 //  2. Lo mismo con algunos pasos y después volver a Play (`reanudar`).
@@ -11,7 +11,7 @@ import { armarNetlist, type Netlist } from "./netlist";
 import { azar, generar } from "./prueba-azar";
 import { SimulacionLenta } from "./prueba-motor";
 
-type Banderas = [boolean?, boolean?, boolean?, boolean?, boolean?, boolean?, boolean?, boolean?];
+type Banderas = [boolean?, boolean?, boolean?, boolean?, boolean?, boolean?, boolean?, boolean?, boolean?];
 const LOTES: readonly (readonly [nombre: string, banderas: Banderas])[] = [
   ["mando (T30)", []],
   ["polos (T34)", [true]],
@@ -22,6 +22,7 @@ const LOTES: readonly (readonly [nombre: string, banderas: Banderas])[] = [
   ["cortos (T45)", [true, true, false, true, true]],
   ["relés (T46)", [true, true, false, true, true, true]],
   ["salidas condicionadas (T50)", [true, false, false, true, false, false, false, true]],
+  ["corriente (T51)", [false, false, false, false, false, false, false, false, true]],
 ];
 const SEMILLA = 110;
 const CIRCUITOS = 200;
@@ -35,7 +36,7 @@ function todo(s: Simulacion): string {
 
 const estado = (s: Simulacion) => [...s.tension, ...s.fases];
 const distintas = (a: Simulacion, b: Simulacion) => estado(a).filter((x, i) => x !== estado(b)[i]).length;
-const DE_ESTABLE: ReadonlySet<AvisoSim["tipo"]> = new Set(["serie", "dos_bobinas", "falta_fase", "rele_fases"]);
+const DE_ESTABLE: ReadonlySet<AvisoSim["tipo"]> = new Set(["serie", "dos_bobinas", "falta_fase", "rele_fases", "corriente"]);
 
 /** Un clic al azar: pulsar, soltar o tocar una protección. */
 type Clic = { tipo: "pulsar" | "soltar"; comps: string[] } | { tipo: "tocar"; comp: string; toque: { disparo: boolean; polo: number } };
@@ -54,8 +55,8 @@ const cubre = (casos: Record<string, number>) => {
 };
 
 describe("por pasos se llega a lo mismo que en Play (I1a)", () => {
-  it(`9 lotes de ${CIRCUITOS} circuitos: el mismo estado y los mismos avisos, con todos los pasos o con algunos y después Play`, () => {
-    const casos = { unPaso: 0, variosPasos: 0, carreraEnPaso: 0, oscilaEnPaso: 0, topeEnPaso: 0, cortoEnPaso: 0, cortoEnClic: 0, disparoEnPaso: 0, disparoEnClic: 0, alEntrar: 0, serieAlFinal: 0, faltaAlFinal: 0, dosBobinasAlFinal: 0, releAlFinal: 0, playConEspera: 0 };
+  it(`10 lotes de ${CIRCUITOS} circuitos: el mismo estado y los mismos avisos, con todos los pasos o con algunos y después Play`, () => {
+    const casos = { unPaso: 0, variosPasos: 0, carreraEnPaso: 0, oscilaEnPaso: 0, topeEnPaso: 0, cortoEnPaso: 0, cortoEnClic: 0, disparoEnPaso: 0, disparoEnClic: 0, alEntrar: 0, serieAlFinal: 0, faltaAlFinal: 0, corrienteAlFinal: 0, dosBobinasAlFinal: 0, releAlFinal: 0, playConEspera: 0 };
     LOTES.forEach(([nombre, banderas], l) => {
       const r = azar(SEMILLA + l);
       for (let k = 0; k < CIRCUITOS; k++) {
@@ -90,6 +91,7 @@ describe("por pasos se llega a lo mismo que en Play (I1a)", () => {
               if (v.tipo === "disparo_corto") casos.disparoEnPaso++;
               if (v.tipo === "serie") casos.serieAlFinal++;
               if (v.tipo === "falta_fase") casos.faltaAlFinal++;
+              if (v.tipo === "corriente") casos.corrienteAlFinal++;
               if (v.tipo === "dos_bobinas") casos.dosBobinasAlFinal++;
               if (v.tipo === "rele_fases") casos.releAlFinal++;
             }
@@ -150,7 +152,7 @@ describe("Pausa contra el cálculo lento (I1a)", () => {
     };
   }
 
-  it(`9 lotes de ${CIRCUITOS} circuitos, con clics, pasos, Pausa y Play mezclados: lo mismo en cada operación`, () => {
+  it(`10 lotes de ${CIRCUITOS} circuitos, con clics, pasos, Pausa y Play mezclados: lo mismo en cada operación`, () => {
     const casos = { entraEnPausa: 0, entraEnPlay: 0, clicConEspera: 0, toqueConEspera: 0, pasoConEspera: 0, pasoSinEspera: 0, playConEspera: 0, playSinEspera: 0, carrera: 0, oscila: 0, tope: 0, corto: 0, disparo: 0, pasoDetenida: 0, girandoConEspera: 0 };
     LOTES.forEach(([nombre, banderas], l) => {
       const r = azar(SEMILLA + 100 + l);

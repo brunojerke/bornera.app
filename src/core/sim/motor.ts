@@ -36,6 +36,18 @@
 //   Signo (D-6c-7): la red +1; el trifásico, la secuencia de su primario × el
 //   signo del sistema de esas fases. El motor y el relé de fases miden la
 //   paridad × el signo de su sistema.
+// - Corriente (T51; D-6c-2 A, D-T51-1 A, docs/plan-T51.md): a una carga le
+//   llega la corriente del sistema de cada potencial fase de sus bornes (el
+//   neutro no aporta; con una unión fase-fase, la del potencial del grupo, el
+//   menor). Si llega una que no acepta (`netlist.acepta`), no enciende (una
+//   entrada de trafo así deja su secundario sin tensión) y avisa «B1 es de
+//   continua: no anda con alterna» en cada paso a ese estado en un estado
+//   estable, como la falta de fase. El motor, el primario trifásico y el relé
+//   de fases no la miran: una G da una sola fase, así que con tres fases de
+//   un sistema siempre es alterna (con falta de fase, solo ese aviso).
+//   Sin cargas que rechacen una corriente presente, no se mira (`rechaza`);
+//   con alguna, el cálculo y el cierre recorren solo esas (`revisar`, de
+//   `netlist.rechazan`): las que aceptan las dos no cuestan nada.
 // - Primario trifásico (T50): como un motor, alimentado con tres fases de un
 //   sistema (`alimentados`, se rellena) y «Falta de fase en T1» al pasar a
 //   falta en un estado estable.
@@ -129,7 +141,8 @@
 import { buscarSimbolo } from "../symbols";
 import type { Hoja } from "../model/documento";
 import { listaY, validar, type Aviso } from "../model/validaciones";
-import { armarNetlist, compararEtiquetas, type ClaseProteccion, type CondicionadaNetlist, type MotorNetlist, type Netlist, type ProteccionNetlist } from "./netlist";
+import { ALTERNA, armarNetlist, compararEtiquetas, CONTINUA, LAS_DOS, type ClaseProteccion, type CondicionadaNetlist, type MotorNetlist, type Netlist, type ProteccionNetlist } from "./netlist";
+import type { Corriente } from "../symbols";
 import { caminoDuenos, copiarUniones, sistemasUnidos, unionesPorCables, unirPotenciales, UNIDOS, CORTO, type Uniones } from "./sistemas";
 
 /** Sentido de giro de un motor trifásico (T43): 1 horario, −1 antihorario, 0 quieto. */
@@ -148,6 +161,11 @@ export type AvisoSim =
   | { readonly tipo: "dos_bobinas"; readonly comp: string; readonly etiqueta: string }
   /** Motor trifásico (T43) o primario trifásico (T50, `trafo`) con 1 o 2 fases; `etiqueta` normalizada, "" sin etiqueta. Avisa en cada paso a falta. */
   | { readonly tipo: "falta_fase"; readonly comp: string; readonly etiqueta: string; readonly trafo?: true }
+  /**
+   * Carga con una corriente que no acepta (T51, D-6c-2 A): `acepta`, la suya; `llega`, la que le llega ("mixta":
+   * las dos). `etiqueta` normalizada, "" sin etiqueta. Avisa en cada paso a ese estado, como la falta de fase.
+   */
+  | { readonly tipo: "corriente"; readonly comp: string; readonly etiqueta: string; readonly acepta: Corriente; readonly llega: Corriente | "mixta" }
   /** Protección disparada con un clic (T44): el térmico y el guardamotor (sobrecarga) y el diferencial (su «T»). Avisa cada vez. */
   | { readonly tipo: "disparo"; readonly comp: string; readonly etiqueta: string; readonly clase: Extract<ClaseProteccion, "termico" | "guardamotor" | "diferencial" | "sobrecorriente"> }
   /** Relé de control de fases (T46) con falta de fase o con la secuencia invertida; `etiqueta` normalizada, "" sin etiqueta. Avisa en cada paso a ese estado. */
@@ -198,6 +216,11 @@ export interface Simulacion {
   readonly alimentados: readonly boolean[];
   /** Por primario (T50): le faltaba fase en el último estado estable (interno, como `faltas`). */
   readonly faltasPrimario: readonly boolean[];
+  /**
+   * Por carga (T51): la corriente que le llegaba y no acepta en el último estado estable, por bits (0 ninguna;
+   * interno, como `faltas`: el aviso sale al pasar). Vacío si ninguna la rechazaba (falta = 0).
+   */
+  readonly rechazos: readonly number[];
   /** Por relé de `netlist.relesFases` (T46): accionado (fases bien: 11-14 cerrado, 11-12 abierto). */
   readonly fases: readonly boolean[];
   /** Por relé: su estado en el último estado estable (interno: 0 sin fases, 1 bien, −1 invertida, `FALTA`; el aviso sale al pasar). */
@@ -213,7 +236,7 @@ export interface Simulacion {
   readonly pausada: boolean;
   /** Solo en Pausa con bobinas esperando (I1a, interno): lo que la iteración recuerda hasta el próximo paso. */
   readonly enCurso: Recorrido | null;
-  /** Todos los de esta entrada a Simular, en el orden en que salieron; sin repetir, salvo la falta de fase (T43), el disparo y el fundido (T44) y el disparo por corto (T45). */
+  /** Todos los de esta entrada a Simular, en el orden en que salieron; sin repetir, salvo la falta de fase (T43), el disparo y el fundido (T44), el disparo por corto (T45) y la corriente (T51). */
   readonly avisos: readonly AvisoSim[];
   /** Los que sumó la última operación (entrar, pulsar, soltar, tocar, paso o reanudar). */
   readonly nuevos: readonly AvisoSim[];
@@ -277,7 +300,7 @@ interface Condicion {
 }
 
 /** Lo que miran la secuencia y la entrada de una condicionada. */
-type Fases = Pick<Pre, "esFase" | "sistemaDe">;
+type Fases = Pick<Pre, "esFase" | "sistemaDe" | "faseCorr" | "rechaza">;
 
 /** Lo que no cambia en toda la entrada: armado una vez por netlist. */
 interface Pre {
@@ -295,6 +318,12 @@ interface Pre {
   variosSistemas: boolean;
   /** Por potencial: es fase. */
   esFase: boolean[];
+  /** Por potencial (T51): la corriente de su sistema si es fase; 0 si es neutro (no aporta). */
+  faseCorr: Uint8Array;
+  /** Por carga (T51): las corrientes presentes que no acepta, por bits; null si ninguna rechaza nada (no se mira). */
+  rechaza: Uint8Array | null;
+  /** Las cargas de `netlist.rechazan` que rechazan una corriente presente (T51), en orden; vacío con `rechaza` null. */
+  revisar: Int32Array;
   /**
    * Por contacto: 0 a mano (pulsado), 1 por bobina (`bobinaDe`), 2 en reposo, 3
    * protección (cerrada salvo `forzado`, T36 y T44), 4 contacto del térmico o
@@ -345,7 +374,16 @@ function preparar(n: Netlist): Pre {
   const sistemaDe = Int32Array.from(n.sistemaDe);
   const variosSistemas = n.sistemas.length > 1;
   const esFase = n.potenciales.map((p) => p.papel === "fase");
-  const { base, cond } = prepararCondicion(n, { esFase, sistemaDe });
+  // Corriente (T51): la de cada fase; las que no acepta cada carga, de las que hay.
+  const faseCorr = new Uint8Array(n.potenciales.length);
+  let presentes = 0;
+  n.potenciales.forEach((p, i) => {
+    if (p.papel === "fase") presentes |= faseCorr[i] = n.corrienteSistema[sistemaDe[i]!]!;
+  });
+  const sinAceptar = Uint8Array.from(n.acepta, (a) => LAS_DOS & ~a & presentes);
+  const revisar = Int32Array.from(n.rechazan.filter((k) => sinAceptar[k] !== 0));
+  const rechaza = revisar.length > 0 ? sinAceptar : null;
+  const { base, cond } = prepararCondicion(n, { esFase, sistemaDe, faseCorr, rechaza });
   const unos = new Uint8Array(n.sistemas.length).fill(1);
   const signos = new Int8Array(n.sistemas.length).fill(1);
 
@@ -427,7 +465,7 @@ function preparar(n: Netlist): Pre {
 
   const ceros = new Uint8Array(n.contactos.length);
   const cortan = n.protecciones.flatMap((p, k) => (buscarSimbolo(p.tipo)?.corta === true ? [k] : []));
-  const pre: Pre = { base, cond, unos, signos, sistemaDe, variosSistemas, esFase, modo, bobinaDe, rango, etiquetas, pulsables, enclavados, cargaBobina, cargasEnRed, contactosEnRed, otrosEnRed, objetivo, contactosTermico, ceros, cortan };
+  const pre: Pre = { base, cond, unos, signos, sistemaDe, variosSistemas, esFase, faseCorr, rechaza, revisar, modo, bobinaDe, rango, etiquetas, pulsables, enclavados, cargaBobina, cargasEnRed, contactosEnRed, otrosEnRed, objetivo, contactosTermico, ceros, cortan };
   CACHE.set(n, pre);
   return pre;
 }
@@ -586,6 +624,8 @@ interface Calculo {
   activo: Uint8Array;
   /** Por sistema (T50, D-6c-7): su signo. No se cambia. */
   signo: Int8Array;
+  /** Por carga (T51): la corriente que le llega y no acepta (por bits; con ella no enciende); null si no hay ninguna. */
+  rechazos: Uint8Array | null;
   /** La base con que se calculó (T50): por red, su potencial con tensión menor (−1 sin ninguno) y si está en corto por cables. */
   potRed: Int32Array;
   cortoRed: Uint8Array | null;
@@ -680,7 +720,14 @@ function encendida(n: Netlist, f: Fases, c: CondicionadaNetlist, raiz: Int32Arra
   const k = n.cargas[c.carga]!;
   const pa = potG[raiz[k.a]!]!;
   const pb = potG[raiz[k.b]!]!;
-  return pa >= 0 && pb >= 0 && pa !== pb && (f.esFase[pa]! || f.esFase[pb]!) && sis[pa] === sis[pb] ? 1 : 0;
+  return pa >= 0 && pb >= 0 && pa !== pb && (f.esFase[pa]! || f.esFase[pb]!) && sis[pa] === sis[pb] && llegaRechazada(f, c.carga, pa, pb) === 0 ? 1 : 0;
+}
+
+/** La corriente que le llega a la carga `k` con `pa` y `pb` y no acepta (T51), por bits: 0 si la acepta. */
+function llegaRechazada(f: Fases, k: number, pa: number, pb: number): number {
+  if (f.rechaza === null) return 0;
+  const llega = f.faseCorr[pa]! | f.faseCorr[pb]!;
+  return (llega & f.rechaza[k]!) === 0 ? 0 : llega;
 }
 
 /** Lo que enciende un cálculo (T50): los sistemas con tensión, su signo y el sistema unido de cada potencial. */
@@ -839,8 +886,29 @@ function calcular(n: Netlist, pre: Pre, pulsados: ReadonlySet<string>, tension: 
     if (on && g >= 0) deseado[g] = true;
     return on;
   });
+  // Corriente (T51): solo las cargas que pueden rechazar una (`revisar`). Si se
+  // apaga una de una bobina, `deseado` se rehace (otra carga de esa etiqueta
+  // puede seguir encendida).
+  let rechazos: Uint8Array | null = null;
+  let rehacerDeseado = false;
+  for (const i of pre.revisar) {
+    if (!encendidas[i]) continue;
+    const k = n.cargas[i]!;
+    const llega = llegaRechazada(pre, i, potG[raiz[k.a]!]!, potG[raiz[k.b]!]!);
+    if (llega === 0) continue;
+    encendidas[i] = false;
+    (rechazos ??= new Uint8Array(n.cargas.length))[i] = llega;
+    if (pre.cargaBobina[i]! >= 0) rehacerDeseado = true;
+  }
+  if (rehacerDeseado) {
+    deseado.fill(false);
+    encendidas.forEach((on, i) => {
+      const g = pre.cargaBobina[i]!;
+      if (on && g >= 0) deseado[g] = true;
+    });
+  }
 
-  const calc: Calculo = { conducen, raiz, potG, encendidas, deseado, corto: st.enCorto !== null, sis, lazo: st.lazo, activo, signo, potRed: base.potRed, cortoRed: base.cortoRed };
+  const calc: Calculo = { conducen, raiz, potG, encendidas, deseado, corto: st.enCorto !== null, sis, lazo: st.lazo, activo, signo, rechazos, potRed: base.potRed, cortoRed: base.cortoRed };
   // Relés de fases (T46): accionado con las fases bien (con el signo de su sistema, T50).
   const B = n.bobinas.length;
   for (let k = 0; k < n.relesFases.length; k++) deseado[B + k] = secuenciaDe(n.relesFases[k]!.redes, pre, raiz, potG, signo) === 1;
@@ -1112,6 +1180,8 @@ function claveAviso(a: AvisoSim): string {
       return `dos_bobinas\u0000${a.comp}`;
     case "falta_fase":
       return `falta_fase\u0000${a.comp}`;
+    case "corriente":
+      return `corriente\u0000${a.comp}`;
     case "disparo":
       return `disparo\u0000${a.comp}`;
     case "fundido":
@@ -1333,6 +1403,19 @@ function cerrar(c: Curso, sigue: boolean, pausada: boolean): Simulacion {
     }
   }
 
+  // Corriente (T51): avisa al pasar a una que no acepta, en un estado estable, como la falta de fase.
+  let rechazos = base.rechazos;
+  if (estable && pre.rechaza !== null) {
+    const r = calc.rechazos;
+    rechazos = r === null ? [] : Array.from(r);
+    for (const i of pre.revisar) {
+      const x = r === null ? 0 : r[i]!;
+      if (x === 0 || (base.rechazos[i] ?? 0) !== 0) continue;
+      const k = n.cargas[i]!;
+      nuevos.push({ tipo: "corriente", comp: k.comp, etiqueta: k.etiqueta, acepta: n.acepta[i] === CONTINUA ? "continua" : "alterna", llega: x === CONTINUA ? "continua" : x === ALTERNA ? "alterna" : "mixta" });
+    }
+  }
+
   // Relés de fases (T46): avisan al pasar a falta o a invertida, solo en un estado estable (ajuste 4: mientras oscila, nada).
   const B = n.bobinas.length;
   let estadoFases = base.estadoFases;
@@ -1363,6 +1446,7 @@ function cerrar(c: Curso, sigue: boolean, pausada: boolean): Simulacion {
     faltas,
     alimentados,
     faltasPrimario,
+    rechazos,
     protecciones: c.protecciones,
     fundidos: c.fundidos,
     forzado: c.forzado,
@@ -1397,6 +1481,7 @@ export function iniciar(n: Netlist, opciones: OpcionesSimulacion = {}): Simulaci
     faltas: n.motores.map(() => false),
     alimentados: [],
     faltasPrimario: n.primarios.map(() => false),
+    rechazos: [],
     fases: SIN_FASES,
     estadoFases: n.relesFases.map(() => 0),
     protecciones: new Map(),
@@ -1655,6 +1740,8 @@ export function textoAvisoSim(a: AvisoSim): string {
       return `${a.etiqueta || "Electroválvula sin etiqueta"} con las dos bobinas`;
     case "falta_fase":
       return `Falta de fase en ${a.etiqueta || (a.trafo ? "un trafo sin etiqueta" : "un motor sin etiqueta")}`;
+    case "corriente":
+      return `${a.etiqueta || "Una carga sin etiqueta"} es de ${a.acepta}: no anda con ${a.llega === "mixta" ? "alterna y continua" : a.llega}`;
     case "disparo":
       return `${a.etiqueta || SIN_ETIQUETA[a.clase]} disparó (${CAUSA_DISPARO[a.clase]})`;
     case "fundido":

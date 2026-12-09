@@ -325,7 +325,7 @@ describe("motor trifásico: inversión con potencia (T36)", () => {
 });
 
 describe("motor de continua: como antes (ajuste 4)", () => {
-  it("carga A1-A2 entre L1 y N: se enciende; no es motor trifásico, sin giro ni aviso de fases", () => {
+  it("carga A1-A2 entre L1 y N: no es motor trifásico, sin giro ni aviso de fases; desde T51 no se enciende con alterna y avisa", () => {
     const h = circuito(
       [
         ["f", "fuente.fase", "L1"],
@@ -341,7 +341,8 @@ describe("motor de continua: como antes (ajuste 4)", () => {
     expect(s.netlist.motores).toEqual([]);
     expect(s.giros).toEqual([]);
     expect(s.netlist.cargas.map((c) => [c.comp, c.bornes])).toEqual([["m", ["A1", "A2"]]]);
-    expect([s.encendidas, s.avisos]).toEqual([[true], []]);
+    // T51 (D-6c-2 A): es de continua; con la red (alterna), apagado y con aviso. Antes se encendía.
+    expect([s.encendidas, s.avisos.map(textoAvisoSim)]).toEqual([[false], ["M1 es de continua: no anda con alterna"]]);
   });
 
   it("con un solo borne en la fase: apagado y sin aviso", () => {

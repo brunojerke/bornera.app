@@ -6,7 +6,7 @@ import { deserializar, serializar } from "../io";
 import { validarHoja } from "../model/cables";
 import { crearDocumento, type Cable, type Componente, type Documento } from "../model/documento";
 import { validar } from "../model/validaciones";
-import { entrarSimulacion, pulsar, soltar, type Simulacion } from "../sim/motor";
+import { entrarSimulacion, pulsar, soltar, textoAvisoSim, type Simulacion } from "../sim/motor";
 import { biblioteca2 } from "./biblioteca2";
 import { compararRedes } from "./compararRedes";
 
@@ -96,18 +96,22 @@ describe("biblioteca 2: armado", () => {
 });
 
 describe("biblioteca 2: Simular (sección 0)", () => {
-  it("en reposo nada; clic en B1 enciende K1, Y1 y M1, sin avisos; otro clic lo apaga", () => {
+  // T51 (D-6c-6 A): el circuito queda como está. B1 es de continua y T1 da alterna: B1 no enciende y avisa
+  // al entrar. Hasta T52 el sensor conmuta sin alimentación, así que el clic sigue encendiendo K1, Y1 y M1.
+  const AVISO_B1 = "B1 es de continua: no anda con alterna";
+
+  it("en reposo nada; B1 no enciende y avisa (T51); clic en B1 enciende K1, Y1 y M1 sin otro aviso; otro clic lo apaga", () => {
     let { s, comp } = entrar();
     expect(s.detenida).toBeNull();
-    expect(s.avisos).toEqual([]);
+    expect(s.avisos.map(textoAvisoSim)).toEqual([AVISO_B1]);
     expect(tres(s, comp)).toEqual([false, false, false]);
-    expect(encendido(s, comp.b1)).toBe(true);
+    expect(encendido(s, comp.b1)).toBe(false);
     s = pulsar(s, comp.b1);
     expect([...tres(s, comp), posicion(s, comp.y1)]).toEqual([true, true, true, true]);
-    expect(s.avisos).toEqual([]);
+    expect(s.nuevos).toEqual([]);
     s = soltar(s, comp.b1);
     expect([...tres(s, comp), posicion(s, comp.y1)]).toEqual([false, false, false, false]);
-    expect([s.avisos, s.detenida]).toEqual([[], null]);
+    expect([s.avisos.map(textoAvisoSim), s.detenida]).toEqual([[AVISO_B1], null]);
   });
 
   it("el presostato B2 (NC) corta: con B1 accionado, pulsar B2 apaga los tres y soltarlo los vuelve a encender", () => {
@@ -117,6 +121,6 @@ describe("biblioteca 2: Simular (sección 0)", () => {
     expect(tres(s, comp)).toEqual([false, false, false]);
     s = soltar(s, comp.b2);
     expect(tres(s, comp)).toEqual([true, true, true]);
-    expect(s.avisos).toEqual([]);
+    expect(s.avisos.map(textoAvisoSim)).toEqual([AVISO_B1]);
   });
 });

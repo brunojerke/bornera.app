@@ -24,3 +24,6 @@ ABBA 3 × 15 (5 de calentamiento) contra un worktree de `15242f1`, misma sesión
 
 ## 5. Formato y fuera
 `.brn` sin cambio; `formato-v1/` igual. Fuera: sensor alimentado (T52), final conmutado (T53), bobinas AC/DC.
+
+## 6. Cierre (2026-12-09)
+ABBA: 1.ª no pasa Y1 (netlist: campos en todas y arreglo por sistema), 2.ª no pasa Y2 (lista `rechazan`), 3.ª pasa los seis (`bench.md`, T51). Solo `biblioteca2` cambia; `.brn` sin cambio.

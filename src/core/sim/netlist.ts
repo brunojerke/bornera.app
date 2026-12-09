@@ -57,6 +57,14 @@
 //   `bornes`: el par de su definición, sin copiar.
 // - Electroválvulas (T40): `valvulas`, en el orden de la hoja, con sus cargas;
 //   el motor da su posición (D-B5 A). Una carga de una válvula es "carga".
+// - Corriente (T51, D-6c-2 A): `corrienteSistema`, la que da cada sistema
+//   (la red, alterna; una G o un T, su `corrienteSalida`: la de la que da
+//   el primer potencial del sistema), en un arreglo paralelo a `sistemas`, y
+//   `acepta`, las
+//   que acepta cada carga (su `corriente`; sin campo, las dos), por bits
+//   (`CONTINUA`, `ALTERNA`), y `rechazan`, las cargas que no aceptan las dos
+//   (el motor revisa solo esas). Aparte de `cargas`: la huella de
+//   `no-regresion-T40` no los ve. Qué enciende lo decide el motor.
 // - Bobinas por etiqueta, en orden natural (K1, K2, K10): el orden de D2. Una
 //   etiqueta repetida en dos bobinas no se resuelve acá (R4 impide entrar).
 //
@@ -64,7 +72,7 @@
 // (`hojasUnidas`): la misma etiqueta es la misma red, bobina o térmico en
 // todas; con una sola hoja, la misma hoja (netlist idéntica). Sin DOM.
 
-import { buscarSimbolo, cargasDe, polosDe, SIMBOLOS, type Accionamiento, type DefinicionSimbolo } from "../symbols";
+import { buscarSimbolo, cargasDe, polosDe, SIMBOLOS, type Accionamiento, type Corriente, type DefinicionSimbolo } from "../symbols";
 import type { Hoja } from "../model/documento";
 import { normalizarEtiqueta } from "../model/etiquetas";
 import { redes, type BorneRed } from "../model/redes";
@@ -299,6 +307,22 @@ export interface Netlist {
   primarios: PrimarioNetlist[];
   /** Sistemas con la salida condicionada a su entrada (T50), en el orden de la hoja. */
   condicionadas: CondicionadaNetlist[];
+  /** Por sistema (T51): la corriente que da, `CONTINUA` o `ALTERNA` (la red, alterna). */
+  corrienteSistema: number[];
+  /** Por carga de `cargas` (T51): las corrientes que acepta, por bits (`LAS_DOS` sin campo `corriente`). */
+  acepta: number[];
+  /** Índices en `cargas` de las que no aceptan las dos (T51), en orden: el motor revisa solo esas. */
+  rechazan: number[];
+}
+
+/** Corrientes por bits (T51): la que da un sistema o las que acepta una carga. */
+export const CONTINUA = 1;
+export const ALTERNA = 2;
+export const LAS_DOS = CONTINUA | ALTERNA;
+
+/** La corriente de una definición en bits; sin ella, `sin`. */
+function bitsCorriente(c: Corriente | undefined, sin: number): number {
+  return c === "continua" ? CONTINUA : c === "alterna" ? ALTERNA : sin;
 }
 
 /** Orden por unidades de código: el mismo en cualquier idioma del sistema. */
@@ -346,12 +370,14 @@ interface Fuente {
   potencial: Potencial;
   red: number;
   sistema: string;
+  /** La corriente de la G o el T que lo da, por bits (T51); 0 en la red. */
+  corriente: number;
 }
 
 /** Suma a `fuentes` la de ese papel y nombre, si tiene nombre y red. */
-function sumarFuente(fuentes: Fuente[], papel: Papel, nombre: string, red: number | undefined, sistema = ""): void {
+function sumarFuente(fuentes: Fuente[], papel: Papel, nombre: string, red: number | undefined, sistema = "", corriente = 0): void {
   if (nombre === "" || red === undefined) return;
-  fuentes.push({ clave: `${papel}|${nombre}`, potencial: { papel, nombre }, red, sistema });
+  fuentes.push({ clave: `${papel}|${nombre}`, potencial: { papel, nombre }, red, sistema, corriente });
 }
 
 /** La netlist de una hoja. No cambia la hoja. */
@@ -380,9 +406,10 @@ export function armarNetlist(hoja: Hoja): Netlist {
       if (etiqueta === "") continue;
       const delComp = redCables.get(c.id);
       const salidaDe = conSalida.salida!;
+      const corriente = bitsCorriente(conSalida.corrienteSalida, ALTERNA);
       for (const b of conSalida.bornes) {
         const p = salidaDe[b.nombre];
-        if (p) sumarFuente(fuentes, p, `${etiqueta}.${b.nombre}`, delComp?.get(b.nombre), etiqueta);
+        if (p) sumarFuente(fuentes, p, `${etiqueta}.${b.nombre}`, delComp?.get(b.nombre), etiqueta, corriente);
       }
       continue;
     }
@@ -415,16 +442,21 @@ export function armarNetlist(hoja: Hoja): Netlist {
   // no dependen del orden de los cables ni de los componentes: el mismo `.brn`
   // da siempre el mismo orden. No se ordenan las etiquetas: con 600 G y T eso
   // costaba más de 1 ms al entrar a Simular (ABBA de T49, Y1).
-  const sistemaClave = new Map<string, string>();
-  for (const f of fuentes) if (f.sistema !== "") sistemaClave.set(f.clave, f.sistema);
+  // La corriente de cada sistema (T51) va en un arreglo paralelo a `sistemas`:
+  // la de la fuente que da su primer potencial (sin un Map por etiqueta).
+  const sistemaClave = new Map<string, Fuente>();
+  for (const f of fuentes) if (f.sistema !== "") sistemaClave.set(f.clave, f);
   const sistemas = [""];
+  const corrienteSistema = [ALTERNA];
   const indiceSistema = new Map<string, number>([["", 0]]);
   const sistemaDe = claves.map((k) => {
-    const s = sistemaClave.get(k) ?? "";
+    const f = sistemaClave.get(k);
+    const s = f?.sistema ?? "";
     let i = indiceSistema.get(s);
     if (i === undefined) {
       i = sistemas.length;
       sistemas.push(s);
+      corrienteSistema.push(f!.corriente);
       indiceSistema.set(s, i);
     }
     return i;
@@ -492,6 +524,8 @@ export function armarNetlist(hoja: Hoja): Netlist {
   const relesFases: ReleFasesNetlist[] = [];
   const primarios: PrimarioNetlist[] = [];
   const condicionadas: CondicionadaNetlist[] = [];
+  const acepta: number[] = [];
+  const rechazan: number[] = [];
   /** Los contactos 95-96 y 97-98 por etiqueta normalizada (T44): los del térmico de esa etiqueta. */
   const deTermico = new Map<string, string[]>();
   /** Los contactos 11-14 y 11-12 por etiqueta normalizada (T46): los del relé de sobrecorriente de esa etiqueta. */
@@ -568,6 +602,9 @@ export function armarNetlist(hoja: Hoja): Netlist {
       if (indices) indices[i] = cargas.length;
       if (sistema !== undefined && i === 0) condicionadas[condicionadas.length - 1]!.carga = cargas.length;
       cargas.push({ comp: c.id, etiqueta, tipo, bornes, enPolo, a, b });
+      const bits = bitsCorriente(def.corriente, LAS_DOS);
+      if (bits !== LAS_DOS) rechazan.push(acepta.length);
+      acepta.push(bits);
     }
     if (indices) valvulas.push({ comp: c.id, etiqueta, biestable: valvula === "biestable", a: indices[0]!, b: indices[1]! });
   }
@@ -592,5 +629,5 @@ export function armarNetlist(hoja: Hoja): Netlist {
     }
   }
 
-  return { redes: salida, potenciales, redDeBorne, enCorto, sistemas, sistemaDe, contactos, cargas, bobinas, valvulas, motores, protecciones, relesFases, primarios, condicionadas };
+  return { redes: salida, potenciales, redDeBorne, enCorto, sistemas, sistemaDe, contactos, cargas, bobinas, valvulas, motores, protecciones, relesFases, primarios, condicionadas, corrienteSistema, acepta, rechazan };
 }

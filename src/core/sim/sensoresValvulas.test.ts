@@ -154,18 +154,20 @@ describe("netlist de T40", () => {
 // ── Motor ─────────────────────────────────────────────────────────────────
 
 describe("motor de T40: sensor, presostato y circuito de la sección 0", () => {
-  it("el circuito de la prueba: en reposo nada; clic en B1 enciende K1, Y1 y M1, sin avisos; otro clic lo apaga", () => {
+  it("el circuito de la prueba: en reposo nada; clic en B1 enciende K1, Y1 y M1; otro clic lo apaga. Desde T51, B1 (de continua) en T1 no enciende y avisa al entrar", () => {
     const h = circuito(PRUEBA, NODOS_PRUEBA);
     let s = entrar(h);
     expect([encendido(s, "k"), encendido(s, "y"), encendido(s, "m")]).toEqual([false, false, false]);
-    // El sensor está alimentado (BN-BU en el secundario), sin accionar.
-    expect(encendido(s, "b1")).toBe(true);
+    // T51 (D-6c-6 A): el sensor es de continua y T1 da alterna: apagado, con un aviso. Antes, encendido.
+    expect(encendido(s, "b1")).toBe(false);
+    expect(s.avisos.map(textoAvisoSim)).toEqual(["B1 es de continua: no anda con alterna"]);
+    // Hasta T52 el sensor conmuta sin alimentación: el clic sigue encendiendo K1, Y1 y M1 (M1 en G1, continua).
     s = pulsar(s, "b1");
     expect([encendido(s, "k"), encendido(s, "y"), encendido(s, "m"), posicion(s, "y")]).toEqual([true, true, true, true]);
-    expect(s.avisos).toEqual([]);
+    expect(s.nuevos).toEqual([]);
     s = soltar(s, "b1");
     expect([encendido(s, "k"), encendido(s, "y"), encendido(s, "m"), posicion(s, "y")]).toEqual([false, false, false, false]);
-    expect(s.avisos).toEqual([]);
+    expect(s.avisos).toHaveLength(1);
   });
 
   it("el presostato NC corta: con B1 accionado, pulsar B2 apaga K1 y soltarlo lo vuelve a encender", () => {

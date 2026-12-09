@@ -199,6 +199,16 @@ export function validarDefinicion(def: DefinicionSimbolo): string[] {
     }
   }
 
+  // Corriente (T51, D-6c-2 A): la de la salida va con la salida; la que se
+  // acepta, solo en lo que puede ser carga.
+  const corrientes = ["continua", "alterna"];
+  if ((def.salida !== undefined) !== (def.corrienteSalida !== undefined)) errores.push("La corriente de salida va con la salida, y la salida con su corriente.");
+  if (def.corrienteSalida !== undefined && !corrientes.includes(def.corrienteSalida)) errores.push(`Corriente de salida "${String(def.corrienteSalida)}": continua o alterna.`);
+  if (def.corriente !== undefined) {
+    if (!corrientes.includes(def.corriente)) errores.push(`Corriente "${String(def.corriente)}": continua o alterna.`);
+    if (def.elemento !== "carga" && def.elemento !== "bobina" && def.cargas === undefined) errores.push("Solo una carga, una bobina o un símbolo con cargas acepta una corriente.");
+  }
+
   // Electroválvula (T40, D-T40-2 A): una carga con `cargas`, una en la
   // monoestable y dos en la biestable, y con dibujo accionado.
   const valvula = def.valvula;

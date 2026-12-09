@@ -1,9 +1,10 @@
 // C1 de la biblioteca 2: el circuito de la sección 0 (docs/plan-biblioteca2.md)
 // desde su archivo congelado, en la app real a 1024×600.
 //  1. biblioteca2.brn abre (Ctrl+O) con 11 componentes, sin errores ni avisos.
-//  2. F5 entra a Simular sin detención ni avisos; en reposo K1, Y1 y M1
-//     apagados y B1 alimentado. Un clic en B1 enciende K1, Y1 y M1, sin
-//     avisos; B1 queda accionado e Y1 corrida (14).
+//  2. F5 entra a Simular sin detención; desde T51 (D-6c-6 A) con un aviso:
+//     B1 (de continua) en T1 no enciende. En reposo K1, Y1 y M1 apagados.
+//     Hasta T52 B1 conmuta igual: un clic enciende K1, Y1 y M1, sin otro
+//     aviso; B1 queda accionado e Y1 corrida (14).
 //  3. Mantener B2 (presostato NC) apaga los tres; al soltarlo vuelven.
 //  4. Otro clic en B1 apaga todo; F5 vuelve a Editar.
 // Con `-- --capturas=CARPETA` guarda las capturas.
@@ -51,7 +52,8 @@ async function probar(p, comprobar) {
     p.evaluar(`(() => { const s = bornera.simulacion()?.sim; if (!s) return null; const i = s.netlist.valvulas.findIndex((v) => v.comp === "${id}"); return i < 0 ? null : s.posiciones[i]; })()`);
   const estadoSim = () =>
     p.evaluar(`(() => { const s = bornera.simulacion()?.sim; if (!s) return null; return JSON.stringify({ detenida: s.detenida, avisos: s.avisos.length, enCorto: s.netlist.enCorto.length }); })()`);
-  const SANO = JSON.stringify({ detenida: null, avisos: 0, enCorto: 0 });
+  // T51 (D-6c-6 A): el único aviso, el de B1 al entrar.
+  const SANO = JSON.stringify({ detenida: null, avisos: 1, enCorto: 0 });
   /** Un punto de la página sobre el cuerpo de `id`. */
   const sobre = async (id) => {
     const g = await p.evaluar(`(() => { const ed = bornera.activo(); const c = ed.documento.hojas[0].componentes.find((x) => x.id === "${id}");
@@ -100,14 +102,16 @@ async function probar(p, comprobar) {
   await tecla(F5);
   await esperar(80);
   await reposo();
-  comprobar("F5 entra a Simular sin detención, avisos ni corto", (await modo()) === "simular" && (await estadoSim()) === SANO, await estadoSim());
-  comprobar("en reposo K1, Y1 y M1 apagados; B1 alimentado", JSON.stringify(await tres(ids)) === "[false,false,false]" && (await encendido(ids.b1)));
+  comprobar("F5 entra a Simular sin detención ni corto, con el aviso de B1", (await modo()) === "simular" && (await estadoSim()) === SANO, await estadoSim());
+  const barra = await p.evaluar(`document.querySelector(".avisos")?.textContent.trim() ?? ""`);
+  comprobar("la barra avisa «B1 es de continua: no anda con alterna»", barra.includes("B1 es de continua: no anda con alterna"), barra);
+  comprobar("en reposo K1, Y1 y M1 apagados; B1 no enciende (T51)", JSON.stringify(await tres(ids)) === "[false,false,false]" && !(await encendido(ids.b1)));
   await p.captura("biblioteca2-reposo");
   await clic(ids.b1);
   await reposo();
   comprobar("un clic en B1 enciende K1, Y1 y M1", JSON.stringify(await tres(ids)) === "[true,true,true]", JSON.stringify(await tres(ids)));
   comprobar("B1 queda accionado e Y1 corrida (14)", (await accionado(ids.b1)) && (await accionado(ids.y1)) && (await en14(ids.y1)) === true);
-  comprobar("sin detención, avisos ni corto", (await estadoSim()) === SANO, await estadoSim());
+  comprobar("sin detención, corto ni otro aviso", (await estadoSim()) === SANO, await estadoSim());
   await p.captura("biblioteca2-b1");
 
   // ── 3. Mantener B2 ──
@@ -117,7 +121,7 @@ async function probar(p, comprobar) {
   await p.captura("biblioteca2-b2");
   await largar(q);
   await reposo();
-  comprobar("al soltar B2 vuelven K1, Y1 y M1, sin avisos", JSON.stringify(await tres(ids)) === "[true,true,true]" && (await estadoSim()) === SANO, `${JSON.stringify(await tres(ids))} ${await estadoSim()}`);
+  comprobar("al soltar B2 vuelven K1, Y1 y M1, sin otro aviso", JSON.stringify(await tres(ids)) === "[true,true,true]" && (await estadoSim()) === SANO, `${JSON.stringify(await tres(ids))} ${await estadoSim()}`);
 
   // ── 4. Otro clic en B1 ──
   await clic(ids.b1);

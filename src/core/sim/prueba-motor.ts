@@ -39,6 +39,9 @@
 // (la carga encendida; el primario, con la secuencia), hasta que no se
 // enciende ninguno. El signo de cada sistema (D-6c-7) va en un mapa y da
 // vuelta la secuencia de las rotaciones.
+// T51: corriente con conjuntos de nombres («continua», «alterna»): las que
+// llegan (las de los sistemas de las fases de sus bornes) contra las que
+// acepta; avisa al pasar a rechazar en un estado estable, como la falta.
 // Solo lo importan los tests: el código de la app no lo usa.
 import { buscarSimbolo } from "../symbols";
 import { compararEtiquetas, type CondicionadaNetlist, type Netlist } from "./netlist";
@@ -71,6 +74,8 @@ export class SimulacionLenta {
   /** Primarios trifásicos (T50): alimentados y su falta en el último estado estable. */
   private alimentados: boolean[] = [];
   private faltasPrimario: boolean[];
+  /** Por carga (T51): lo que le llegaba y no acepta en el último estado estable («continua», «alterna», «mixta»), o null. */
+  private rechazos: (string | null)[];
   /** Relés de fases accionados (T46). */
   private fases: boolean[];
   /** Relés de fases: su estado en el último estado estable (T46). */
@@ -102,6 +107,7 @@ export class SimulacionLenta {
     this.posiciones = n.valvulas.map(() => false);
     this.faltas = n.motores.map(() => false);
     this.faltasPrimario = n.primarios.map(() => false);
+    this.rechazos = n.cargas.map(() => null);
     this.ultimo = { conducen: [], encendidas: [], potencialDeRed: [] };
     this.correr();
   }
@@ -408,14 +414,23 @@ export class SimulacionLenta {
       return s.size === 0 || enCorto[g] ? null : Math.min(...s);
     };
     const mismoSistema = (p: number, q: number) => sistemaUnido[n.sistemaDe[p]!] === sistemaUnido[n.sistemaDe[q]!];
-    const encendidas = n.cargas.map((k) => {
+    // T51: lo que le llega a cada carga y no acepta («mixta» con las dos), o null.
+    const nombre = (bits: number) => (bits === 1 ? "continua" : "alterna");
+    const rechazos: (string | null)[] = n.cargas.map(() => null);
+    const encendidas = n.cargas.map((k, i) => {
       const pa = unico(k.a);
       const pb = unico(k.b);
-      return pa !== null && pb !== null && pa !== pb && (n.potenciales[pa]!.papel === "fase" || n.potenciales[pb]!.papel === "fase") && mismoSistema(pa, pb);
+      const on = pa !== null && pb !== null && pa !== pb && (n.potenciales[pa]!.papel === "fase" || n.potenciales[pb]!.papel === "fase") && mismoSistema(pa, pb);
+      if (!on) return false;
+      const llegan = new Set([pa, pb].filter((p) => n.potenciales[p]!.papel === "fase").map((p) => nombre(n.corrienteSistema[n.sistemaDe[p]!]!)));
+      const acepta = n.acepta[i] === 3 ? ["continua", "alterna"] : [nombre(n.acepta[i]!)];
+      if ([...llegan].every((c) => acepta.includes(c))) return true;
+      rechazos[i] = llegan.size === 2 ? "mixta" : [...llegan][0]!;
+      return false;
     });
     const deseado = n.bobinas.map((b) => b.cargas.some((k) => encendidas[k]));
     const signo = (s: number) => signos.get(s) ?? 1;
-    return { conducen, grupoDe, grupos, potsDe, unico, encendidas, deseado, enCorto, lazoDe, cortoRed, mismoSistema, activo, signo };
+    return { conducen, grupoDe, grupos, potsDe, unico, encendidas, rechazos, deseado, enCorto, lazoDe, cortoRed, mismoSistema, activo, signo };
   }
 
   /** Nombres de unos potenciales, como en «Cortocircuito entre…». */
@@ -681,6 +696,15 @@ export class SimulacionLenta {
         this.nuevos.push(a);
       });
       this.faltasPrimario = dePrimario.map((e) => e === "falta");
+      // Corriente (T51): avisa al pasar a rechazar.
+      r.rechazos.forEach((x, i) => {
+        if (x === null || this.rechazos[i] !== null) return;
+        const k = n.cargas[i]!;
+        const a = { tipo: "corriente", comp: k.comp, etiqueta: k.etiqueta, acepta: n.acepta[i] === 1 ? "continua" : "alterna", llega: x };
+        this.avisos.push(a);
+        this.nuevos.push(a);
+      });
+      this.rechazos = r.rechazos;
       // Relés de fases (T46): avisan al pasar a falta o a invertida.
       const deFases = n.relesFases.map((x) => this.secuencia(x.redes, r));
       deFases.forEach((e, i) => {

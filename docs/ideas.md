@@ -28,6 +28,9 @@ De `docs/plan-fase6b.md` (ajuste 5 de Bruno, 2026-11-28):
 De T50 (Bruno, 2026-12-09):
 - (a) «secundario sin primario conectado ahora queda sin tensión» (el de un trafo y la salida de la conmutada; la continua y la variable siguen siempre con tensión). Un `.brn` con un trafo de primario suelto simula distinto que en 0.1.8; los 13 `.brn` del repo dan lo mismo.
 
+De T51 (Bruno, 2026-12-09):
+- (b) «el PNP y el motor de continua solo andan con continua: con alterna no encienden y avisan ("B1 es de continua: no anda con alterna"); un mono o variac alimentado desde una G deja de dar tensión». Un `.brn` así simula distinto que en 0.1.8; de los 13 del repo cambia solo `biblioteca2` (B1 en T1 no enciende y avisa; hasta T52 conmuta igual).
+
 ## Ocios cortos de la copia por partes en WebView2
 - **Qué:** en T40, en WebView2, las copias por partes tardaron unos 5 s cada una: los ratos de ocio eran cortos (de 0 a 7 ms, pantalla de 144 Hz). Averiguar la causa y si la copia por partes necesita un plazo propio (la de una vez ya tiene el de 1 s, `8ad3886`).
 - **Cuándo:** antes de la `0.1.7` (Bruno, 2026-11-28).
@@ -183,6 +186,10 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
 ## Corto en un secundario: disparar la protección del primario (D-T50-2 A)
 - **Qué:** en la realidad, un corto en el secundario de un trafo con tensión hace disparar la protección del primario. Desde T50 se detiene como corto sin protección (salvo una del lado del secundario, que dispara por T45). La conmutada no: limita la corriente. Hacerlo es extender el disparo de T45 a través del trafo (candidatas y distancia), y eso toca S8.
 - **Cuándo:** sin fecha (Bruno, 2026-12-09, D-T50-2 A en `docs/plan-T50.md`).
+
+## Corriente con una unión fase-fase (contra de D-T51-1 A)
+- **Qué:** la corriente que le llega a una carga sale de las fases de sus bornes, y un grupo con dos fases unidas toma la menor. Ejemplo: G1 (continua) con L+ unido a L1 por un cable o un pulsador. El grupo de L1 toma «G1.L+» (va antes que «L1»): un PNP entre L1 y N enciende como con continua, y T1 con la entrada en L1-N se apaga con «T1 es de alterna: no anda con continua». En la realidad entre L1 y N sigue habiendo alterna (y entre L+ y M de G1, continua). Arreglo posible: que el grupo lleve todas sus corrientes (mixta) o la del camino de la unión.
+- **Cuándo:** sin fecha (Bruno, 2026-12-09; test «límite» en `src/core/sim/corriente.test.ts`). Con M de G1 a N (unión por los neutros) da bien.
 
 ## Simular: protecciones cerradas en la base de las salidas condicionadas
 - **Qué:** en T50, Z2 de `simular-node` no pasó (+5,8 ms en 201 cálculos, ≈ 29 µs por cálculo con 400 T; la cola es lineal, ~72 ns por encolado): el trafo detrás de una Q no entra en la base de `preparar`, que solo enciende las entradas por cables, y cada cálculo vuelve a encender los 400 por la cola. Optimización posible (opción A de T50): armar la base por cables y por los polos de las protecciones cerradas, una base por estado de protecciones (se rehace con un clic o un disparo). Un trafo detrás de un KM o de un pulsador seguiría por la cola.
