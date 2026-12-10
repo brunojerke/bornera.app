@@ -115,6 +115,7 @@ describe("titular y prefijo", () => {
       ["proteccion.sobrecorriente", true, "F"],
       ["rele.contacto_na", false, null],
       ["rele.contacto_nc", false, null],
+      ["mando.final_conmutado", true, "S"],
     ]);
   });
 
@@ -161,6 +162,7 @@ describe("titular y prefijo", () => {
       ["motor.continua", 1],
       ["rele.fases", 1],
       ["proteccion.sobrecorriente", 1],
+      ["mando.final_conmutado", 1],
     ]);
     expect(primerNumeroDe(buscarSimbolo(DESCONOCIDO))).toBe(1);
   });
@@ -845,5 +847,27 @@ describe("renumerarTodo (I5d2)", () => {
     historial.deshacer();
     expect(foto(doc)).toEqual(antes);
     expect(historial.puedeDeshacer).toBe(false);
+  });
+});
+
+// T53 (ajuste 2): el final conmutado es un titular S, como los finales NA y
+// NC: comparte su numeración y «Renumerar todo» lo incluye.
+describe("final de carrera conmutado (T53)", () => {
+  const CONMUTADO = "mando.final_conmutado";
+  const FINAL_NA = "mando.final_na";
+  const FINAL_NC = "mando.final_nc";
+
+  it("se etiqueta S, desde 1, y comparte la numeración con los finales NA y NC", () => {
+    const def = buscarSimbolo(CONMUTADO);
+    expect([esTitular(def), prefijoDe(def), primerNumeroDe(def)]).toEqual([true, "S", 1]);
+    const h = hoja(comp("na", FINAL_NA, "S1"), comp("nc", FINAL_NC, "S2"));
+    expect([...etiquetarLote(etiquetasDeTitulares(h), [comp("c", CONMUTADO, "S1")])]).toEqual([["c", "S3"]]);
+    expect(etiquetasDeTitulares(hoja(comp("c", CONMUTADO, "S4")))).toEqual(new Set(["S4"]));
+  });
+
+  it("«Renumerar todo» lo numera con los finales NA y NC, en orden (x, y)", () => {
+    const h = hoja(comp("nc", FINAL_NC, "S9", 20, 0), comp("c", CONMUTADO, "S7", 10, 0), comp("na", FINAL_NA, "S5", 30, 0));
+    expect(renumerarTodo([h])).toMatchObject({ titulares: 3, repetida: null });
+    expect(trasRenumerar(h)).toEqual({ c: "S1", nc: "S2", na: "S3" });
   });
 });

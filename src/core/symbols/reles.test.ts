@@ -21,10 +21,12 @@ function huella(texto: string): string {
 
 /** Los cuatro de T46. */
 const NUEVOS = ["rele.fases", "rele.contacto_na", "rele.contacto_nc", "proteccion.sobrecorriente"];
+/** El conmutado de T53: tampoco estaba en 7d2e7bd. */
+const DE_T53 = ["mando.final_conmutado"];
 
 describe("símbolos: relés (T46)", () => {
   it("los 49 de antes, enteros, iguales a los de 7d2e7bd", () => {
-    const antes = SIMBOLOS.filter((d) => !NUEVOS.includes(d.tipo));
+    const antes = SIMBOLOS.filter((d) => !NUEVOS.includes(d.tipo) && !DE_T53.includes(d.tipo));
     expect(antes).toHaveLength(49);
     // Sin la corriente de T51 (`corriente`, `corrienteSalida`): fuera de ella, ninguno cambia.
     const sinCorriente = ({ corriente: _c, corrienteSalida: _s, ...resto }: (typeof antes)[number]) => resto;
@@ -34,7 +36,8 @@ describe("símbolos: relés (T46)", () => {
   it.each(NUEVOS)("%s: definición válida, al final de la biblioteca", (tipo) => {
     const d = buscarSimbolo(tipo)!;
     expect(validarDefinicion(d)).toEqual([]);
-    expect(SIMBOLOS.slice(-4).map((x) => x.tipo)).toContain(tipo);
+    // Antes del conmutado de T53, el último.
+    expect(SIMBOLOS.slice(-5, -1).map((x) => x.tipo)).toContain(tipo);
   });
 
   it("relé de fases: L1 L2 L3 arriba, F, sin polos ni cargas (no conduce ni es carga, como el M trifásico)", () => {

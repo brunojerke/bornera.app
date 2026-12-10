@@ -29,3 +29,6 @@ Base `e06924a` (T52). D-6c-8 A. **Aprobado por Bruno (2026-12-10):** D-T53-1 «A
 
 ## 6. Fuera
 Vástago, ISO 1219 en grupo, accionado por máquina.
+
+## 7. Cierre (2026-12-10)
+Hecho según §2–§4. Tests 3628, check y humo (1905/1905) bien. ABBA: pasan los ocho en la 1.ª; los 13 `.brn` iguales. Fuera del plan: conteos fijos de la paleta en tests y humos (53 → 54; Sensores 9 → 10). Pendiente C1: dibujo a mano y 0.1.8 real.

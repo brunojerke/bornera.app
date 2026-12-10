@@ -145,9 +145,9 @@ describe("HerramientaColocar, modo arrastre", () => {
   });
 });
 
-describe("los 53 símbolos de la biblioteca", () => {
+describe("los 54 símbolos de la biblioteca", () => {
   it("se colocan con ajuste a la grilla", () => {
-    expect(SIMBOLOS).toHaveLength(53);
+    expect(SIMBOLOS).toHaveLength(54);
     const d = doc();
     const historial = new Historial(d);
     SIMBOLOS.forEach((def, i) => {

@@ -1,5 +1,5 @@
 // Pausa y Paso al azar (I1a, docs/plan-I1a.md §2), con los generadores de los
-// 8 lotes de `motor-azar.test.ts` más los de T50 (salidas condicionadas) y T51 (corriente), con semillas propias:
+// 8 lotes de `motor-azar.test.ts` más los de T50 (salidas condicionadas), T51 (corriente), T52 (sensor alimentado) y T53 (final conmutado), con semillas propias:
 //  1. Entrar en Pausa y dar pasos después de cada clic hasta que nada cambie
 //     termina igual que Play: todos los campos y los mismos avisos, en orden.
 //  2. Lo mismo con algunos pasos y después volver a Play (`reanudar`).
@@ -11,7 +11,7 @@ import { armarNetlist, type Netlist } from "./netlist";
 import { azar, generar } from "./prueba-azar";
 import { SimulacionLenta } from "./prueba-motor";
 
-type Banderas = [boolean?, boolean?, boolean?, boolean?, boolean?, boolean?, boolean?, boolean?, boolean?, boolean?];
+type Banderas = [boolean?, boolean?, boolean?, boolean?, boolean?, boolean?, boolean?, boolean?, boolean?, boolean?, boolean?];
 const LOTES: readonly (readonly [nombre: string, banderas: Banderas])[] = [
   ["mando (T30)", []],
   ["polos (T34)", [true]],
@@ -24,6 +24,7 @@ const LOTES: readonly (readonly [nombre: string, banderas: Banderas])[] = [
   ["salidas condicionadas (T50)", [true, false, false, true, false, false, false, true]],
   ["corriente (T51)", [false, false, false, false, false, false, false, false, true]],
   ["sensor alimentado (T52)", [false, false, false, false, false, false, false, false, false, true]],
+  ["final conmutado (T53)", [false, false, false, false, false, false, false, false, false, false, true]],
 ];
 const SEMILLA = 110;
 const CIRCUITOS = 200;

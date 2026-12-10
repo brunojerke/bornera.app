@@ -90,6 +90,7 @@ export const PANEL_COMPONENTES: Readonly<Record<string, LugarPanel>> = {
   "sensor.termostato_nc": { carpeta: "sensores", sinonimos: ["temperatura"] },
   "mando.final_na": { carpeta: "sensores", sinonimos: ["fin de carrera", "límite", "posición"] },
   "mando.final_nc": { carpeta: "sensores", sinonimos: ["fin de carrera", "límite", "posición"] },
+  "mando.final_conmutado": { carpeta: "sensores", sinonimos: ["fin de carrera", "límite", "posición", "inversor"] },
   // Otros
   "fuente.tierra": { carpeta: "otros", sinonimos: ["masa", "puesta a tierra"] },
 };

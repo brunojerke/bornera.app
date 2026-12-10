@@ -1,4 +1,4 @@
-// Circuitos chicos al azar para los tests del motor (T30, ajuste 7; T34, T36, T40, T43, T49, T50, T51, T52),
+// Circuitos chicos al azar para los tests del motor (T30, ajuste 7; T34, T36, T40, T43, T49, T50, T51, T52, T53),
 // compartidos por src/core/sim/motor-azar.test.ts y
 // tests/circuitos/no-regresion-T40.test.ts. Solo los importan los tests: el
 // código de la app no los usa.
@@ -23,7 +23,7 @@ export interface Armado {
   tope?: number;
 }
 
-export function generar(r: () => number, n: number, conPolos = false, conMando = false, conT40 = false, conT43 = false, conT45 = false, conT46 = false, conT49 = false, conT50 = false, conT51 = false, conT52 = false): Armado {
+export function generar(r: () => number, n: number, conPolos = false, conMando = false, conT40 = false, conT43 = false, conT45 = false, conT46 = false, conT49 = false, conT50 = false, conT51 = false, conT52 = false, conT53 = false): Armado {
   const entero = (a: number, b: number) => a + Math.floor(r() * (b - a + 1));
   const elegir = <T>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)]!;
   const componentes: Componente[] = [];
@@ -595,6 +595,64 @@ export function generar(r: () => number, n: number, conPolos = false, conMando =
         f.mas.push({ comp: ka, borne: "13" });
         nuevo({ comp: ka, borne: "14" }, { comp: h, borne: "X1" });
         f.menos.push({ comp: h, borne: "X2" });
+      }
+    }
+  }
+  // Solo en el lote de T53: finales de carrera conmutados (docs/plan-T53.md). De 2 a 4 S10x, cada uno con
+  // el 11 a la fase, por un NC de alguna K10x o al 12 o al 14 de uno anterior (cadena). El 12 y el 14 van
+  // cada uno a su lámpara H o a su bobina K10x (A2 al neutro), al neutro (corto por ese polo), sueltos o
+  // juntos; a veces un NA de la K10x del 14 entre el 11 y el 14 (retención).
+  // Fuera del recorrido de arriba: los otros lotes no cambian.
+  if (conT53) {
+    type Nodo = { comp: string; borne: string }[];
+    const nuevo = (...bs: Nodo): Nodo => {
+      nodos.push(bs);
+      return bs;
+    };
+    const cuantos = entero(2, 4);
+    const salidas: Nodo[] = [];
+    for (let i = 1; i <= cuantos; i++) {
+      const s = poner("mando.final_conmutado", r() < 0.1 ? "" : `S${100 + i}`);
+      pulsadores.push(s);
+      const entrada = r();
+      let once: Nodo;
+      if (entrada < 0.55 || salidas.length === 0) once = nodos[0]!;
+      else if (entrada < 0.75) {
+        const kn = poner("contactor.auxiliar_nc", `K${100 + entero(1, cuantos)}`);
+        nodos[0]!.push({ comp: kn, borne: "21" });
+        once = nuevo({ comp: kn, borne: "22" });
+      } else once = elegir(salidas);
+      once.push({ comp: s, borne: "11" });
+      const salida = (borne: string): Nodo => {
+        const d = r();
+        if (d < 0.35) {
+          const h = poner("senalizacion.lampara", `H${100 + i}`);
+          nodos[1]!.push({ comp: h, borne: "X2" });
+          return nuevo({ comp: s, borne }, { comp: h, borne: "X1" });
+        }
+        if (d < 0.75) {
+          const k = poner("contactor.bobina", `K${100 + i}`);
+          nodos[1]!.push({ comp: k, borne: "A2" });
+          return nuevo({ comp: s, borne }, { comp: k, borne: "A1" });
+        }
+        if (d < 0.82) {
+          nodos[1]!.push({ comp: s, borne });
+          return nodos[1]!;
+        }
+        return nuevo({ comp: s, borne });
+      };
+      const doce = salida("12");
+      if (r() < 0.1) {
+        doce.push({ comp: s, borne: "14" });
+        salidas.push(doce);
+      } else {
+        const catorce = salida("14");
+        salidas.push(doce, catorce);
+        if (r() < 0.3) {
+          const ka = poner("contactor.auxiliar_na", `K${100 + i}`);
+          once.push({ comp: ka, borne: "13" });
+          catorce.push({ comp: ka, borne: "14" });
+        }
       }
     }
   }

@@ -2,7 +2,7 @@
 // 1024×600. Desde I5a la paleta va por carpetas (docs/plan-I5a.md) y lo de
 // carpetas, búsqueda y plegado lo mira i5a-componentes.mjs; acá, con todas
 // las carpetas abiertas (el ayudante de cdp.mjs), queda:
-//  - las miniaturas, una por símbolo (53 desde T46), cada una con su canvas
+//  - las miniaturas, una por símbolo (54 desde T53), cada una con su canvas
 //    dibujado y el nombre en `title`, en `aria-label` y como texto (ajuste 5);
 //  - la marca de las miniaturas, una sola vez y después de la de arranque, y
 //    los canvas montados después del arranque (C1: no demoran P2);

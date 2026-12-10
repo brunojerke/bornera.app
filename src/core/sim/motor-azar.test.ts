@@ -33,6 +33,8 @@ const SEMILLA_T50 = 50;
 const SEMILLA_T51 = 51;
 /** Lote con sensores alimentados (T52): G de continua y a veces un mono, PNP al derecho, al revés, por su BK, con BU suelto o por NC; solo su bloque: los otros once no cambian. */
 const SEMILLA_T52 = 52;
+/** Lote con finales de carrera conmutados (T53): 11 a la fase, por un NC o en cadena; 12 y 14 a cargas, al neutro, sueltos o juntos; retención; solo su bloque: los otros doce no cambian. */
+const SEMILLA_T53 = 53;
 const CIRCUITOS = 200;
 const ACCIONES = 10;
 
@@ -565,6 +567,56 @@ describe("motor contra el cálculo lento, al azar, con sensores alimentados (T52
         });
       }
       if (!s.detenida) casos.estable++;
+    }
+    for (const [caso, veces] of Object.entries(casos)) expect(veces, `el lote no cubre «${caso}»`).toBeGreaterThan(0);
+  });
+});
+
+describe("motor contra el cálculo lento, al azar, con finales conmutados (T53)", () => {
+  it(`${CIRCUITOS} circuitos con 2 a 4 finales conmutados (11 a la fase, por un NC o en cadena; 12 y 14 a cargas, al neutro, sueltos o juntos; retención), semilla ${SEMILLA_T53}: el mismo resultado en cada paso, y cubre cada caso`, () => {
+    const r = azar(SEMILLA_T53);
+    const casos = { estable: 0, porNC: 0, porNA: 0, unoSolo: 0, corto: 0, retenida: 0 };
+    for (let n = 0; n < CIRCUITOS; n++) {
+      const { hoja, pulsadores, tope } = generar(r, n, false, false, false, false, false, false, false, false, false, false, true);
+      const netlist = armarNetlist(hoja);
+      const finales = new Set(hoja.componentes.filter((c) => c.tipo === "mando.final_conmutado").map((c) => c.id));
+      // Por polo de cada final: su índice en la netlist y las cargas en la red de su 12 o su 14.
+      const polos = netlist.contactos.flatMap((c, i) => (finales.has(c.comp) ? [{ i, c, cargas: netlist.cargas.flatMap((k, j) => (k.a === c.b || k.b === c.b ? [j] : [])) }] : []));
+      let s = iniciar(netlist, tope === undefined ? {} : { tope });
+      const lenta = new SimulacionLenta(netlist, tope);
+      expect(foto(s), `circuito ${n}, al entrar`).toEqual(lenta.foto());
+      const mirar = () => {
+        if (s.detenida) return;
+        for (const p of polos) {
+          if (s.conducen[p.i] && p.cargas.some((k) => s.encendidas[k])) casos[p.c.na ? "porNA" : "porNC"]++;
+        }
+        // Nunca los dos polos de un final a la vez ni ninguno.
+        for (const comp of finales) {
+          const suyos = polos.filter((p) => p.c.comp === comp);
+          if (suyos.length === 2) expect(suyos.filter((p) => s.conducen[p.i]).length, `circuito ${n}, ${comp}`).toBe(1);
+          if (suyos.length === 2) casos.unoSolo++;
+        }
+        // Retención: una K10x con tensión y el final de su número sin pulsar.
+        netlist.bobinas.forEach((b, i) => {
+          const sx = hoja.componentes.find((c) => c.tipo === "mando.final_conmutado" && c.etiqueta === `S${b.etiqueta.slice(1)}`);
+          if (/^K10\d$/.test(b.etiqueta) && sx && s.tension[i] && !s.pulsados.has(sx.id)) casos.retenida++;
+        });
+      };
+      mirar();
+      for (let a = 0; a < ACCIONES; a++) {
+        const cuales = pulsadores.filter(() => r() < 0.5);
+        if (r() < 0.6) {
+          s = pulsar(s, ...cuales);
+          lenta.pulsar(...cuales);
+        } else {
+          s = soltar(s, ...cuales);
+          lenta.soltar(...cuales);
+        }
+        expect(foto(s), `circuito ${n}, acción ${a}`).toEqual(lenta.foto());
+        mirar();
+      }
+      if (!s.detenida) casos.estable++;
+      if (s.detenida?.tipo === "corto") casos.corto++;
     }
     for (const [caso, veces] of Object.entries(casos)) expect(veces, `el lote no cubre «${caso}»`).toBeGreaterThan(0);
   });

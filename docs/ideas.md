@@ -34,6 +34,9 @@ De T51 (Bruno, 2026-12-09):
 De T52 (2026-12-09):
 - (c) «el sensor PNP conmuta solo alimentado: BN en el + y BU en el − de una fuente con tensión (de continua). Accionado sin alimentación queda abierto, con contorno a rayas, y avisa "B1 no conmuta: sin alimentación" (en alterna, el aviso de T51)». Un `.brn` con un PNP sin BU, al revés o en alterna simula distinto que en 0.1.8; de los 13 del repo cambia solo `biblioteca2` (el clic en B1 ya no enciende K1, Y1 ni M1).
 
+De T53 (2026-12-10):
+- (d) la nota (a) de `docs/plan-fase6c.md` §5: «un .brn con el final conmutado cableado no abre en 0.1.8 ("no está en la biblioteca y tiene cables en sus bornes"); sin cables abre con "?"». Probado con el `io/` de 0.1.8 y el tipo fuera de la biblioteca (`src/core/io/finalConmutado-018.test.ts`); con 0.1.8 real, en C1. Ojo en C1: las letras de acá no son las de §5 (el sensor alimentado es (c) acá y (b) allá).
+
 ## Ocios cortos de la copia por partes en WebView2
 - **Qué:** en T40, en WebView2, las copias por partes tardaron unos 5 s cada una: los ratos de ocio eran cortos (de 0 a 7 ms, pantalla de 144 Hz). Averiguar la causa y si la copia por partes necesita un plazo propio (la de una vez ya tiene el de 1 s, `8ad3886`).
 - **Cuándo:** antes de la `0.1.7` (Bruno, 2026-11-28).
@@ -69,9 +72,9 @@ De T52 (2026-12-09):
 - **Cuándo:** sin fecha.
 
 ## Finales de carrera
-- **Hoy:** NA y NC, accionados con clic.
+- **Hoy:** NA, NC y conmutado (T53), accionados con clic.
 - **Fases** (Bruno, 2026-12-04):
-  - **6c:** símbolo conmutado, NA y NC en uno, accionado con clic. Es T53 de `docs/plan-fase6c.md`: común 11, NC 11-12 y NA 11-14 (D-6c-8 A).
+  - **6c:** símbolo conmutado, NA y NC en uno, accionado con clic. Es T53 de `docs/plan-fase6c.md`: común 11, NC 11-12 y NA 11-14 (D-6c-8 A). **Hecho en T53** (2026-12-10, `docs/plan-T53.md`): campo `conmutados` (D-T53-1 A). Dibujo en reposo y accionado: lo revisa Bruno a mano en C1.
   - **Fluídica:** accionado por la posición del vástago del cilindro (ver «Fluídica»).
   - **Automatización industrial:** accionado por una máquina (carro, puerta, cinta).
 
@@ -108,6 +111,7 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
 - **Qué:** temporizadores en la simulación. El motor de simulación necesita un reloj (D3-A de `docs/plan-fase6.md`).
 - **Suma (Bruno, 2026-11-28):** disparo por falta de fase con retardo. En 6b el guardamotor y el térmico no se disparan solos por falta de fase (necesitan corriente y tiempo).
 - **Cuándo:** después de 6c (desde el 2026-11-28; antes, después de 6b).
+- **Suma (Bruno, 2026-12-10, T53):** contactos conmutados movidos por bobina (15-16-18): ampliar `conmutados` (en T53, uno solo y solo en contactos a mano).
 
 ## Dibujo y documentación (fase propia)
 - **Qué** (Bruno, 2026-12-05): elementos de dibujo en la hoja: líneas, rectángulos, texto libre, rótulo o cajetín (ver «Rótulo o cajetín del plano») y quizás cotas.

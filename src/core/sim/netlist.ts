@@ -72,7 +72,7 @@
 // (`hojasUnidas`): la misma etiqueta es la misma red, bobina o térmico en
 // todas; con una sola hoja, la misma hoja (netlist idéntica). Sin DOM.
 
-import { buscarSimbolo, cargasDe, polosDe, SIMBOLOS, type Accionamiento, type Corriente, type DefinicionSimbolo } from "../symbols";
+import { buscarSimbolo, cargasDe, esPoloNC, polosDe, SIMBOLOS, type Accionamiento, type Corriente, type DefinicionSimbolo } from "../symbols";
 import type { Hoja } from "../model/documento";
 import { normalizarEtiqueta } from "../model/etiquetas";
 import { redes, type BorneRed } from "../model/redes";
@@ -144,7 +144,7 @@ export interface ContactoNetlist {
   polo: number;
   /** Etiqueta normalizada ("" sin etiqueta). Para el auxiliar, la de su bobina. */
   etiqueta: string;
-  /** NA (true) o NC (false). Una protección es NA. */
+  /** NA (true) o NC (false), por polo (`esPoloNC`; T53: los dos del conmutado). Una protección es NA. */
   na: boolean;
   /** Los bornes del polo, como en su definición (T40): el par de `polosDe`, sin copiar. */
   bornes: readonly [string, string];
@@ -565,7 +565,6 @@ export function armarNetlist(hoja: Hoja): Netlist {
     if (contacto) {
       const etiqueta = normalizarEtiqueta(c.etiqueta);
       const polos = polosDe(def);
-      const na = def.elemento !== "contacto_nc";
       const accionamiento = def.accionamiento ?? null;
       const clase = def.elemento === "proteccion" ? CLASE_PROTECCION[c.tipo] : undefined;
       const indices: number[] | undefined = clase ? [] : undefined;
@@ -578,7 +577,8 @@ export function armarNetlist(hoja: Hoja): Netlist {
           continue;
         }
         indices?.push(contactos.length);
-        contactos.push({ comp: c.id, polo, etiqueta, na, accionamiento, bornes, a, b });
+        // NA o NC por polo: en un conmutado (T53), común-NC y común-NA.
+        contactos.push({ comp: c.id, polo, etiqueta, na: !esPoloNC(def, polo), accionamiento, bornes, a, b });
       }
       if (clase) protecciones.push({ comp: c.id, tipo: c.tipo, etiqueta, clase, polos: indices!, bornes: polos, contactosTermico: [] });
     }

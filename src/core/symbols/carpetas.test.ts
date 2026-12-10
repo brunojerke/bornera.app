@@ -16,7 +16,7 @@ describe("carpetas del panel Componentes (I5a)", () => {
   it("cuántos van a cada carpeta (plan, punto 2 y ajuste 5)", () => {
     const cuenta = Object.fromEntries(CARPETAS.map((c) => [c, 0]));
     for (const s of SIMBOLOS) cuenta[lugarEnPanel(s.tipo).carpeta]!++;
-    expect(cuenta).toEqual({ fuentes: 10, proteccion: 17, maniobra: 9, cargas: 7, sensores: 9, otros: 1 });
+    expect(cuenta).toEqual({ fuentes: 10, proteccion: 17, maniobra: 9, cargas: 7, sensores: 10, otros: 1 });
   });
 
   it("los dudosos van donde dice el plan", () => {

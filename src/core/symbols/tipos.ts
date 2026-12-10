@@ -189,6 +189,15 @@ export type DefinicionSimbolo = Comportamiento & {
    */
   polos?: readonly (readonly [string, string])[];
   /**
+   * Contactos conmutados (T53, D-6c-8 A, D-T53-1 A): un borne común y dos
+   * salidas, la NC (conduce en reposo) y la NA (conduce accionado), como el
+   * 11-12-14 del final de carrera conmutado. Cada uno da dos polos que
+   * comparten el común: `[comun, nc]` (NC) y `[comun, na]` (NA), en ese orden
+   * (`polosDe`, `esPoloNC`). Va sin `polos`; en T53, uno solo y en un contacto
+   * a mano de 3 bornes (`validarDefinicion`).
+   */
+  conmutados?: readonly { readonly comun: string; readonly nc: string; readonly na: string }[];
+  /**
    * Cargas del símbolo (T39, D-B7 A): pares de bornes, cada uno una carga que
    * se enciende con potenciales distintos en sus dos bornes, como la entrada
    * L-N de una fuente conmutada o el primario 1U1-1U2 de un trafo. Un contacto
@@ -297,10 +306,23 @@ export function tienePolos(def: DefinicionSimbolo): boolean {
 export function polosDe(def: DefinicionSimbolo): readonly (readonly [string, string])[] {
   if (!tienePolos(def)) return SIN_POLOS;
   if (def.polos) return def.polos;
-  if (def.bornes.length !== 2) return SIN_POLOS;
+  const conmutados = def.conmutados;
+  if (conmutados === undefined && def.bornes.length !== 2) return SIN_POLOS;
   let polos = POLOS_ARMADOS.get(def);
-  if (!polos) POLOS_ARMADOS.set(def, (polos = [[def.bornes[0]!.nombre, def.bornes[1]!.nombre]]));
+  if (!polos) {
+    polos = conmutados ? conmutados.flatMap((c) => [[c.comun, c.nc] as const, [c.comun, c.na] as const]) : [[def.bornes[0]!.nombre, def.bornes[1]!.nombre]];
+    POLOS_ARMADOS.set(def, polos);
+  }
   return polos;
+}
+
+/**
+ * El polo `polo` (índice en `polosDe`) es NC: en un conmutado (T53), el par
+ * común-NC de cada uno (índices pares); si no, el de un `contacto_nc`.
+ */
+export function esPoloNC(def: DefinicionSimbolo, polo: number): boolean {
+  if (def.conmutados !== undefined && def.polos === undefined) return polo % 2 === 0;
+  return def.elemento === "contacto_nc";
 }
 
 /** Cargas armadas de las bobinas y cargas de 2 bornes sin `cargas`, una por definición. */

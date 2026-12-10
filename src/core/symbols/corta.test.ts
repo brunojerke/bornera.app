@@ -24,8 +24,8 @@ function sinCorta(d: DefinicionSimbolo): string {
   return JSON.stringify(resto);
 }
 
-/** Los 4 de T46 (relés): no estaban en eb46c21. */
-const DE_T46 = ["rele.fases", "rele.contacto_na", "rele.contacto_nc", "proteccion.sobrecorriente"];
+/** Los 4 de T46 (relés) y el conmutado de T53: no estaban en eb46c21. */
+const DE_T46 = ["rele.fases", "rele.contacto_na", "rele.contacto_nc", "proteccion.sobrecorriente", "mando.final_conmutado"];
 
 describe("símbolos: `corta` (T45)", () => {
   it("los 49 símbolos, sin `corta`, iguales a los de eb46c21", () => {

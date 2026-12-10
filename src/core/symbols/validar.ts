@@ -152,6 +152,7 @@ export function validarDefinicion(def: DefinicionSimbolo): string[] {
   const esContacto = tienePolos(def);
   if (def.polos !== undefined) {
     if (!esContacto) errores.push("Solo un contacto o una protección lleva polos.");
+    if (def.conmutados !== undefined) errores.push("Un conmutado no lleva polos: salen de `conmutados`.");
     if (def.polos.length === 0) errores.push("La lista de polos está vacía.");
     const enPolo = new Set<string>();
     for (const polo of def.polos) {
@@ -166,6 +167,19 @@ export function validarDefinicion(def: DefinicionSimbolo): string[] {
     // Un borne que no está en un polo tiene que estar en una carga (T40: el BU del sensor).
     const enCargas = new Set(def.cargas?.flat() ?? []);
     if (esContacto) for (const b of def.bornes) if (!enPolo.has(b.nombre) && !enCargas.has(b.nombre)) errores.push(`Borne "${b.nombre}" sin polo.`);
+  } else if (def.conmutados !== undefined) {
+    // Conmutados (T53, D-T53-1 A): en T53, uno solo, en un contacto a mano de
+    // 3 bornes, sin polos ni cargas: común, NC y NA, distintos y que existen.
+    // Es la única forma de que un borne (el común) esté en dos polos.
+    const aMano = def.accionamiento === "manual_momentaneo" || def.accionamiento === "manual_enclavado";
+    if ((def.elemento !== "contacto_na" && def.elemento !== "contacto_nc") || !aMano) errores.push("Solo un contacto a mano lleva conmutados.");
+    if (def.conmutados.length !== 1) errores.push(`Un contacto lleva un solo conmutado (tiene ${def.conmutados.length}).`);
+    if (def.bornes.length !== 3) errores.push(`Un conmutado tiene 3 bornes (tiene ${def.bornes.length}).`);
+    if (def.cargas !== undefined) errores.push("Un conmutado no lleva cargas.");
+    for (const { comun, nc, na } of def.conmutados) {
+      if (comun === nc || comun === na || nc === na) errores.push(`El conmutado ${comun}-${nc}-${na} tiene que tener tres bornes distintos.`);
+      for (const n of [comun, nc, na]) if (!nombres.has(n)) errores.push(`El conmutado ${comun}-${nc}-${na} nombra un borne que no existe: "${n}".`);
+    }
   } else if (esContacto && def.bornes.length > 0 && def.bornes.length !== 2) {
     const quien = def.elemento === "proteccion" ? "Una protección" : "Un contacto";
     errores.push(`${quien} de ${def.bornes.length} bornes necesita polos.`);

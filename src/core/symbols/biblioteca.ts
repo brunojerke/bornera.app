@@ -947,6 +947,60 @@ export const FINAL_NC: DefinicionSimbolo = {
   bornes: dosBornes("11", "12"),
 };
 
+// ── Final de carrera conmutado (T53, D-6c-8 A) ──────────────────────────────
+// Un contacto conmutado (07-02-04, con rodillo): el común 11 arriba (la
+// entrada, como en los finales NA y NC) y las dos salidas abajo, hacia las
+// cargas: 12 (NC) a la derecha y 14 (NA) a la izquierda. La cuchilla gira en
+// el común, en (0, −1); en reposo apoya en el tope del 12 y accionada llega
+// al contacto fijo del 14. El dibujo lo revisa Bruno a mano en C1.
+
+/** Bisagra de la cuchilla del conmutado: el extremo del contacto fijo del común. */
+const BISAGRA_CONMUTADO_Y = -1;
+/** X de los contactos fijos del 14 (NA, izquierda) y del 12 (NC, derecha). */
+const X_14 = -1;
+const X_12 = 1;
+/** Punta de la cuchilla en reposo: cruza el tope del 12, como la del NC. */
+const PUNTA_CONMUTADO = { x: 0.9, y: 1.25 };
+/** Punta de la cuchilla accionada: sobre el contacto fijo del 14. */
+const PUNTA_CONMUTADO_ACCIONADO = { x: X_14, y: 1 };
+
+/** X de la cuchilla del conmutado en y = 0 (ahí se engancha el rodillo). */
+function xConmutadoEnCentro(punta: { x: number; y: number }): number {
+  return (punta.x * -BISAGRA_CONMUTADO_Y) / (punta.y - BISAGRA_CONMUTADO_Y);
+}
+
+/** El conmutado con la cuchilla hasta `punta`: conexiones, tope del 12, cuchilla y rodillo. */
+function conmutado(punta: { x: number; y: number }): Primitiva[] {
+  return [
+    linea(0, -2, 0, BISAGRA_CONMUTADO_Y),
+    linea(X_14, 2, X_14, 1),
+    linea(X_12, 2, X_12, 1),
+    linea(X_12, 1, 0.5, 1),
+    linea(0, BISAGRA_CONMUTADO_Y, punta.x, punta.y),
+    ...accionamiento(xConmutadoEnCentro(punta), X_RODILLO + R_RODILLO, RODILLO),
+  ];
+}
+
+/** Final de carrera conmutado: común 11, NC 11-12, NA 11-14 (D-6c-8 A); se mantiene como los otros finales. */
+export const FINAL_CONMUTADO: DefinicionSimbolo = {
+  tipo: "mando.final_conmutado",
+  nombre: "Final de carrera conmutado",
+  subgrupo: "entradas",
+  elemento: "contacto_nc",
+  accionamiento: "manual_momentaneo",
+  prefijoEtiqueta: "S",
+  tamano: { ancho: 4, alto: 4 },
+  primitivas: conmutado(PUNTA_CONMUTADO),
+  primitivasAccionado: conmutado(PUNTA_CONMUTADO_ACCIONADO),
+  ladoNombresBornes: "derecha",
+  bornes: [
+    { nombre: "11", x: 0, y: -2, direccion: "arriba" },
+    { nombre: "12", x: X_12, y: 2, direccion: "abajo" },
+    { nombre: "14", x: X_14, y: 2, direccion: "abajo" },
+  ],
+  conmutados: [{ comun: "11", nc: "12", na: "14" }],
+};
+
 /** Contacto NC del relé térmico, 95-96: sigue al F de su etiqueta. */
 export const TERMICO_NC: DefinicionSimbolo = {
   tipo: "termico.contacto_nc",
@@ -1710,6 +1764,7 @@ export const SIMBOLOS: readonly DefinicionSimbolo[] = [
   SOBRECORRIENTE,
   RELE_NA,
   RELE_NC,
+  FINAL_CONMUTADO,
 ].map(conCorriente);
 
 const POR_TIPO = new Map(SIMBOLOS.map((s) => [s.tipo, s]));

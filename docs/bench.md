@@ -21,6 +21,26 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - **Escena oficial nueva desde `codosBanco` (2026-11-22).** La escena con cables (2000 + 3030) se tiende entera como W: 0 conexiones aparentes (antes 10 250) y ningún cable entra por el cuerpo (antes 1670). La usan B1–B14, B16, F1–F3 y S5, `npm run bench` (escenarios con cables), F1 de T23 y los `*-node.mjs`. **Un ABBA de un commit desde este contra uno anterior no compara la misma escena: se juzga con el criterio J-A** (`docs/plan-codosBanco.md`): B15 y S1–S4 con la regla de siempre (son el control); las filas con la escena, solo por su tope en A, y A − B informa.
 - **Desde T48 (2026-12-07), la carga previa va igualada por defecto en `probar-webview2.mjs`.** La 1.ª corrida (la fría) corre el ítem de B en los dos exes, y antes de cada corrida se fuerza la GC (2× `HeapProfiler.collectGarbage` y 1 s de espera). Se informa el heap usado antes de cada corrida. Un ABBA igualado no se compara con las filas de antes de T48: para eso hace falta `--sin-igualar`, que repite lo de antes. Con el mismo ítem en A y en B solo agrega la GC. Las filas mantienen nombre y sentido (`docs/plan-T48.md`).
 
+## Final de carrera conmutado en Node (fase 6c, T53) — 2026-12-10
+
+**Criterio escrito antes de medir** (`docs/plan-T53.md`, §5): `node tests/bench/simular-node.mjs --base=<worktree de e06924a>`, 3 procesos por lado en orden ABBAAB, 15 vueltas medidas (+5 sin medir), misma sesión. Por ítem, mediana de A ≤ B + máx(1 ms, 10 %); si uno no pasa, decide Bruno. PC, Node. Sin escena nueva (D-T53-2 A: B no conoce el tipo y el cálculo no cambia; solo la netlist toma NA/NC por polo).
+
+**Resultado: pasa los ocho en la 1.ª corrida.**
+
+| Ítem | A (por proceso) | B (por proceso) | Tope | |
+|---|---:|---:|---:|---|
+| S6n | 5,57 (5,51 \| 5,20 \| 6,66) | 5,45 (5,46 \| 5,19 \| 5,74) | 6,45 | pasa |
+| S8n | 8,58 (8,68 \| 8,28 \| 8,68) | 8,62 (8,71 \| 8,75 \| 8,46) | 9,62 | pasa |
+| Y1 | 9,34 (9,45 \| 9,34 \| 9,06) | 8,93 (9,21 \| 9,01 \| 8,87) | 9,93 | pasa |
+| Y2 | 8,89 (8,99 \| 8,76 \| 8,65) | 8,65 (8,62 \| 8,65 \| 8,94) | 9,65 | pasa |
+| Z1 | 10,93 (11,42 \| 11,31 \| 10,74) | 11,41 (11,41 \| 11,71 \| 11,17) | 12,55 | pasa |
+| Z2 | 15,57 (15,25 \| 17,17 \| 15,49) | 15,67 (15,43 \| 15,89 \| 15,72) | 17,24 | pasa |
+| W1 | 3,07 (3,07 \| 3,21 \| 3,05) | 3,27 (3,16 \| 3,68 \| 3,25) | 4,27 | pasa |
+| W2 | 6,04 (6,04 \| 6,13 \| 6,00) | 6,09 (6,05 \| 6,09 \| 6,17) | 7,09 | pasa |
+
+- `--brn`: los 13 `.brn` dan igual en A y en B.
+- La miniatura nueva suma una a P1 (54 en vez de 53) en «Probar la fase 6»: se ve en C1/C2, no se midió acá.
+
 ## Sensor alimentado en Node (fase 6c, T52) — 2026-12-09
 
 **Criterio escrito antes de medir** (`docs/plan-T52.md`, §4): `node tests/bench/simular-node.mjs --base=<worktree de d7923da>`, 3 procesos por lado en orden ABBAAB, 15 vueltas medidas (+5 sin medir), misma sesión. Por ítem, mediana de A ≤ B + máx(1 ms, 10 %); si uno no pasa, decide Bruno. PC, Node. Escena nueva W («sensores», `escenaSensores`): 200 celdas G → PNP (BN a L+, BU a M) → K1, con un NA de K1 a H1; 1000 + 1400 cables, 400 potenciales; cargas 200 → 600 al apretar los 200 B (igual en A y en B). W1 entrar, W2 apretar los 200 B.

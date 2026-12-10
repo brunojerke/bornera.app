@@ -23,7 +23,7 @@ const MARCA_ARRANQUE = "bornera:primer-cuadro-nitido";
 const MARCA_MONTADAS = "bornera:miniaturas-montadas";
 const CLAVE = "bornera.carpetas";
 const ORDEN = ["Fuentes", "Protección", "Maniobra", "Cargas", "Sensores", "Otros"];
-const CUENTAS = [10, 17, 9, 7, 9, 1];
+const CUENTAS = [10, 17, 9, 7, 10, 1]; // Sensores: 10 desde T53 (el final conmutado)
 /** Uno por carpeta, y cómo se coloca. */
 const UNO_POR_CARPETA = [
   ["Fuentes", "Fase (L)", "fuente.fase", "arrastrar"],
@@ -89,7 +89,7 @@ export default async function (p, comprobar, { cargar, url }) {
   await abrirTalCual();
   const inicio = await carpetas();
   comprobar("las 6 carpetas, en el orden del plan", JSON.stringify(inicio.map((c) => c.nombre)) === JSON.stringify(ORDEN), JSON.stringify(inicio.map((c) => c.nombre)));
-  comprobar("cada una con su cuenta (10, 17, 9, 7, 9, 1)", JSON.stringify(inicio.map((c) => c.cuenta)) === JSON.stringify(CUENTAS), JSON.stringify(inicio.map((c) => c.cuenta)));
+  comprobar("cada una con su cuenta (10, 17, 9, 7, 10, 1)", JSON.stringify(inicio.map((c) => c.cuenta)) === JSON.stringify(CUENTAS), JSON.stringify(inicio.map((c) => c.cuenta)));
   comprobar("la primera vez están todas cerradas", inicio.every((c) => !c.abierta));
   comprobar("al abrir la app no se monta ningún canvas (ajuste 4)", (await canvas()) === 0, String(await canvas()));
   comprobar(`los ${SIMBOLOS.length} ítems están (sin canvas)`, (await p.evaluar(`document.querySelectorAll('${PANEL} .item').length`)) === SIMBOLOS.length);
@@ -112,7 +112,7 @@ export default async function (p, comprobar, { cargar, url }) {
   await alternar("Sensores");
   await abrirTalCual();
   comprobar("al volver a abrir, Cargas y Sensores siguen abiertas", JSON.stringify(await abiertas()) === JSON.stringify(["Cargas", "Sensores"]), JSON.stringify(await abiertas()));
-  comprobar("y se montan solo sus canvas (7 + 9)", (await canvas()) === 16 && (await dibujados()) === 16, `${await canvas()} / ${await dibujados()}`);
+  comprobar("y se montan solo sus canvas (7 + 10)", (await canvas()) === 17 && (await dibujados()) === 17, `${await canvas()} / ${await dibujados()}`);
 
   // ── 4. Buscador ────────────────────────────────────────────────────────
   await buscar("k");
@@ -122,7 +122,7 @@ export default async function (p, comprobar, { cargar, url }) {
       JSON.stringify(await abiertas()) === JSON.stringify(["Maniobra"]),
     JSON.stringify([await visibles(), await abiertas()]),
   );
-  comprobar("buscando, los ítems de una carpeta abierta tienen su miniatura", (await dibujados()) === 16 + 9, String(await dibujados()));
+  comprobar("buscando, los ítems de una carpeta abierta tienen su miniatura", (await dibujados()) === 17 + 9, String(await dibujados()));
   await buscar("disyuntor");
   const disyuntor = await visibles();
   comprobar("«disyuntor» encuentra los diferenciales", ["Diferencial bipolar", "Diferencial tripolar", "Diferencial tetrapolar"].every((n) => disyuntor.includes(n)), JSON.stringify(disyuntor));
