@@ -6,7 +6,7 @@ Ideas anotadas por Bruno. No son tareas ni tienen plan: cuando una entra en una 
 - **Orden** (Bruno, 2026-11-27): 6a (cerrada) → biblioteca 2 (cerrada, 2026-11-28) → 6b → temporizadores → Automatización industrial → instrumentos y analógicos. Desde el 2026-11-28 (Bruno), 6c va entre 6b y temporizadores (`docs/plan-fase6b.md`).
 - **Orden nuevo** (Bruno, 2026-11-28 y 2026-12-03): 6b (cerrada, C4 2026-12-03) → fase Interfaz → 6c → temporizadores → Fluídica → Automatización industrial → instrumentos y analógicos. Las fases 7 (Exportación) y 8 (Distribución) siguen sin ubicar.
 - **Suma** (Bruno, 2026-12-05): «Dibujo y documentación» va entre temporizadores y Fluídica.
-- **6c** (Bruno, 2026-12-07): plan aprobado, `docs/plan-fase6c.md` (T48–T53, C1–C3); sale como `0.1.9` (D-6c-5 A).
+- **6c** (Bruno, 2026-12-07): plan aprobado, `docs/plan-fase6c.md` (T48–T53, C1–C3); sale como `0.1.9` (D-6c-5 A). **Cerrada el 2026-12-14**; sigue la tarea P2 (abajo) y después temporizadores.
 - Las fases 7 (Exportación) y 8 (Distribución) quedan sin ubicar.
 - Versiones (D12 de `docs/plan-fase6.md`, cambiada el 2026-11-27): `0.1.6` estable sale al cerrar 6a y 6b sale como `0.1.7`.
 
@@ -59,6 +59,11 @@ Lista única (C1 de la fase 6c, 2026-12-14): estas letras son las que valen; `do
 - **Causa:** sin investigar; puede ser ruido (los rangos se pisan: B 17,5–20,3, A 18,1–21,6). También cambió `src/editor/dibujoSimulacion.ts`.
 - **Cuándo:** sin fecha (Bruno, 2026-12-14).
 
+## S8: un pico aislado en la netbook (C2 de la 6c)
+- **Qué:** en la caliente 2, S8 dio un máx. de 71,8 ms (tope 50, admitido 55). Las otras dos, 32,4 y 32,0, y las frías, 33,0 / 34,3 / 34,2. Las medianas de 20 clics son iguales en las tres (28,3 / 28,7 / 29,4): un solo clic lento. Datos en `docs/bench.md` (C2 de la 6c).
+- **Causa:** sin investigar. Uno aislado se informa; si vuelve a aparecer en otra medición, investigarlo.
+- **Cuándo:** sin fecha (Bruno, 2026-12-14).
+
 ## P2 más lento en la netbook con la 0.1.7-alpha.1
 - **Qué:** la app tarda más en abrir (P2): 1226 ms contra 851,8 de 6a (+44 %). Aperturas: 1226 / 1248 / 877. En la PC bajó a 137,6 (6a: 159,4). Datos en `docs/bench.md` (fase 6b, C3).
 - **Causa:** sin investigar.
@@ -66,6 +71,7 @@ Lista única (C1 de la fase 6c, 2026-12-14): estas letras son las que valen; `do
 - **Estado (2026-12-06):** la fase Interfaz cerró (sale en 0.1.8). Queda la investigación de P2 en la netbook, como tarea aparte; fuera de las notas de la 0.1.8.
 - **6c (2026-12-07, D-6c-4 A):** solo el diagnóstico, dentro de C2 de `docs/plan-fase6c.md`; el arreglo, si hace falta, es tarea propia.
 - **Diagnóstico (2026-12-14, `docs/bench.md`):** 78 % de la diferencia con la PC está en «Página a JS bajado» (569 ms contra 52). No es el primer arranque, ni el perfil, ni el dibujo. Falta partir esa etapa por archivo; sospecha sin medir: los dos trozos grandes no se precargan.
+- **Tarea P2 (Bruno, 2026-12-14; sigue a la 6c):** bajar el JS al abrir tarda ~11 veces más en la netbook que en la PC (569,2 contra 52,5 ms), cuando el resto escala ~3. Medirlo archivo por archivo antes de tocar nada. Sospechas, todas sin medir: la precarga (`nodes/2` y el núcleo no están en los `modulepreload`), la descompresión de los archivos que Tauri lleva dentro del exe, el disco y Defender (la 3c se salteó). Base: el `.msi` de la 0.1.9-alpha.1, en su borrador. Fuera de las notas de la 0.1.9.
 
 ## Regulador de continua
 - **Qué:** el regulador de la lista original de la biblioteca 2 (fuentes y transformación); quedó afuera.
