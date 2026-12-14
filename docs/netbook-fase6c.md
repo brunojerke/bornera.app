@@ -112,4 +112,4 @@ Get-Process msedge -ErrorAction SilentlyContinue
 ## Resultados (2026-12-14, detalle en `docs/bench.md`)
 - **Fila 1:** pasa en la netbook y en la PC. S8 con un máx. aislado (71,8; admitido 55; mediana 32,4).
 - **Fila 3:** a, b y d hechas en las dos; b dice «SIN CAMBIOS» en las dos. c (Defender), salteada. P2: la demora está en bajar el JS.
-- **Falta que Bruno confirme:** fila 0 ☐ netbook ☐ PC · fila 2 ☐ · recientes, tema y letra de la 3b ☐
+- **A mano (Bruno), bien:** fila 0 en las dos, fila 2, y recientes, tema y letra de la 3b.

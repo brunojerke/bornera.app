@@ -38,4 +38,4 @@ D-C2-1 A (no ítem nuevo, que toca 3 `.svelte`); D-C2-2 A, script externo (no no
 - **Versión y hoja:** hechas. Tests 3652, check, `cargo test` 7 y humo 1921/1921.
 - **Push, tag y borrador (A y B):** hechos; sin publicar.
 - **Medido (2026-12-14, `bench.md`):** la fila 1 pasa (S8, un máx. aislado). P2: la causa es «Página a JS bajado» (78 %). Defender, salteado.
-- **Falta:** filas 0 y 2 y la 3b a mano (Bruno), y cerrar.
+- **C2 cerrada (2026-12-14):** filas 0 y 2 y la 3b, bien a mano (Bruno). Sigue C3.
