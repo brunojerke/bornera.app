@@ -32,3 +32,9 @@ Commit del plan → C2a → commit → versión → tests, check, cargo, humo �
 
 ## 6. Decisiones
 D-C2-1 A (no ítem nuevo, que toca 3 `.svelte`); D-C2-2 A, script externo (no nota en «Probar»); D-C2-3 A, grabador de Defender (no exclusión temporal).
+
+## 7. Avance
+- **C2a (2026-12-14, `3a7a613`):** el JS de arranque no crece (principal 262 451 → 261 532; para eso, las filas de S13 y S14 pasaron al trozo de «Probar», mismo texto). Escenas y conteos iguales (`bench.md`).
+- **Versión y hoja:** hechas. Tests 3652, check, `cargo test` 7 y humo 1921/1921.
+- **Script de P2:** `puerto` y `perfil-vacio` probados en la PC; `defender` (pide administrador) y `reinicio`, sin probar.
+- **Sigue la netbook.** Faltan push, tag y borrador, con autorización.
