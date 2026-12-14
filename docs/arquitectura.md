@@ -324,7 +324,7 @@ Carpetas separadas por responsabilidad, para que Claude Code trabaje en un módu
 │   │   ├── io/            formato .brn, migraciones, validación
 │   │   └── circuitos/     circuitos de referencia armados con comandos y su comparación por redes (solo los usan los tests)
 │   ├── render/            Renderer: canvas, svg, pdf
-│   ├── editor/            herramientas, selección, índice espacial; modo Simular (`simulacion.ts`) y su dibujo (`dibujoSimulacion.ts`); escenas del banco (`banco.ts`, `bancoMando.ts`, `bancoPotencia.ts`)
+│   ├── editor/            herramientas, selección, índice espacial; modo Simular (`simulacion.ts`) y su dibujo (`dibujoSimulacion.ts`); escenas del banco (`banco.ts`, `bancoMando.ts`, `bancoPotencia.ts`, `bancoSistemas.ts`)
 │   ├── ui/                paneles, barras, diálogos (Svelte)
 │   └── routes/            punto de entrada de SvelteKit (+page.svelte)
 ├── static/fuentes/       letra de la interfaz (IBM Plex Sans, woff2 sin modificar, OFL.txt)

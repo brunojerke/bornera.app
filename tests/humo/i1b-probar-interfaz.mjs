@@ -2,7 +2,8 @@
 // en `npm run dev` a 1024×600: está después de «Probar la fase 6b», la tabla
 // trae lo de la 6b en el mismo orden y al final S9, S10 (I2), S12 (I4b; S11a
 // y S11b, con letra, no entran en esta lista), S13 y S14 (I5b2, en el lienzo
-// real), y la hoja queda igual, con su vista y las reglas como estaban. Las líneas con «·» son lo medido (headless, por software): no se juzgan acá.
+// real), y desde C2 de la fase 6c Y1, Y2, Z1, Z2, W1 y W2;
+// y la hoja queda igual, con su vista y las reglas como estaban. Las líneas con «·» son lo medido (headless, por software): no se juzgan acá.
 
 import { isDeepStrictEqual } from "node:util";
 import { esperar } from "./cdp.mjs";
@@ -61,10 +62,10 @@ export default async function (p, comprobar) {
   comprobar("encabezado de la fase Interfaz con la versión, el lienzo y «sin disco»", /^Probar la fase Interfaz · Bornera \S+ · .* · lienzo 1366×768 fuera de pantalla · sin disco · \d+ s$/.test(encabezado), encabezado);
   const filas = texto
     .split(/\r?\n/)
-    .filter((l) => /^\| [BFSP]\d+ \|/.test(l))
+    .filter((l) => /^\| [BFSPYZW]\d+ \|/.test(l))
     .map((l) => l.split("|")[1].trim());
-  const esperadas = [...Array.from({ length: 16 }, (_, i) => `B${i + 1}`), "F1", "F2", "F3", "S1", "S2", "S3", "S4", "S5", "S6", "P1", "P2", "S7", "S8", "S9", "S10", "S12", "S13", "S14"];
-  comprobar("las filas, en el orden de «Probar la fase 6b» y al final S9, S10, S12, S13 y S14", isDeepStrictEqual([...new Set(filas)], esperadas), JSON.stringify([...new Set(filas)]));
+  const esperadas = [...Array.from({ length: 16 }, (_, i) => `B${i + 1}`), "F1", "F2", "F3", "S1", "S2", "S3", "S4", "S5", "S6", "P1", "P2", "S7", "S8", "S9", "S10", "S12", "S13", "S14", "Y1", "Y2", "Z1", "Z2", "W1", "W2"];
+  comprobar("las filas, en el orden de «Probar la fase 6b» y al final S9, S10, S12, S13, S14 y las de Y, Z y W", isDeepStrictEqual([...new Set(filas)], esperadas), JSON.stringify([...new Set(filas)]));
   const s9 = celdas(texto, "S").find((c) => c[0] === "S9") ?? [];
   comprobar(
     "S9 con el tope de la netbook (≤ 33 / 100 ms), 40 Pasos, lo medido y sin K",
@@ -99,6 +100,17 @@ export default async function (p, comprobar) {
   comprobar("S14 (barra de estado por cuadro): máx. ≤ 1 y pasa", s14[3] === "máx. ≤ 1" && /^\d+ \/ 1 por cuadro$/.test(s14[4] ?? "") && s14[5] === "pasa", JSON.stringify(s14));
   comprobar("la nota de S13 trae la escena de 2000 en el lienzo real", texto.includes("S13 y S14: en el lienzo real de ") && texto.includes("la escena de 2000 componentes"));
   info(`S13: ${s13[4]} (${s13[5]}) · S14: ${s14[4]}`);
+  const f6c = [...celdas(texto, "Y"), ...celdas(texto, "Z"), ...celdas(texto, "W")];
+  comprobar(
+    "Y1, Y2, Z1, Z2, W1 y W2 informan: mediana / máx. de 15, sin tope ni K",
+    f6c.length === 6 && f6c.every((c) => c[2] === "mediana / máx. de 15" && c[3] === "informa" && /^\d+,\d\d \/ \d+,\d\d ms$/.test(c[4] ?? "") && c[5] === "se anota" && c[6] === "—"),
+    JSON.stringify(f6c),
+  );
+  comprobar(
+    "la nota trae las tres escenas con los conteos de simular-node",
+    texto.includes("Y: 2000 componentes + 2800 cables, cargas 600 → 1000. Z: 1800 componentes + 4000 cables, motores girando 0 → 200. W: 1000 componentes + 1400 cables, cargas 200 → 600."),
+  );
+  info(f6c.map((c) => `${c[0]}: ${c[4]}`).join(" · "));
 
   // ── La hoja quedó igual ────────────────────────────────────────────────
   comprobar(

@@ -3,11 +3,13 @@
 
 import { describe, expect, it } from "vitest";
 import { textoFase4 } from "../../src/ui/fase4";
-import { filasS13, notasS13, type MuestrasS13 } from "../../src/ui/faseInterfaz";
+import { mediana } from "../../src/ui/diagnostico";
+import type { MuestrasS13 } from "../../src/ui/faseInterfaz";
+import { filasS13, notasS13 } from "../../src/ui/filasS13";
 import { filaS14, filasS, juzgarS13, TOPE_S13_PC, TOPE_S14_PC, traenS13 } from "./compararB.mjs";
 
 const m = (reglas: number[], estado: number[]): MuestrasS13 => ({ reglas, estado, dibujos: reglas.length, ancho: 776, alto: 478, componentes: 2000, cables: 1980 });
-const texto = (reglas: number[], estado: number[]) => textoFase4(filasS13(m(reglas, estado)), "Probar la fase Interfaz · prueba", notasS13(m(reglas, estado)));
+const texto = (reglas: number[], estado: number[]) => textoFase4(filasS13(m(reglas, estado), mediana), "Probar la fase Interfaz · prueba", notasS13(m(reglas, estado)));
 
 describe("S13 y S14 en la PC", () => {
   it("los topes fijados: 1 ms de mediana y 1 actualización por cuadro", () => {

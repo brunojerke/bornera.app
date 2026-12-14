@@ -3,7 +3,9 @@ import { bancoMando } from "../editor/bancoMando";
 import { Editor } from "../editor/editor";
 import { celdaK, textoFase4 } from "./fase4";
 import type { MuestraS4 } from "./fase5";
-import { CUADROS_S13, DISPAROS_S10, filasInterfaz, filasS10, filasS13, notasInterfaz, notasS10, notasS13, PASOS_S9, TOPES_INTERFAZ_NETBOOK, type MuestrasS13 } from "./faseInterfaz";
+import { mediana } from "./diagnostico";
+import { filasS13 as filas13, notasS13 } from "./filasS13";
+import { CUADROS_S13, DISPAROS_S10, filasInterfaz, filasS10, notasInterfaz, notasS10, PASOS_S9, TOPES_INTERFAZ_NETBOOK, type MuestrasS13 } from "./faseInterfaz";
 
 const escena = { componentes: 2000, cables: 2200, cadena: 100 };
 const m = (cuadro: number, gesto: number): MuestraS4 => ({ cuadro, gesto, cuadros: 3 });
@@ -65,6 +67,8 @@ describe("la escena de S9", () => {
     expect(movidos).toEqual(banco.cadena.bobinas);
   });
 });
+
+const filasS13 = (x: MuestrasS13) => filas13(x, mediana);
 
 describe("S13 y S14 (I5b2): reglas y barra de estado en la ventana real", () => {
   const m = (reglas: number[], estado: number[]): MuestrasS13 => ({ reglas, estado, dibujos: reglas.filter((x) => x > 0).length, ancho: 776, alto: 478, componentes: 2000, cables: 1980 });

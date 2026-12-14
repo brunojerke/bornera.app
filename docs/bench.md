@@ -21,6 +21,25 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - **Escena oficial nueva desde `codosBanco` (2026-11-22).** La escena con cables (2000 + 3030) se tiende entera como W: 0 conexiones aparentes (antes 10 250) y ningún cable entra por el cuerpo (antes 1670). La usan B1–B14, B16, F1–F3 y S5, `npm run bench` (escenarios con cables), F1 de T23 y los `*-node.mjs`. **Un ABBA de un commit desde este contra uno anterior no compara la misma escena: se juzga con el criterio J-A** (`docs/plan-codosBanco.md`): B15 y S1–S4 con la regla de siempre (son el control); las filas con la escena, solo por su tope en A, y A − B informa.
 - **Desde T48 (2026-12-07), la carga previa va igualada por defecto en `probar-webview2.mjs`.** La 1.ª corrida (la fría) corre el ítem de B en los dos exes, y antes de cada corrida se fuerza la GC (2× `HeapProfiler.collectGarbage` y 1 s de espera). Se informa el heap usado antes de cada corrida. Un ABBA igualado no se compara con las filas de antes de T48: para eso hace falta `--sin-igualar`, que repite lo de antes. Con el mismo ítem en A y en B solo agrega la GC. Las filas mantienen nombre y sentido (`docs/plan-T48.md`).
 
+## «Probar» con Y, Z y W: tamaño del JS y escenas (fase 6c, C2a) — 2026-12-14
+
+**Criterio escrito antes de medir** (`docs/plan-C2-fase6c.md`, ajustes 1 y 2 de Bruno): el JS principal no crece con C2a y `simular-node` da el mismo JSON y los mismos conteos de Y, Z y W. Si no, freno.
+
+**Resultado: pasa.** Build de `35f80e1` (antes) y del árbol de C2a (después), los dos con la versión 0.1.8, bytes sin comprimir:
+
+| Archivo de arranque | Antes | Después |
+|---|---:|---:|
+| `nodes/2` (la página: interfaz y banco) | 262 451 | 261 532 |
+| `chunks/TPI43Iq4` (núcleo y motor) | 288 747 | 288 747 |
+| los otros 8 | 86 690 | 86 690 |
+| Trozo nuevo, solo al correr «Probar» | — | 6 940 |
+
+- **Cómo no crece:** el primer intento sumaba ~600 bytes (el empaquetador partía el trozo del motor para compartirlo) y el segundo, 250 (el `import()` y sumar las filas). El trozo recibe el motor como argumento y se llevó las filas de S13 y S14 (`filasS13.ts`, mismo texto): el principal baja 919 bytes. Un test cuida que el trozo no importe nada compartido.
+- **En el exe (WebView2 158, perfil temporal):** al abrir bajan los 10 archivos de siempre; el trozo, recién con «Probar».
+- **Escenas:** JSON idéntico byte a byte (SHA-256 en `bancoSistemas.test.ts`) y los mismos conteos: Y 2000 + 2800, cargas 600 → 1000; Z 1800 + 4000, giros 0 → 200; W 1000 + 1400, cargas 200 → 600.
+- **`simular-node` carga las escenas con Vite, no con un `import` de Node:** cargar un `.ts` con Node sube S8n, Y2, Z2 y W2 cerca de 10 % en todo el proceso (3 rondas intercaladas). Con Vite, igual que antes (Y2 8,9–9,0 contra 8,9–9,1; Z2 16,1–16,4 contra 16,3–16,8).
+- **«Probar» en la PC (una apertura, informa; mediana fría / caliente, ms):** Y1 6,20 / 6,50; Y2 8,70 / 8,50; Z1 7,00 / 6,80; Z2 15,30 / 15,20; W1 2,40 / 2,30; W2 5,80 / 5,60. No son los de Node (otro motor de JS y otra versión).
+
 ## Cierre de la fase 6c (C1): ABBA final contra 0.1.8 — 2026-12-14
 
 **Criterio escrito antes de medir** (`docs/plan-C1-fase6c.md`, §3; B en D-C1-2 y D-C1-3, con los ajustes de Bruno). A = `c3d85f0`; B = `v0.1.8` (`7656c80`) en un worktree. Exes `bornera-c1-a-c3d85f0.exe` y `bornera-c1-b-v0.1.8.exe`, con `0.1.8-c1ca.0` y `0.1.8-c1cb.0` solo durante el build. Misma sesión, Node 12:11 y WebView2 (158) 12:12–12:22. PC preparada por Bruno; el modo de energía no se verificó por comando.

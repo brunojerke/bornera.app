@@ -10,7 +10,7 @@
 //     cada uno (ajuste 1 de T50).
 // Con `-- --capturas=CARPETA` guarda las capturas.
 
-import { escenaTrifasica } from "../bench/simular-node.mjs";
+import { escenaTrifasica } from "../../src/editor/bancoSistemas.ts";
 import { esperar } from "./cdp.mjs";
 
 export const nombre = "T50: salidas condicionadas";
