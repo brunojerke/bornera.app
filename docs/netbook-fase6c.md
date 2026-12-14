@@ -54,9 +54,9 @@ Textos: 1 ☐ `netbook1-fria.txt` ☐ `netbook1-caliente.txt` · 2 ☐ ☐ · 3 
 
 | # | Qué mide | Mediana (ms) | N/PC | Revisar |
 |---|---|---|---|---|
-| Y1 / Y2 | «Sistemas»: entrar / 200 S1 | | | ☐ / ☐ |
-| Z1 / Z2 | «Trifásica»: entrar / 200 S1 | | | ☐ / ☐ |
-| W1 / W2 | «Sensores»: entrar / 200 B | | | ☐ / ☐ |
+| Y1 / Y2 | «Sistemas»: entrar / 200 S1 | 18,0 / 31,7 | 3,0 / 3,7 | ☒ / ☒ |
+| Z1 / Z2 | «Trifásica»: entrar / 200 S1 | 21,8 / 52,9 | 3,2 / 3,7 | ☒ / ☒ |
+| W1 / W2 | «Sensores»: entrar / 200 B | 7,0 / 21,6 | 3,0 / 3,8 | ☐ / ☒ |
 
 ## Fila 2. `sistemas.brn`
 Abrir `sistemas.brn` y **F5**.
@@ -109,5 +109,7 @@ Get-Process msedge -ErrorAction SilentlyContinue
 2. Fila 1 como `pc1-fria.txt` … `pc3-caliente.txt`, en `C:\Users\jerke\Downloads\fase6c-pc\`. Copiar ahí `p2-arranque.ps1` y hacer la fila 3 desde esa carpeta (`cd`), con `-Equipo pc`.
 3. Copiar `fase6c-netbook` a `C:\Users\jerke\Downloads\` y pasarme las dos carpetas.
 
-## Resultados
-Fila 0 ☐ netbook ☐ PC · Fila 2 ☐ · Fila 3 ☐ a ☐ b ☐ c ☐ d · Sorpresas: ______________________
+## Resultados (2026-12-14, detalle en `docs/bench.md`)
+- **Fila 1:** pasa en la netbook y en la PC. S8 con un máx. aislado (71,8; admitido 55; mediana 32,4).
+- **Fila 3:** a, b y d hechas en las dos; b dice «SIN CAMBIOS» en las dos. c (Defender), salteada. P2: la demora está en bajar el JS.
+- **Falta que Bruno confirme:** fila 0 ☐ netbook ☐ PC · fila 2 ☐ · recientes, tema y letra de la 3b ☐

@@ -21,6 +21,67 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - **Escena oficial nueva desde `codosBanco` (2026-11-22).** La escena con cables (2000 + 3030) se tiende entera como W: 0 conexiones aparentes (antes 10 250) y ningún cable entra por el cuerpo (antes 1670). La usan B1–B14, B16, F1–F3 y S5, `npm run bench` (escenarios con cables), F1 de T23 y los `*-node.mjs`. **Un ABBA de un commit desde este contra uno anterior no compara la misma escena: se juzga con el criterio J-A** (`docs/plan-codosBanco.md`): B15 y S1–S4 con la regla de siempre (son el control); las filas con la escena, solo por su tope en A, y A − B informa.
 - **Desde T48 (2026-12-07), la carga previa va igualada por defecto en `probar-webview2.mjs`.** La 1.ª corrida (la fría) corre el ítem de B en los dos exes, y antes de cada corrida se fuerza la GC (2× `HeapProfiler.collectGarbage` y 1 s de espera). Se informa el heap usado antes de cada corrida. Un ABBA igualado no se compara con las filas de antes de T48: para eso hace falta `--sin-igualar`, que repite lo de antes. Con el mismo ítem en A y en B solo agrega la GC. Las filas mantienen nombre y sentido (`docs/plan-T48.md`).
 
+## Netbook de la fase 6c (C2): 0.1.9-alpha.1 y P2 por etapas — 2026-12-14
+
+**Criterio escrito antes de medir** (`docs/netbook-fase6c.md`): mediana de las 3 calientes ≤ tope; el máx. ≤ máx. admitido va aparte (uno aislado se informa; dos, no pasa). Y, Z y W informan, con «revisar» sobre 16,7 ms. P2: la causa es la etapa con más de la mitad de la diferencia; si ninguna, «repartido».
+
+**Cómo se midió (Bruno):** el mismo `.msi` del borrador en las dos máquinas. Netbook 15:38–15:53, sin reiniciar desde hacía 8 días; PC 17:06–17:18. Edge 158 en las dos, «con disco».
+
+**Resultado de la fila 1: pasa.** Las medianas pasan todas; **S8 tiene un máx. aislado** en la caliente 2 (71,8; admitido 55). Todo en ms.
+
+| # | Netbook cal. 1 / 2 / 3 | Mediana | Tope (máx.) | Interfaz C1 | PC, mediana |
+|---|---|---|---|---|---|
+| S6 | 85,9 / 90,3 / 93,0 | **90,3** | 300 (330) | 94,6 | 17,5 |
+| P1 | 1,8 / 1,9 / 9,1 | **1,9** | 50 (55) | 1,7 | 0,6 |
+| S7 mediana / máx. | 0,6/0,7 · 0,7/1,2 · 0,6/1,2 | **0,6 / 1,2** | 5 / 16 | 0,6 / 1,2 | 0,3 / 0,4 |
+| S8 | 32,4 / **71,8** / 32,0 | **32,4** | 50 (55) | 34,5 | 8,6 |
+| S9 cuadro / gesto | 7,1/20,7 · 7,7/22,9 · 7,3/26,9 | **7,3 / 22,9** | 33 / 100 | 6,9 / 21,6 | 3,1 / 3,4 |
+| S10 | 3,5 / 3,9 / 3,7 | **3,7** | 33 (36,3) | 3,3 | 1,5 |
+| S11a | 211,9 / 214,2 / 221,5 | **214,2** | 1000 (1100) | 200,1 | 51,6 |
+| S11b | 119,8 / 133,1 / 130,0 | **130,0** | 300 (330) | 117,0 | 24,8 |
+| S12 | 101,6 / 67,7 / 71,7 | **71,7** | 300 (330) | 65,2 | 13,1 |
+| S13 mediana (máx. informa) | 0,30 (1,6) / 0,30 (1,5) / 0,30 (1,7) | **0,30** | 5,5 | 0,30 | 0,10 |
+| S14 | 1 / 1 / 1 | **1** | ≤ 1 | 1 | 1 |
+| S1 (informa) | 104,3 / 120,2 / 116,9 | 116,9 | 300 | 112,1 | 18,9 |
+
+- **S8:** las medianas de 20 clics son iguales en las tres (28,3 / 28,7 / 29,4): un solo clic lento, y sin repetirse en las frías (33,0 / 34,3 / 34,2).
+- **S2–S5 y F pasan** en las seis corridas. **B pasa por la mediana**; B12 4,0 / 3,6 / 4,4 (mediana 4,0; tope 4,5) y falla en las tres frías (5,4 / 4,6 / 5,0), que informan. **B10 informa:** 120,2 / 135,9 / 134,6 (tope viejo 62,5; Interfaz C1 116,3).
+- **Netlist de S12 (informa, máx.):** netbook 16,6 / 8,5 / 9,5; PC 3,5 / 5,4 / 3,4.
+- **La PC pasa todo:** 34 de 34 en las seis corridas, y los topes de la PC.
+
+**Y, Z y W (informan; mediana de las medianas de las 3 calientes):**
+
+| Fila | Netbook | PC | N/PC | > 16,7 |
+|---|---:|---:|---:|---|
+| Y1 | 18,0 | 6,0 | 3,0 | revisar |
+| Y2 | 31,7 | 8,5 | 3,7 | revisar |
+| Z1 | 21,8 | 6,8 | 3,2 | revisar |
+| Z2 | 52,9 | 14,4 | 3,7 | revisar |
+| W1 | 7,0 | 2,3 | 3,0 | — |
+| W2 | 21,6 | 5,7 | 3,8 | revisar |
+
+Y2, Z2 y W2 son **200 clics seguidos**: por clic, 0,16 / 0,26 / 0,11 ms en la netbook. Y1 y Z1 son una entrada a Simular (1–2 cuadros, una vez). El cociente es el de siempre entre las dos máquinas (S6 5,2; S8 3,8).
+
+### P2 por etapas
+`p2-arranque.ps1`; medianas en ms. «Seguidas» y «fría», de 3 reinicios (3 + 9 aperturas por máquina).
+
+| Etapa | Netbook fría | Netbook seguidas | PC seguidas | N/PC | Parte de la diferencia de P2 |
+|---|---:|---:|---:|---:|---:|
+| Proceso a página (antes de P2) | 1125,8 | 987,6 | 312,8 | 3,2 | — |
+| **Página a JS bajado** | 618,7 | **569,2** | 52,5 | **10,8** | **78 %** |
+| JS a configuración | 84,7 | 88,6 | 25,9 | 3,4 | 9 % |
+| Configuración a nítido | 134,4 | 132,2 | 41,5 | 3,2 | 14 % |
+| **P2** | 836,1 | 785,4 | 120,0 | 6,5 | |
+| Total desde lanzar | 1973,6 | 1776,1 | 433,2 | 4,1 | |
+
+- **Causa según el criterio: «Página a JS bajado».** Es 10,8 veces más lenta que en la PC, cuando las otras etapas van 3,2–3,4, lo mismo que el motor. También es la que varía (491–852 en las seguidas): explica los saltos de P2 entre aperturas.
+- **No es el primer arranque tras reiniciar:** fría − seguidas = 51 ms, dentro de la variación (752–1075).
+- **No es el perfil:** vacío 894,0 contra 1033,3 con el real, en la misma tanda.
+- **No es el dibujo** ni la lectura de la configuración: las dos últimas etapas escalan como la CPU.
+- **Puerto de depuración:** netbook 1033,3 con él contra 956,5 sin él (1025,5 / 613,1 / 956,5), **+8,0 %**: pasa de 5 %, pero la variación entre aperturas es mucho mayor y no se puede atribuir al puerto. PC 125,9 contra 120,2 (+4,7 %).
+- **Sin saber:** qué parte de esa etapa es el HTML, la espera o la lectura de cada archivo; el script lee el HTML pero no lo muestra. **Sospecha, sin medir:** los dos trozos grandes (`nodes/2`, 262 KB, y el núcleo, 289 KB) no están entre los `modulepreload` de `index.html`, así que se piden recién cuando corre `app.js`.
+- **Otras:** Defender no se midió (Bruno salteó la 3c). Antes de la página hay ~1 s en la netbook que P2 no cuenta. El intento de las 16:40 falló sin leer la página («En 60 s…»); causa sin confirmar (¿PowerShell como administrador?). No hay datos de esa corrida.
+
 ## «Probar» con Y, Z y W: tamaño del JS y escenas (fase 6c, C2a) — 2026-12-14
 
 **Criterio escrito antes de medir** (`docs/plan-C2-fase6c.md`, ajustes 1 y 2 de Bruno): el JS principal no crece con C2a y `simular-node` da el mismo JSON y los mismos conteos de Y, Z y W. Si no, freno.

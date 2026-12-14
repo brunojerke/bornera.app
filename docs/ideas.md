@@ -65,6 +65,7 @@ Lista única (C1 de la fase 6c, 2026-12-14): estas letras son las que valen; `do
 - **Cuándo:** después de la fase Interfaz (Bruno, 2026-12-03); en Interfaz, P2 de la netbook se mide al principio y al final, solo informa, para separar su efecto del de la 6b.
 - **Estado (2026-12-06):** la fase Interfaz cerró (sale en 0.1.8). Queda la investigación de P2 en la netbook, como tarea aparte; fuera de las notas de la 0.1.8.
 - **6c (2026-12-07, D-6c-4 A):** solo el diagnóstico, dentro de C2 de `docs/plan-fase6c.md`; el arreglo, si hace falta, es tarea propia.
+- **Diagnóstico (2026-12-14, `docs/bench.md`):** 78 % de la diferencia con la PC está en «Página a JS bajado» (569 ms contra 52). No es el primer arranque, ni el perfil, ni el dibujo. Falta partir esa etapa por archivo; sospecha sin medir: los dos trozos grandes no se precargan.
 
 ## Regulador de continua
 - **Qué:** el regulador de la lista original de la biblioteca 2 (fuentes y transformación); quedó afuera.

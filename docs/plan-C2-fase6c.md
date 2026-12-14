@@ -36,5 +36,6 @@ D-C2-1 A (no ítem nuevo, que toca 3 `.svelte`); D-C2-2 A, script externo (no no
 ## 7. Avance
 - **C2a (2026-12-14, `3a7a613`):** el JS de arranque no crece (principal 262 451 → 261 532; para eso, las filas de S13 y S14 pasaron al trozo de «Probar», mismo texto). Escenas y conteos iguales (`bench.md`).
 - **Versión y hoja:** hechas. Tests 3652, check, `cargo test` 7 y humo 1921/1921.
-- **Script de P2:** `puerto` y `perfil-vacio` probados en la PC; `defender` (pide administrador) y `reinicio`, sin probar.
-- **Sigue la netbook.** Faltan push, tag y borrador, con autorización.
+- **Push, tag y borrador (A y B):** hechos; sin publicar.
+- **Medido (2026-12-14, `bench.md`):** la fila 1 pasa (S8, un máx. aislado). P2: la causa es «Página a JS bajado» (78 %). Defender, salteado.
+- **Falta:** filas 0 y 2 y la 3b a mano (Bruno), y cerrar.
