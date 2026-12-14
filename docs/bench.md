@@ -21,6 +21,62 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - **Escena oficial nueva desde `codosBanco` (2026-11-22).** La escena con cables (2000 + 3030) se tiende entera como W: 0 conexiones aparentes (antes 10 250) y ningún cable entra por el cuerpo (antes 1670). La usan B1–B14, B16, F1–F3 y S5, `npm run bench` (escenarios con cables), F1 de T23 y los `*-node.mjs`. **Un ABBA de un commit desde este contra uno anterior no compara la misma escena: se juzga con el criterio J-A** (`docs/plan-codosBanco.md`): B15 y S1–S4 con la regla de siempre (son el control); las filas con la escena, solo por su tope en A, y A − B informa.
 - **Desde T48 (2026-12-07), la carga previa va igualada por defecto en `probar-webview2.mjs`.** La 1.ª corrida (la fría) corre el ítem de B en los dos exes, y antes de cada corrida se fuerza la GC (2× `HeapProfiler.collectGarbage` y 1 s de espera). Se informa el heap usado antes de cada corrida. Un ABBA igualado no se compara con las filas de antes de T48: para eso hace falta `--sin-igualar`, que repite lo de antes. Con el mismo ítem en A y en B solo agrega la GC. Las filas mantienen nombre y sentido (`docs/plan-T48.md`).
 
+## Cierre de la fase 6c (C1): ABBA final contra 0.1.8 — 2026-12-14
+
+**Criterio escrito antes de medir** (`docs/plan-C1-fase6c.md`, §3; B en D-C1-2 y D-C1-3, con los ajustes de Bruno). A = `c3d85f0`; B = `v0.1.8` (`7656c80`) en un worktree. Exes `bornera-c1-a-c3d85f0.exe` y `bornera-c1-b-v0.1.8.exe`, con `0.1.8-c1ca.0` y `0.1.8-c1cb.0` solo durante el build. Misma sesión, Node 12:11 y WebView2 (158) 12:12–12:22. PC preparada por Bruno; el modo de energía no se verificó por comando.
+
+**Resultado: B15 máx. no pasa (7,4 vs 6,1, tope 7,1): ruido con dato** (Bruno, opción A, sin repetir). Todo lo demás pasa.
+
+**Node** (`simular-node --base`, 3 procesos por lado, 15 vueltas + 5 sin medir). S6n y S8n: A ≤ B + máx(1 ms, 10 %). Y1, Y2, Z1 y W1: A − B ≤ suma de T49–T53 + 1 ms. Z2 y W2 informan (causa conocida).
+
+| Ítem | A (por proceso) | B (por proceso) | A − B | Tope de A − B | |
+|---|---:|---:|---:|---:|---|
+| S6n | 5,57 (5,19 \| 5,36 \| 5,95) | 6,76 (7,02 \| 6,81 \| 5,78) | −1,19 | 1,00 | pasa |
+| S8n | 8,51 (8,42 \| 8,51 \| 8,59) | 8,52 (8,65 \| 8,45 \| 8,52) | −0,01 | 1,00 | pasa |
+| Y1 | 8,91 (9,09 \| 8,67 \| 9,50) | 7,58 (7,46 \| 6,79 \| 8,93) | +1,33 | 2,22 | pasa |
+| Y2 | 8,79 (8,79 \| 8,82 \| 8,74) | 8,18 (7,95 \| 8,43 \| 8,02) | +0,61 | 1,44 | pasa |
+| Z1 | 11,01 (10,92 \| 10,62 \| 12,07) | 10,57 (11,11 \| 10,36 \| 10,39) | +0,44 | 1,29 | pasa |
+| W1 | 3,26 (3,26 \| 3,72 \| 3,10) | 3,06 (2,87 \| 2,79 \| 3,61) | +0,20 | 0,76 | pasa |
+| Z2 | 15,90 (15,90 \| 15,99 \| 15,46) | 11,15 (10,99 \| 11,13 \| 11,24) | +4,75 | — | informa |
+| W2 | 6,01 (6,05 \| 5,94 \| 6,01) | 5,10 (4,95 \| 5,37 \| 5,04) | +0,91 | — | informa |
+
+El script marca Y1 y Z2 «NO PASA» con su regla general (B + máx(1 ms, 10 %)); deciden los topes de arriba.
+
+**WebView2** (`--interfaz --base-interfaz`, igualado, 3 bloques). Controles B15 y S1–S4: A ≤ B + máx(1 ms, 10 %); el resto, solo tope en A.
+
+| Fila | B (0.1.8) | A (C1) | Límite o tope | |
+|---|---:|---:|---:|---|
+| **B15 máx.** (control) | 6,1 | 7,4 | 7,1 | **no pasa: ruido con dato** |
+| B15 lentos (control) | 0 | 0 | ±1 | pasa |
+| S1 (control) | 18,05 | 19,80 | 19,86 | pasa, por 0,06 ms |
+| S2 mediana / máx. (control) | 0,2 / 0,3 | 0,2 / 0,3 | 1,2 / 1,4 | pasa |
+| S3 (control) | 3,2 | 3,2 | 4,2 | pasa |
+| S4 cuadro / gesto (control) | 2,1 / 2,4 | 2,0 / 2,3 | 3,1 / 3,4 | pasa |
+| B1 1.º / 2.º (2.º informa) | 50,7 / 51,3 | 50,2 / 53,0 | 150 / 300 | pasa |
+| B2 1.º / 2.º (2.º informa) | 9,5 / 9,9 | 9,6 / 9,9 | 40 / 80 | pasa |
+| B10 | 21,5 | 21,4 | 25 | pasa |
+| S5 | 48,9 | 46,9 | 100,0 | pasa |
+| S6 | 17,4 | 17,3 | 54,5 | pasa |
+| S8 | 9,2 | 9,1 | 16,7 | pasa (191 candidatas) |
+| S11a / S11b | 52,3 / 25,2 | 51,4 / 25,0 | 181,8 / 54,5 | pasa |
+| S12 | 13,9 | 14,8 | 54,5 y 1,5 × S6 (26,0) | pasa |
+| P1, todas | 0,5 (53) | 0,5 (54) | — | 54 / 53 miniaturas |
+| P1 por miniatura | 0,009 | 0,009 | B + 1 ms | pasa |
+| P2 | 146,3 | 140,9 | — | informa |
+
+- El resto también pasa: B3–B9, B11–B14 y B16 bajo su tope (0 lentos); S7 0,3 / 0,4, S9 3,3 / 3,5, S10 1,6, S13 0,1, S14 1; F1 ≤ 3,2, F2 ≤ 67,8, F3 ≤ 82,7 ms. A − B de las demás B: «igual» con D6b-C.
+- **B15 máx. (encuadrar con F, 500), las 12 calientes y las 12 frías, por apertura:**
+
+| | Frías | Mediana | Calientes | Mediana |
+|---|---|---:|---|---:|
+| B (0.1.8; aperturas 2, 3, 6, 7, 10, 11) | 5,9 · 6,0 · 5,9 · 5,9 · 5,9 · 5,9 | 5,9 | 6,1 · 6,1 · 6,1 · 6,1 · 8,2 · 8,8 | 6,1 |
+| A (C1; aperturas 1, 4, 5, 8, 9, 12) | 5,8 · 5,8 · 6,1 · 6,0 · 5,9 · 6,1 | 5,95 | 5,7 · 8,8 · 6,0 · 8,9 · 6,0 · 9,2 | 7,4 |
+
+- **Por qué «ruido con dato»:** el máximo cae en dos grupos en los dos exes, cerca de 6 y de 9 ms (en el alto, 3 de 6 en A y 2 de 6 en B), y la mediana queda entre los dos. Las frías son iguales. Entre `v0.1.8` y `c3d85f0` no cambió código de `src/render` ni de `src/ui` (solo tests). **Antecedente (T48, AA con el mismo exe):** sin igualar, B15 máx. 5,9 / 5,7; igualado, 8,9 / 9,1, en A y en B, con las frías en 5,6–6,6. La causa de los dos grupos no se conoce. Pendiente en `docs/ideas.md`: cómo se juzga B15 con el banco igualado.
+- **S1, desglose (mediana por parte, B → A):** R4 0,70 → 0,75; netlist 3,00 → 3,05; iniciar 1,35 → 1,30; cuadro 13,50 → 14,55. Calientes: B 17,6 · 17,5 · 18,1 · 18,0 · 20,3 · 19,5; A 20,2 · 18,7 · 18,1 · 21,6 · 20,8 · 19,4. Sube el dibujo del cuadro, con `src/render` igual: sin causa, pendiente en `docs/ideas.md`.
+- Heap tras la GC: 3,4 MB antes de la fría en los dos; 8,4 (A) y 8,3 (B) antes de la caliente. Aperturas de 51–52 s, salvo la 1.ª (A, 75 s).
+- `--brn` contra 0.1.8 (antes de sumar `sistemas.brn`): de los 13, solo `biblioteca2` da distinto.
+
 ## Final de carrera conmutado en Node (fase 6c, T53) — 2026-12-10
 
 **Criterio escrito antes de medir** (`docs/plan-T53.md`, §5): `node tests/bench/simular-node.mjs --base=<worktree de e06924a>`, 3 procesos por lado en orden ABBAAB, 15 vueltas medidas (+5 sin medir), misma sesión. Por ítem, mediana de A ≤ B + máx(1 ms, 10 %); si uno no pasa, decide Bruno. PC, Node. Sin escena nueva (D-T53-2 A: B no conoce el tipo y el cálculo no cambia; solo la netlist toma NA/NC por polo).

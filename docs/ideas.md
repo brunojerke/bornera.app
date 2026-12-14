@@ -49,6 +49,16 @@ Lista única (C1 de la fase 6c, 2026-12-14): estas letras son las que valen; `do
 - **Pendiente del banco (C1 de la fase Interfaz, 2026-12-06; tarea aparte, no ahora):** «Probar: que A y B lleguen a B1–B16 con la misma carga previa y GC forzadas o marcadas (como `r11-tramos-node`)». En el ABBA contra 0.1.7, B1 2.º y B16 por gesto subieron solo en WebView2; Node y Chrome headless dan igual (`docs/bench.md`, C1). Causa supuesta, no probada: la carga previa de S9–S14 y la GC, no el código (como en I2 e I5c). Fuera de las notas de la 0.1.8. **Entra en 6c como T48** (D-6c-3 A, `docs/plan-fase6c.md`).
 - **T48 cerrada (2026-12-07): causa supuesta con indicio (AA T48).** AA con el mismo exe (`f34b39b`). Sin igualar (M1), B1 2.º sube (50,9 → 59,2) y B16 no (9,1 → 9,0). Igualada (M2: fría común y GC forzada), todo igual (B1 2.º 54,3 → 52,9). Para B16 no hay indicio. Desde T48 el banco va igualado por defecto (`docs/bench.md`, T48). Queda abierto el ruido de B1 2.º en sí: con la carga igualada, el rango sigue en 46,8–62,0 en los dos exes.
 
+## Cómo juzgar B15 con el banco igualado
+- **Qué:** revisar cómo se juzga B15 máx. (encuadrar con F, 500) con el banco igualado: cae en dos grupos, cerca de 6 y de 9 ms, en los dos exes, y la mediana de 6 calientes salta de uno al otro. En C1 de la 6c no pasó (7,4 contra 6,1, tope 7,1): «ruido con dato». En T48, igualado, dio ~9 con el mismo exe en los dos lados; las frías siguen en ~6. Datos en `docs/bench.md` (C1 de la 6c y T48).
+- **Causa:** sin investigar. B15 es control: mientras tanto, un «no pasa» suyo no dice si hay regresión.
+- **Cuándo:** sin fecha (Bruno, 2026-12-14).
+
+## S1: el dibujo del cuadro subió en la 6c
+- **Qué:** en el ABBA de C1 de la 6c, S1 pasó por 0,06 ms (18,05 → 19,80, límite 19,86) y lo que sube es el dibujo del cuadro, 13,5 → 14,6 ms, con `src/render` igual; netlist e iniciar no suben. Investigar si viene de la biblioteca (54 símbolos, campos nuevos en las definiciones).
+- **Causa:** sin investigar; puede ser ruido (los rangos se pisan: B 17,5–20,3, A 18,1–21,6). También cambió `src/editor/dibujoSimulacion.ts`.
+- **Cuándo:** sin fecha (Bruno, 2026-12-14).
+
 ## P2 más lento en la netbook con la 0.1.7-alpha.1
 - **Qué:** la app tarda más en abrir (P2): 1226 ms contra 851,8 de 6a (+44 %). Aperturas: 1226 / 1248 / 877. En la PC bajó a 137,6 (6a: 159,4). Datos en `docs/bench.md` (fase 6b, C3).
 - **Causa:** sin investigar.

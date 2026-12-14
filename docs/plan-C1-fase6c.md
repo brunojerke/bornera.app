@@ -31,3 +31,5 @@ Base `bfb24de`. **Aprobado por Bruno el 2026-12-14:** B en D-C1-1, 2 y 3, y 6 aj
 
 ## 5. Avance
 - **Pasos 1 a 3 (2026-12-14):** hechos. Tests 3642, check, `cargo test` y humo 1919/1919. `--brn` contra 0.1.8: solo `biblioteca2`. A mano (Bruno), a, b, d y h pasan; su `sistemas-mano.brn`, misma partición (19 redes, 42 bornes).
+- **ABBA (2026-12-14, `bench.md`):** Node pasa. WebView2 pasa salvo B15 máx. (7,4 contra 6,1, tope 7,1): ruido con dato (Bruno, opción A, sin repetir). S1 pasó por 0,06 ms. Los dos, en `ideas.md`.
+- **C1 cerrada.** Sigue C2.
