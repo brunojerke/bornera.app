@@ -50,7 +50,7 @@ Una por sesión; cierran con `bornera-cierre`, humo `tNN-*.mjs`, oráculo y azar
 
 ## 5. Formato y release
 - `.brn` sin cambio de formato: sistema y corriente son de la definición; el estado del sensor no va al `.brn`. Solo suma el tipo `mando.final_conmutado`.
-- **Notas 0.1.9:** (a) «un .brn con el final conmutado cableado no abre en 0.1.8 ("no está en la biblioteca y tiene cables en sus bornes"); sin cables abre con "?"»; (b) «cambia Simular: una carga entre fuentes distintas no enciende, un cable entre dos fuentes las une como referencia (antes, corto), el secundario sigue al primario, el PNP y el M de continua solo andan con continua y el sensor conmuta solo alimentado; un .brn que encendía puede no hacerlo»; (c) «corrige la nota (c) de 0.1.7».
+- **Notas 0.1.9:** lista única en `docs/ideas.md`, «Notas para la release 0.1.9» (C1, 2026-12-14): (a) final conmutado, no abre en 0.1.8; (b) sistemas y unión; (c) secundario y primario trifásico; (d) AC/DC; (e) sensor alimentado; (f) corrige la (c) de 0.1.7.
 
 ## 6. Decisiones (Bruno, 2026-12-07)
 | # | Elegida | Descartada |

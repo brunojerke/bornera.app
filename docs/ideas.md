@@ -25,17 +25,14 @@ De `docs/plan-fase6b.md` (ajuste 5 de Bruno, 2026-11-28):
 **Verificación de (d) y (a) (C1 de 6b, 2026-11-29):** `desempaquetar` + `deserializar` de `v0.1.6`, en un worktree temporal (test temporal, sin commit). `inversion-fases.brn`: no abre («el símbolo «rele.contacto_na» de «c3» no está en la biblioteca y tiene cables en sus bornes»; lo mismo para «rele.fases» de «c23»). `inversion-corto.brn` e `inversion-potencia.brn`: abren sin avisos. `biblioteca2.brn`: no abre (el mismo mensaje para transformador.monofasico, sensor.inductivo, sensor.presostato_nc, valvula.monoestable, fuente.continua y motor.continua): **(a) verificada**. Relé de sobrecorriente, sintético (F2 de `inversion-potencia` con `proteccion.sobrecorriente`): no abre, el mismo mensaje. Sin `.brn` real con él.
 
 ## Notas para la release 0.1.9
-De T50 (Bruno, 2026-12-09):
-- (a) «secundario sin primario conectado ahora queda sin tensión» (el de un trafo y la salida de la conmutada; la continua y la variable siguen siempre con tensión). Un `.brn` con un trafo de primario suelto simula distinto que en 0.1.8; los 13 `.brn` del repo dan lo mismo.
+Lista única (C1 de la fase 6c, 2026-12-14): estas letras son las que valen; `docs/plan-fase6c.md` §5 las cita. De los 13 `.brn` del repo anteriores a C1, solo `biblioteca2` simula distinto que en 0.1.8.
 
-De T51 (Bruno, 2026-12-09):
-- (b) «el PNP y el motor de continua solo andan con continua: con alterna no encienden y avisan ("B1 es de continua: no anda con alterna"); un mono o variac alimentado desde una G deja de dar tensión». Un `.brn` así simula distinto que en 0.1.8; de los 13 del repo cambia solo `biblioteca2` (B1 en T1 no enciende y avisa; hasta T52 conmuta igual).
-
-De T52 (2026-12-09):
-- (c) «el sensor PNP conmuta solo alimentado: BN en el + y BU en el − de una fuente con tensión (de continua). Accionado sin alimentación queda abierto, con contorno a rayas, y avisa "B1 no conmuta: sin alimentación" (en alterna, el aviso de T51)». Un `.brn` con un PNP sin BU, al revés o en alterna simula distinto que en 0.1.8; de los 13 del repo cambia solo `biblioteca2` (el clic en B1 ya no enciende K1, Y1 ni M1).
-
-De T53 (2026-12-10):
-- (d) la nota (a) de `docs/plan-fase6c.md` §5: «un .brn con el final conmutado cableado no abre en 0.1.8 ("no está en la biblioteca y tiene cables en sus bornes"); sin cables abre con "?"». Probado con el `io/` de 0.1.8 y el tipo fuera de la biblioteca (`src/core/io/finalConmutado-018.test.ts`); con 0.1.8 real, en C1. Ojo en C1: las letras de acá no son las de §5 (el sensor alimentado es (c) acá y (b) allá).
+- (a) Final conmutado (T53): «un .brn con el final conmutado cableado no abre en 0.1.8 ("no está en la biblioteca y tiene cables en sus bornes"); sin cables abre con "?"». Probado con el código de 0.1.8 (`7656c80`, C1) y con su `io/` (`src/core/io/finalConmutado-018.test.ts`); con la 0.1.8 instalada, verificado por Bruno (2026-12-14): cableado, «No se pudo abrir»; suelto, «Se abrió con avisos» y «?».
+- (b) Sistemas y unión (T49): «cada fuente es un sistema aparte (la red es uno; cada G y cada trafo, otro): una carga entre dos fuentes distintas no enciende; antes encendía. Un cable entre dos fuentes ya no es corto: las une como referencia (un borne del secundario a N, por ejemplo); un segundo cable entre puntos distintos de las dos sí es corto». Un `.brn` con una carga entre fuentes o con dos fuentes unidas por un cable simula distinto que en 0.1.8.
+- (c) Secundario y primario trifásico (T50): «el secundario de un trafo y la salida de la conmutada tienen tensión solo con su entrada conectada; la continua y la variable, siempre. El trafo trifásico pide las tres fases ("Falta de fase en T1") y su secundario sigue el sentido del primario». Un `.brn` con un trafo de primario suelto simula distinto que en 0.1.8.
+- (d) AC/DC (T51): «el PNP y el motor de continua solo andan con continua: con alterna no encienden y avisan ("B1 es de continua: no anda con alterna"); un mono o variac alimentado desde una G deja de dar tensión». En `biblioteca2`, B1 en T1 no enciende y avisa.
+- (e) Sensor alimentado (T52): «el sensor PNP conmuta solo alimentado: BN en el + y BU en el − de una fuente con tensión (de continua). Accionado sin alimentación queda abierto, con contorno a rayas, y avisa "B1 no conmuta: sin alimentación" (en alterna, el aviso de (d))». Revisada contra el código en C1. Un `.brn` con un PNP sin BU, al revés o en alterna simula distinto que en 0.1.8; en `biblioteca2`, el clic en B1 ya no enciende K1, Y1 ni M1.
+- (f) Corrige la nota (c) de 0.1.7 (T49): «un motor o un relé de fases con fases de fuentes distintas ya no gira: avisa "Falta de fase"».
 
 ## Ocios cortos de la copia por partes en WebView2
 - **Qué:** en T40, en WebView2, las copias por partes tardaron unos 5 s cada una: los ratos de ocio eran cortos (de 0 a 7 ms, pantalla de 144 Hz). Averiguar la causa y si la copia por partes necesita un plazo propio (la de una vez ya tiene el de 1 s, `8ad3886`).
@@ -74,7 +71,7 @@ De T53 (2026-12-10):
 ## Finales de carrera
 - **Hoy:** NA, NC y conmutado (T53), accionados con clic.
 - **Fases** (Bruno, 2026-12-04):
-  - **6c:** símbolo conmutado, NA y NC en uno, accionado con clic. Es T53 de `docs/plan-fase6c.md`: común 11, NC 11-12 y NA 11-14 (D-6c-8 A). **Hecho en T53** (2026-12-10, `docs/plan-T53.md`): campo `conmutados` (D-T53-1 A). Dibujo en reposo y accionado: lo revisa Bruno a mano en C1.
+  - **6c:** símbolo conmutado, NA y NC en uno, accionado con clic. Es T53 de `docs/plan-fase6c.md`: común 11, NC 11-12 y NA 11-14 (D-6c-8 A). **Hecho en T53** (2026-12-10, `docs/plan-T53.md`): campo `conmutados` (D-T53-1 A). Dibujo en reposo y accionado: revisado por Bruno a mano en C1 (2026-12-14).
   - **Fluídica:** accionado por la posición del vástago del cilindro (ver «Fluídica»).
   - **Automatización industrial:** accionado por una máquina (carro, puerta, cinta).
 

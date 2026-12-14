@@ -28,3 +28,6 @@ Base `bfb24de`. **Aprobado por Bruno el 2026-12-14:** B en D-C1-1, 2 y 3, y 6 aj
 2. Tests, check, humo (salida a archivo); `simular-node --brn` contra 0.1.8 antes del `git add` (después, B no abre los que traen el final): solo cambia `biblioteca2`.
 3. Freno: Bruno hace a, b, d, h.
 4. Commit. 5. ABBA. 6. Borrar junction y worktree; `bench.md`, commit.
+
+## 5. Avance
+- **Pasos 1 a 3 (2026-12-14):** hechos. Tests 3642, check, `cargo test` y humo 1919/1919. `--brn` contra 0.1.8: solo `biblioteca2`. A mano (Bruno), a, b, d y h pasan; su `sistemas-mano.brn`, misma partición (19 redes, 42 bornes).

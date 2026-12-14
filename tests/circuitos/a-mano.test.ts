@@ -7,9 +7,10 @@
 //   $env:BORNERA_BRN = "C:\ruta\marcha-parada.brn"; npm run circuito; Remove-Item Env:BORNERA_BRN
 // La base va en BORNERA_BASE (cierre 3b): "marcha-parada" (sin la variable,
 // como en T15), "inversion", "inversion-potencia" (fase 6, T36),
-// "biblioteca2" (sección 0 de docs/plan-biblioteca2.md, C1) o
-// "inversion-fases" (C1 de la fase 6b: la inversión con potencia + F3). Con otro
-// valor, falla y dice cuáles hay. Para la
+// "biblioteca2" (sección 0 de docs/plan-biblioteca2.md, C1),
+// "inversion-fases" (C1 de la fase 6b: la inversión con potencia + F3) o
+// "sistemas" (C1 de la fase 6c: trafo trifásico, G2, PNP y final conmutado).
+// Con otro valor, falla y dice cuáles hay. Para la
 // inversión, docs/netbook-fase3b.md, sección E:
 //   $env:BORNERA_BRN = "C:\ruta\inversion.brn"; $env:BORNERA_BASE = "inversion"; npm run circuito; Remove-Item Env:BORNERA_BRN, Env:BORNERA_BASE
 // @ts-expect-error sin el paquete @types/node (como vite.config.js)
@@ -24,6 +25,7 @@ import { compararRedes } from "../../src/core/circuitos/compararRedes";
 import { inversion } from "../../src/core/circuitos/inversion";
 import { inversionFases, inversionPotencia } from "../../src/core/circuitos/inversionPotencia";
 import { marchaParada } from "../../src/core/circuitos/marchaParada";
+import { sistemas } from "../../src/core/circuitos/sistemas";
 import { deserializar } from "../../src/core/io";
 import type { Documento } from "../../src/core/model/documento";
 import { redes } from "../../src/core/model/redes";
@@ -39,6 +41,7 @@ const BASES = new Map<string, () => Documento>([
   ["inversion-potencia", () => inversionPotencia().doc],
   ["biblioteca2", () => biblioteca2().doc],
   ["inversion-fases", () => inversionFases().doc],
+  ["sistemas", () => sistemas().doc],
 ]);
 
 describe.skipIf(ruta === "")(`circuito dibujado a mano (BORNERA_BRN) contra «${nombreBase}» (BORNERA_BASE)`, () => {

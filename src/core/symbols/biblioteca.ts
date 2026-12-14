@@ -952,7 +952,7 @@ export const FINAL_NC: DefinicionSimbolo = {
 // entrada, como en los finales NA y NC) y las dos salidas abajo, hacia las
 // cargas: 12 (NC) a la derecha y 14 (NA) a la izquierda. La cuchilla gira en
 // el común, en (0, −1); en reposo apoya en el tope del 12 y accionada llega
-// al contacto fijo del 14. El dibujo lo revisa Bruno a mano en C1.
+// al contacto fijo del 14. El dibujo lo revisó Bruno a mano (C1).
 
 /** Bisagra de la cuchilla del conmutado: el extremo del contacto fijo del común. */
 const BISAGRA_CONMUTADO_Y = -1;
