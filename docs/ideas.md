@@ -128,6 +128,11 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
 - **Cuándo:** después de 6c (desde el 2026-11-28; antes, después de 6b).
 - **Suma (Bruno, 2026-12-10, T53):** contactos conmutados movidos por bobina (15-16-18): ampliar `conmutados` (en T53, uno solo y solo en contactos a mano).
 
+## Arreglo arranque (tarea)
+- **Qué** (Bruno, 2026-12-15): arreglar la causa de P2b (`docs/netbook-p2b.md`): la página espera a que WebView2 abra el almacenamiento (`sessionStorage` de SvelteKit; después, `localStorage` de la app) y, en T1, al servicio de red. Opciones A / B / C allí.
+- **Primer paso:** medir E4 = E3 + `localStorage` en memoria (solo para medir) en la netbook, con la regla de P2b: sirve si baja **página a configuración** ≥ 87 ms contra E0 (medianas, 3 bloques de ida y vuelta, `p2b-netbook.ps1`).
+- **Cuándo:** después de Temporizadores.
+
 ## Dibujo y documentación (fase propia)
 - **Qué** (Bruno, 2026-12-05): elementos de dibujo en la hoja: líneas, rectángulos, texto libre, rótulo o cajetín (ver «Rótulo o cajetín del plano») y quizás cotas.
 - **No son eléctricos:** no tienen bornes, no unen redes ni entran en la netlist ni en la simulación.
