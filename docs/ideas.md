@@ -7,6 +7,7 @@ Ideas anotadas por Bruno. No son tareas ni tienen plan: cuando una entra en una 
 - **Orden nuevo** (Bruno, 2026-11-28 y 2026-12-03): 6b (cerrada, C4 2026-12-03) → fase Interfaz → 6c → temporizadores → Fluídica → Automatización industrial → instrumentos y analógicos. Las fases 7 (Exportación) y 8 (Distribución) siguen sin ubicar.
 - **Suma** (Bruno, 2026-12-05): «Dibujo y documentación» va entre temporizadores y Fluídica.
 - **6c** (Bruno, 2026-12-07): plan aprobado, `docs/plan-fase6c.md` (T48–T53, C1–C3); sale como `0.1.9` (D-6c-5 A). **Cerrada el 2026-12-14**; sigue la tarea P2 (abajo) y después temporizadores.
+- **Temporizadores** (Bruno, 2026-12-15): plan aprobado, `docs/plan-fase-temporizadores.md` (T54–T60, C1–C3); sale como `0.1.10`.
 - Las fases 7 (Exportación) y 8 (Distribución) quedan sin ubicar.
 - Versiones (D12 de `docs/plan-fase6.md`, cambiada el 2026-11-27): `0.1.6` estable sale al cerrar 6a y 6b sale como `0.1.7`.
 
@@ -123,7 +124,9 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
 - **Cuándo:** después de 6b, antes de 6c.
 
 ## Temporizadores (fase propia)
-- **Qué:** temporizadores en la simulación. El motor de simulación necesita un reloj (D3-A de `docs/plan-fase6.md`).
+- **Qué:** temporizadores en la simulación. El motor de simulación necesita un reloj (`docs/plan-fase6.md` §8: el motor no lee reloj; antes se citaba «D3-A», que es otra decisión).
+- **Plan aprobado** (Bruno, 2026-12-15): `docs/plan-fase-temporizadores.md` (T54–T60, C1–C3; D-TM-1 a D-TM-6 A, 6 ajustes); sale como `0.1.10`.
+- **Fuera de la fase** (ajuste 6, Bruno 2026-12-15, sin fecha): KT a la desconexión con alimentación auxiliar y contacto de mando. En la fase, el de desconexión es solo A1-A2, sin alimentación auxiliar.
 - **Suma (Bruno, 2026-11-28):** disparo por falta de fase con retardo. En 6b el guardamotor y el térmico no se disparan solos por falta de fase (necesitan corriente y tiempo).
 - **Cuándo:** después de 6c (desde el 2026-11-28; antes, después de 6b).
 - **Suma (Bruno, 2026-12-10, T53):** contactos conmutados movidos por bobina (15-16-18): ampliar `conmutados` (en T53, uno solo y solo en contactos a mano).
