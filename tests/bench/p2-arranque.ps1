@@ -33,6 +33,14 @@
 #                 p2b-traza-<equipo>-<k>.json y su -pagina.json para
 #                 tests/bench/p2b-traza.mjs. La traza estorba: esos tiempos no se
 #                 comparan, solo las proporciones dentro de T1 y T4.
+# Desde T54 (docs/plan-T54.md):
+#   reposo        R12: Simular en Play y quieto, sin temporizadores. Con un exe de
+#                 prerelease (menú de desarrollo, «Medir reposo (R12)»). 1 apertura de
+#                 calentamiento y -Bloques (2) de A A' A' A con el mismo exe; en cada
+#                 una, los casos chica, grande y clic, cada uno con 1 ventana de
+#                 calentamiento y -Ventanas (3) de -SegundosReposo (10) s: cuadros y
+#                 turnos de la página y CPU de Bornera y sus msedgewebview2 (ms/s).
+#                 Ninguna llamada a la página durante la ventana. Sin mouse ni teclado.
 # Tramos (desde P2b, en las tablas de detalle; ms desde la página):
 #   T1 página -> HTML terminado · T2 HTML -> 1.er pedido · T3 ola 1 · T4 fin de
 #   la ola 1 -> pedido de nodes/2 · T5 nodes/2 -> JS bajado · Config. = página ->
@@ -52,7 +60,7 @@
 [CmdletBinding()]
 param(
   [Parameter(Mandatory)][ValidateSet('netbook', 'pc')][string]$Equipo,
-  [Parameter(Mandatory)][ValidateSet('reinicio', 'puerto', 'perfil-vacio', 'defender', 'archivos', 'abba', 'exclusiones', 'varios', 'traza')][string]$Caso,
+  [Parameter(Mandatory)][ValidateSet('reinicio', 'puerto', 'perfil-vacio', 'defender', 'archivos', 'abba', 'exclusiones', 'varios', 'traza', 'reposo')][string]$Caso,
   [string]$Exe = "$env:ProgramFiles\Bornera\bornera.exe",
   [string]$ExeB = '',
   [string[]]$Exes = @(),
@@ -62,6 +70,9 @@ param(
   [ValidateSet('', 'antes', 'durante', 'despues')][string]$Etapa = '',
   [string]$Etiqueta = '',
   [int]$Veces = 5,
+  [int]$Bloques = 2,
+  [int]$Ventanas = 3,
+  [int]$SegundosReposo = 10,
   [string]$Carpeta = $PSScriptRoot,
   [int]$Puerto = 9377
 )
@@ -312,6 +323,181 @@ function Exclusiones {
   return [pscustomobject]@{ carpetas = @($p.ExclusionPath | Where-Object { $_ } | Sort-Object); procesos = @($p.ExclusionProcess | Where-Object { $_ } | Sort-Object) }
 }
 
+# --- Tarea T54: R12 reposo (docs/plan-T54.md) ---
+# CPU de un proceso con acceso limitado (los renderers van en una caja de arena),
+# y la ventana de Bornera: minimizada, al frente. La CPU sale de los ciclos
+# (QueryProcessCycleTime, exactos) pasados a ms con la frecuencia nominal:
+# GetProcessTimes (TotalProcessorTime) va de a 15,6 ms, 1,56 ms/s en 10 s, más
+# grueso que el 1 ms/s de la regla. Los ticks se informan aparte.
+Add-Type -TypeDefinition @'
+using System; using System.Runtime.InteropServices;
+public static class T54Reposo {
+  [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint acceso, bool heredar, int pid);
+  [DllImport("kernel32.dll")] static extern bool GetProcessTimes(IntPtr h, out long c, out long e, out long k, out long u);
+  [DllImport("kernel32.dll")] static extern bool QueryProcessCycleTime(IntPtr h, out ulong ciclos);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+  [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr h);
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, IntPtr pid);
+  [DllImport("user32.dll")] static extern bool AttachThreadInput(uint a, uint b, bool unir);
+  public static double CpuMs(int pid) {
+    IntPtr h = OpenProcess(0x1000, false, pid);
+    if (h == IntPtr.Zero) return -1;
+    try { long c, e, k, u; return GetProcessTimes(h, out c, out e, out k, out u) ? (k + u) / 10000.0 : -1; } finally { CloseHandle(h); }
+  }
+  public static double Ciclos(int pid) {
+    IntPtr h = OpenProcess(0x1000, false, pid);
+    if (h == IntPtr.Zero) return -1;
+    try { ulong x; return QueryProcessCycleTime(h, out x) ? (double)x : -1; } finally { CloseHandle(h); }
+  }
+  public static bool AlFrente(IntPtr h) {
+    if (IsIconic(h)) ShowWindow(h, 9);
+    uint fg = GetWindowThreadProcessId(GetForegroundWindow(), IntPtr.Zero), yo = GetCurrentThreadId();
+    bool unido = fg != 0 && fg != yo && AttachThreadInput(yo, fg, true);
+    try { BringWindowToTop(h); return SetForegroundWindow(h); } finally { if (unido) AttachThreadInput(yo, fg, false); }
+  }
+}
+'@
+
+# Una llamada por el puerto de depuración: abre la conexión, pide, espera la
+# respuesta y la cierra. Durante los 10 s no queda ninguna abierta.
+function Cdp([string]$Url, [string]$Metodo, $Parametros = @{}, [int]$EsperaS = 10) {
+  $ws = New-Object Net.WebSockets.ClientWebSocket
+  $nada = [Threading.CancellationToken]::None
+  try {
+    if (-not $ws.ConnectAsync([Uri]$Url, $nada).Wait(5000)) { throw 'No conecta con la página.' }
+    $pedido = @{ id = 1; method = $Metodo; params = $Parametros } | ConvertTo-Json -Depth 5 -Compress
+    $bytes = [Text.Encoding]::UTF8.GetBytes($pedido)
+    $null = $ws.SendAsync((New-Object ArraySegment[byte] (, $bytes)), 'Text', $true, $nada).Wait(5000)
+    $buf = New-Object byte[] 65536
+    do {
+      $todo = New-Object IO.MemoryStream
+      do {
+        $t = $ws.ReceiveAsync((New-Object ArraySegment[byte] (, $buf)), $nada)
+        if (-not $t.Wait($EsperaS * 1000)) { throw "La página no contesta $Metodo en $EsperaS s." }
+        $todo.Write($buf, 0, $t.Result.Count)
+      } until ($t.Result.EndOfMessage)
+      $r = [Text.Encoding]::UTF8.GetString($todo.ToArray()) | ConvertFrom-Json
+    } until ($r.id -eq 1)
+    if ($r.error) { throw "${Metodo}: $($r.error.message)" }
+    return $r.result
+  } finally { $ws.Dispose() }
+}
+function Js([string]$Url, [string]$Expresion, [int]$EsperaS = 10) {
+  $r = Cdp $Url 'Runtime.evaluate' @{ expression = $Expresion; returnByValue = $true; awaitPromise = $true } $EsperaS
+  if ($r.exceptionDetails) { throw "En la página: $($r.exceptionDetails.exception.description)" }
+  return $r.result.value
+}
+
+# Bornera y sus msedgewebview2, con su clase (bornera, browser, renderer, gpu, utility...).
+function Procesos-Reposo([int]$Raiz) {
+  $hijos = @(Descendientes $Raiz | ForEach-Object { [int]$_.ProcessId })
+  $lineas = @{}
+  foreach ($q in @(Get-CimInstance Win32_Process -Property ProcessId, CommandLine)) { $lineas[[int]$q.ProcessId] = $q.CommandLine }
+  $xs = @([pscustomobject]@{ id = $Raiz; tipo = 'bornera' })
+  foreach ($h in $hijos) {
+    $tipo = [regex]::Match([string]$lineas[$h], '--type=([\w-]+)').Groups[1].Value
+    $xs += [pscustomobject]@{ id = $h; tipo = $(if ($tipo) { $tipo -replace '-process$', '' } else { 'browser' }) }
+  }
+  return $xs
+}
+$MhzNominal = [double](@(Get-CimInstance Win32_Processor)[0].MaxClockSpeed)
+function Cpu-De($xs) { $o = @{}; foreach ($x in $xs) { $o[$x.id] = [pscustomobject]@{ ciclos = [T54Reposo]::Ciclos($x.id); ticks = [T54Reposo]::CpuMs($x.id) } }; return $o }
+# Sin minimizar, al frente, y la página visible.
+function Frente-Bien($p) {
+  $p.Refresh(); $h = $p.MainWindowHandle
+  return ($h -ne [IntPtr]::Zero) -and -not [T54Reposo]::IsIconic($h) -and ([T54Reposo]::GetForegroundWindow() -eq $h)
+}
+
+# Una ventana de R12: GC (2 veces + 1 s), heap, abrir, CPU, $SegundosReposo s sin
+# llamadas, CPU, cerrar, heap. Válida sin GC (el heap no baja), la página visible
+# y la ventana sin minimizar y al frente, al empezar y al terminar.
+function Ventana-Reposo($p, [string]$Url) {
+  if (-not (Frente-Bien $p)) { $null = [T54Reposo]::AlFrente($p.MainWindowHandle); Start-Sleep -Seconds 2 }
+  $xs = Procesos-Reposo $p.Id
+  $null = Cdp $Url 'HeapProfiler.collectGarbage'; $null = Cdp $Url 'HeapProfiler.collectGarbage'
+  Start-Sleep -Seconds 1
+  $heap0 = (Cdp $Url 'Runtime.getHeapUsage').usedSize
+  $frente0 = Frente-Bien $p
+  $ab = Js $Url 'borneraR12.abrir()' | ConvertFrom-Json
+  $c0 = Cpu-De $xs; $reloj = [Diagnostics.Stopwatch]::StartNew()
+  Start-Sleep -Seconds $SegundosReposo
+  $c1 = Cpu-De $xs; $s = $reloj.Elapsed.TotalSeconds
+  $frente1 = Frente-Bien $p
+  $ce = Js $Url 'borneraR12.cerrar()' | ConvertFrom-Json
+  $heap1 = (Cdp $Url 'Runtime.getHeapUsage').usedSize
+  $por = [ordered]@{}; $total = 0; $ticks = 0; $leidos = $true
+  foreach ($x in $xs) {
+    $a = $c0[$x.id]; $b = $c1[$x.id]
+    if ($a.ciclos -lt 0 -or $b.ciclos -lt 0 -or $a.ticks -lt 0 -or $b.ticks -lt 0) { $leidos = $false; continue }
+    $d = ($b.ciclos - $a.ciclos) / ($MhzNominal * 1000) / $s
+    $total += $d; $ticks += ($b.ticks - $a.ticks) / $s
+    $por[$x.tipo] = $(if ($por.Contains($x.tipo)) { $por[$x.tipo] } else { 0 }) + $d
+  }
+  $motivos = @()
+  if ($heap1 -lt $heap0) { $motivos += 'GC' }
+  if ($ab.visible -ne 'visible' -or $ce.visible -ne 'visible') { $motivos += 'oculta' }
+  if (-not ($frente0 -and $frente1)) { $motivos += 'no al frente' }
+  if (-not $leidos) { $motivos += 'CPU sin leer' }
+  return [pscustomobject]@{ valida = ($motivos.Count -eq 0); motivos = ($motivos -join ', '); cuadros = $ce.cuadros; turnos = $ce.turnos; corridas = $ce.corridas
+    cpu = $total; ticks = $ticks; por = $por; s = $s; heap0 = $heap0; heap1 = $heap1 }
+}
+
+# Una apertura de R12: los tres casos, cada uno con 1 ventana de calentamiento y $Ventanas.
+function Abrir-Reposo([string]$Rotulo, [int]$N) {
+  Revisar-Cerrada
+  $info = New-Object Diagnostics.ProcessStartInfo $Exe
+  $info.UseShellExecute = $false
+  $info.EnvironmentVariables['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'] = "--remote-debugging-port=$Puerto"
+  $p = [Diagnostics.Process]::Start($info)
+  $filas = @()
+  try {
+    $url = $null
+    $limite = [DateTime]::Now.AddSeconds(60)
+    while (-not $url) {
+      if ([DateTime]::Now -gt $limite) { throw 'En 60 s no llegó al primer cuadro nítido.' }
+      Start-Sleep -Milliseconds 500
+      try {
+        $pg = @(Invoke-RestMethod "http://127.0.0.1:$Puerto/json" -TimeoutSec 2 | ForEach-Object { $_ } | Where-Object { $_.type -eq 'page' })[0]
+        if ($pg -and (Js $pg.webSocketDebuggerUrl "performance.getEntriesByName('bornera:primer-cuadro-nitido', 'mark').length > 0")) { $url = $pg.webSocketDebuggerUrl }
+      } catch { $url = $null }
+    }
+    Start-Sleep -Seconds 3
+    $null = [T54Reposo]::AlFrente($p.MainWindowHandle)
+    $hay = Js $url @"
+(async () => { const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+  document.querySelector('[aria-label="Menú de desarrollo"]')?.click(); await espera(150);
+  const b = [...document.querySelectorAll('[role="menuitem"]')].find((x) => x.textContent.trim() === 'Medir reposo (R12)');
+  if (!b) return false; b.click();
+  for (let i = 0; i < 100 && !globalThis.borneraR12; i++) await espera(100);
+  return !!globalThis.borneraR12; })()
+"@ 20
+    if (-not $hay) { throw 'No está «Medir reposo (R12)» en el menú de desarrollo: hace falta un exe de prerelease (0.1.9-t54.0).' }
+    foreach ($esc in 'chica', 'grande', 'clic') {
+      $prep = Js $url "borneraR12.preparar('$esc')" 120 | ConvertFrom-Json
+      if (-not $prep.quieto) { Anotar "  $Rotulo $N $($esc): NO quedó quieto en $($prep.esperaS) s antes de las ventanas." }
+      for ($v = 0; $v -le $Ventanas; $v++) {
+        $intentos = 0
+        do { $intentos++; $m = Ventana-Reposo $p $url } until ($m.valida -or $intentos -ge 3)
+        $m | Add-Member -NotePropertyMembers @{ rotulo = $Rotulo; n = $N; caso = $esc; v = $v; intentos = $intentos; simbolos = $prep.componentes }
+        $filas += $m
+        $porTexto = ($m.por.GetEnumerator() | ForEach-Object { "$($_.Key) $($_.Value.ToString('0.00', $Cultura))" }) -join ' · '
+        Anotar ('| {0} | {1} | {2} | {3} | {4} | {5} | {6} | {7} | {8} | {9} |' -f $Rotulo, $N, $esc, $(if ($v -eq 0) { 'cal.' } else { $v }), $m.cuadros, $m.turnos, ($m.cpu.ToString('0.00', $Cultura)), (Ms $m.ticks), $porTexto, $(if ($m.valida) { "sí$(if ($intentos -gt 1) { " (intento $intentos)" })" } else { "NO: $($m.motivos)" }))
+      }
+    }
+    $null = Js $url 'borneraR12.salir()' 30
+  } finally {
+    $null = $p.CloseMainWindow()
+    if (-not $p.WaitForExit(8000)) { $null = & taskkill.exe /PID $p.Id /T /F }
+    Start-Sleep -Seconds 4
+  }
+  return $filas
+}
+
 Revisar-Cerrada
 if ($Caso -ne 'varios' -and -not (Test-Path -LiteralPath $Exe)) { throw "No está $Exe. Con -Exe se indica otro." }
 if ($Caso -eq 'abba' -and -not (Test-Path -LiteralPath $ExeB)) { throw "Con -Caso abba va -ExeB con el segundo exe (no está «$ExeB»)." }
@@ -321,7 +507,7 @@ if ($Caso -eq 'abba' -and $Afinidad) { throw 'Con abba, la afinidad va en -Afini
 $yo = New-Object Security.Principal.WindowsPrincipal ([Security.Principal.WindowsIdentity]::GetCurrent())
 $esAdmin = $yo.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if ($Caso -in @('defender', 'exclusiones') -and -not $esAdmin) { throw 'Este caso va en una ventana de PowerShell como administrador.' }
-if ($Caso -in @('archivos', 'abba', 'varios', 'traza') -and $esAdmin) { throw 'Este caso va en una ventana de PowerShell NORMAL (no como administrador).' }
+if ($Caso -in @('archivos', 'abba', 'varios', 'traza', 'reposo') -and $esAdmin) { throw 'Este caso va en una ventana de PowerShell NORMAL (no como administrador).' }
 $arranque = (Get-CimInstance Win32_OperatingSystem).LastBootUpTime
 Anotar ''
 Anotar "P2 por etapas - $Equipo - $Caso$(if ($Etiqueta) { " ($Etiqueta)" }) - $(Get-Date -Format 'yyyy-MM-dd HH:mm') - Bornera $((Get-Item -LiteralPath $(if ($Caso -eq 'varios') { $Exes[0] } else { $Exe })).VersionInfo.ProductVersion) - Windows encendido hace $([int]([DateTime]::Now - $arranque).TotalMinutes) min"
@@ -337,6 +523,50 @@ $modo = try { (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Power\Us
 $plan = "$plan, modo $(switch ($modo) { 'ded574b5-45a0-4f42-8737-46345c09c238' { 'Mejor rendimiento' } '3af9b8d9-7c97-431d-ad78-34a8bfea439f' { 'Mejor rendimiento (intermedio)' } '961cc777-2547-4f9d-8174-7d86181b8a7a' { 'Mejor eficiencia' } '00000000-0000-0000-0000-000000000000' { 'Equilibrado' } $null { 'no se pudo leer' } default { $modo } })"
 $tiempoReal = try { if ((Get-MpComputerStatus).RealTimeProtectionEnabled) { 'activa' } else { 'APAGADA' } } catch { 'no se pudo leer' }
 Anotar "Enchufada: $(if (-not $bateria) { 'sin batería' } elseif ($bateria.BatteryStatus -eq 2) { 'sí' } else { 'NO' }) · plan de energía: $plan · Defender en tiempo real: $tiempoReal · usuario: $env:USERNAME"
+if ($Caso -eq 'reposo') {
+  function M2($n) { return ([double]$n).ToString('0.00', $Cultura) }
+  # T54: R12 en reposo (docs/plan-T54.md). Condiciones que estorban (informan).
+  $estorban = @(Get-Process -Name 'msedge', 'Taskmgr', 'SystemSettings' -ErrorAction SilentlyContinue | Group-Object Name | ForEach-Object { "$($_.Name) $($_.Count)" })
+  Anotar "Abiertos que estorban: $(if ($estorban.Count) { $estorban -join ', ' } else { 'ninguno' })."
+  $orden = @('cal') + @(1..$Bloques | ForEach-Object { 'A', "A'", "A'", 'A' })
+  Anotar "R12: $SegundosReposo s por ventana; por caso y apertura, 1 de calentamiento + $Ventanas; casos chica (X de 1 celda), grande (X de 200) y clic (X de 1, tras S1 y soltar). Aperturas: $($orden -join ' ') (A y A' = el mismo exe). Sin mouse ni teclado."
+  Anotar ''
+  Anotar "CPU en ms/s: ciclos / $MhzNominal MHz (nominal); ticks (de a 15,6 ms) informan."
+  Anotar '| Exe | Apertura | Caso | Ventana | Cuadros | Turnos | CPU ms/s | Ticks ms/s | Por proceso (ciclos) | Válida |'
+  Anotar '|---|---:|---|---|---:|---:|---:|---:|---|---|'
+  $todas = @()
+  for ($k = 0; $k -lt $orden.Count; $k++) { $todas += Abrir-Reposo $orden[$k] $k }
+  Anotar ''
+  # R12-0: cada ventana válida, 0 cuadros y 0 turnos (también las de calentamiento).
+  $validas = @($todas | Where-Object { $_.valida })
+  $malas = @($validas | Where-Object { $_.cuadros -ne 0 -or $_.turnos -ne 0 })
+  $sinValidar = @($todas | Where-Object { -not $_.valida })
+  Anotar "**R12-0: $(if ($malas.Count -eq 0 -and $validas.Count) { 'PASA' } else { 'NO PASA' })**: $($validas.Count) ventanas válidas, $($malas.Count) con cuadros o turnos$(if ($malas.Count) { " ($(($malas | ForEach-Object { "$($_.rotulo) $($_.n) $($_.caso) $($_.v): $($_.cuadros)/$($_.turnos)" }) -join '; '))" }); $($sinValidar.Count) sin validar tras 3 intentos."
+  # AA de CPU: medianas de A y A' por caso (sin la apertura de calentamiento ni las ventanas de calentamiento).
+  Anotar ''
+  Anotar "| Caso | A ms/s | A' ms/s | Diferencia | Admitida | AA |"
+  Anotar '|---|---:|---:|---:|---:|---|'
+  $piso = 0; $todasPasan = $true
+  foreach ($esc in 'chica', 'grande', 'clic') {
+    $de = { param($r) @($validas | Where-Object { $_.rotulo -eq $r -and $_.caso -eq $esc -and $_.v -gt 0 } | ForEach-Object { $_.cpu }) }
+    $a = & $de 'A'; $b = & $de "A'"
+    if (-not $a.Count -or -not $b.Count) { Anotar "| $esc | - | - | - | - | sin datos |"; $todasPasan = $false; continue }
+    $ma = Mediana $a; $mb = Mediana $b; $dif = [Math]::Abs($ma - $mb); $adm = [Math]::Max(1, 0.1 * [Math]::Min($ma, $mb))
+    $pasa = $dif -le $adm; if (-not $pasa) { $todasPasan = $false }; if ($dif -gt $piso) { $piso = $dif }
+    Anotar ('| {0} | {1} (n = {2}) | {3} (n = {4}) | {5} | {6} | {7} |' -f $esc, (M2 $ma), $a.Count, (M2 $mb), $b.Count, (M2 $dif), (M2 $adm), $(if ($pasa) { 'pasa' } else { '**NO PASA**' }))
+  }
+  Anotar ''
+  Anotar "**AA de CPU: $(if ($todasPasan) { 'PASA' } else { 'NO PASA' })**. Piso (mayor diferencia de medianas): **$(M2 $piso) ms/s**."
+  # Por proceso (informa): medianas de todas las válidas de A y A', sin calentamiento.
+  foreach ($esc in 'chica', 'grande', 'clic') {
+    $xs = @($validas | Where-Object { $_.rotulo -ne 'cal' -and $_.caso -eq $esc -and $_.v -gt 0 })
+    if (-not $xs.Count) { continue }
+    $tipos = @($xs | ForEach-Object { $_.por.Keys } | Sort-Object -Unique)
+    Anotar "  $esc, por proceso (mediana, ms/s): $(($tipos | ForEach-Object { $t = $_; "$t $(M2 (Mediana @($xs | ForEach-Object { if ($_.por.Contains($t)) { $_.por[$t] } else { 0 } })))" }) -join ' · ') · total $(M2 (Mediana @($xs.cpu))) · ticks $(M2 (Mediana @($xs.ticks)))"
+  }
+  Write-Host "Listo: $Salida"
+  return
+}
 
 if ($Caso -eq 'exclusiones') {
   $nuestras = @("$env:ProgramFiles\Bornera", $PerfilReal)

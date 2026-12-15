@@ -26,6 +26,7 @@
     onprobarfase6b,
     onprobarinterfaz,
     onmedircopia,
+    onr12,
     oncopias,
   }: {
     /** En Simular (T32): no se cambia de escena ni corren las pruebas que la cambian o usan el banco. */
@@ -50,6 +51,8 @@
     onprobarinterfaz?: () => void;
     /** «Medir la copia (F1)»: la parte síncrona de la copia de recuperación con 2000 + cables (T23). */
     onmedircopia?: () => void;
+    /** «Medir reposo (R12)»: deja lista la medición de reposo para `p2-arranque.ps1 -Caso reposo` (T54). */
+    onr12?: () => void;
     /** «Copias de recuperación»: las copias, de quién son y si abren (T23, S2 y S3 a mano). */
     oncopias?: () => void;
   } = $props();
@@ -101,6 +104,11 @@
   function medirCopia() {
     abierto = false;
     onmedircopia?.();
+  }
+
+  function medirReposo() {
+    abierto = false;
+    onr12?.();
   }
 
   function verCopias() {
@@ -248,6 +256,10 @@
       <button role="menuitem" onclick={medirCopia}>
         <span class="marca"></span>
         Medir la copia (F1)…
+      </button>
+      <button role="menuitem" onclick={medirReposo}>
+        <span class="marca"></span>
+        Medir reposo (R12)
       </button>
       <button role="menuitem" onclick={verCopias}>
         <span class="marca"></span>

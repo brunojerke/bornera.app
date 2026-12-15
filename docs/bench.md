@@ -21,6 +21,29 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - **Escena oficial nueva desde `codosBanco` (2026-11-22).** La escena con cables (2000 + 3030) se tiende entera como W: 0 conexiones aparentes (antes 10 250) y ningún cable entra por el cuerpo (antes 1670). La usan B1–B14, B16, F1–F3 y S5, `npm run bench` (escenarios con cables), F1 de T23 y los `*-node.mjs`. **Un ABBA de un commit desde este contra uno anterior no compara la misma escena: se juzga con el criterio J-A** (`docs/plan-codosBanco.md`): B15 y S1–S4 con la regla de siempre (son el control); las filas con la escena, solo por su tope en A, y A − B informa.
 - **Desde T48 (2026-12-07), la carga previa va igualada por defecto en `probar-webview2.mjs`.** La 1.ª corrida (la fría) corre el ítem de B en los dos exes, y antes de cada corrida se fuerza la GC (2× `HeapProfiler.collectGarbage` y 1 s de espera). Se informa el heap usado antes de cada corrida. Un ABBA igualado no se compara con las filas de antes de T48: para eso hace falta `--sin-igualar`, que repite lo de antes. Con el mismo ítem en A y en B solo agrega la GC. Las filas mantienen nombre y sentido (`docs/plan-T48.md`).
 
+## R12 en reposo en la PC, AA (Temporizadores, T54) — 2026-12-15
+
+**Criterio escrito antes de medir** (`docs/plan-T54.md` §3): **R12-0 decide**: en cada ventana válida, 0 cuadros y 0 turnos. **AA de CPU** por caso: la mediana de A y la de A' difieren ≤ máx(1 ms/s, 10 %); piso = la mayor diferencia. La CPU absoluta y por proceso informan.
+
+**Cómo se midió:** `p2-arranque.ps1 -Equipo pc -Caso reposo`, 12:46–13:17. Exe del árbol de T54 con `0.1.9-t54.0` solo durante el build (menú de desarrollo); copia en `bornera-exes/t54/bornera-t54.exe` y el resultado completo en `bornera-exes/t54/p2-pc-reposo.txt`. 1 apertura de calentamiento y A A' A' A × 2 con el mismo exe. Casos: chica (X de 1 celda, 12 símbolos), grande (X de 200, 2400) y clic (chica, después de S1 y soltar). Por caso y apertura, 1 ventana de calentamiento y 3 de 10 s; antes de cada una, GC 2× y 1 s; durante la ventana, ninguna llamada por el puerto de depuración. CPU de Bornera y sus `msedgewebview2` por ciclos (`QueryProcessCycleTime` / 3201 MHz): `TotalProcessorTime` va de a 15,6 ms, 1,56 ms/s en 10 s. PC enchufada, «Mejor rendimiento», LegionSpace Performance; sin Edge ni Administrador de tareas; `SystemSettings` suspendido (57 de 57 hilos, 0 ms de CPU).
+
+**Resultado: pasa.** R12-0: 108 ventanas válidas, 0 cuadros y 0 turnos; ninguna se repitió.
+
+| Caso | A (ms/s) | A' (ms/s) | Diferencia | Admitida | AA |
+|---|---:|---:|---:|---:|---|
+| chica | 0,15 | 0,13 | 0,02 | 1,00 | pasa |
+| grande | 0,38 | 0,37 | 0,01 | 1,00 | pasa |
+| clic | 0,27 | 0,28 | 0,01 | 1,00 | pasa |
+
+- **Piso de ruido de CPU en la PC: 0,02 ms/s** (n = 12 por rótulo y caso).
+- **Por proceso (mediana, ms/s):** casi todo es el proceso principal de WebView2 (0,12–0,19); renderer 0,00–0,11; Bornera (Rust) 0,00.
+- **Tamaño (estable):** JS de arranque 663 503 → 663 993 bytes (+490; tope +512). El trozo de R12 (3342 bytes) va aparte y solo se baja al tocar el ítem.
+
+**Para T59 (informan; no cambian el juicio):**
+- **Pico fijo de WebView2:** en cada apertura, la 1.ª ventana medida de «chica» da ~6 ms/s (5,8–6,3: renderer 3,2, crashpad-handler 1,3, browser 1,3) con 0 cuadros y 0 turnos. Cae a la misma hora después de abrir: es de WebView2, no de la app.
+- **Calentamiento de «grande»:** 6,4–12,9 ms/s, casi todo del renderer, después de cargar la escena.
+- **T59 juzga por mediana con ventana de calentamiento, igual que acá.** El AA de CPU de la netbook va en T59, en la misma sesión que su ABBA (`p2-arranque.ps1 -Equipo netbook -Caso reposo`).
+
 ## Netbook de la fase 6c (C2): 0.1.9-alpha.1 y P2 por etapas — 2026-12-14
 
 **Criterio escrito antes de medir** (`docs/netbook-fase6c.md`): mediana de las 3 calientes ≤ tope; el máx. ≤ máx. admitido va aparte (uno aislado se informa; dos, no pasa). Y, Z y W informan, con «revisar» sobre 16,7 ms. P2: la causa es la etapa con más de la mitad de la diferencia; si ninguna, «repartido».

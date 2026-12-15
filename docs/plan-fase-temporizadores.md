@@ -32,12 +32,12 @@ Una por sesión; cierran con `bornera-cierre`, humo, oráculo y azar; detalle en
 
 | Tarea | Qué | Opus | ABBA |
 |---|---|---|---|
-| T54 | R12 antes de tocar nada: cuadros y turnos en la app, caso `reposo` de `p2-arranque.ps1` (CPU) | alto | AA |
+| T54 | R12 antes de tocar nada: cuadros y turnos en la app, caso `reposo` de `p2-arranque.ps1` (CPU). **Cerrada 2026-12-15, solo PC:** R12-0 pasa (108 ventanas, 0/0), AA pasa, piso 0,02 ms/s | alto | AA |
 | T55 | Símbolos: KT de cada tipo y su 15-16-18; `conmutados` con `temporizado`; test de bornes; en Simular, reposo hasta T56 | alto | sí |
 | T56 | Reloj en el motor: cuentas, `proximo`, `avanzar`, Pausa y Paso; oráculo y azar; escena X | xhigh | sí |
 | T57 | Reloj en la app: `RelojSim`, un turno, el clic avanza antes, barra de Paso | xhigh | sí |
 | T58 | Tiempo en Propiedades: Comando `CambiarParametro`, coma o punto, rango y aviso, tiempo junto al KT | alto | sí |
-| T59 | Cuenta regresiva (D-TM-5); R12 con una cuenta y con 100 | alto | sí |
+| T59 | Cuenta regresiva (D-TM-5); R12 con una cuenta y con 100; AA de CPU de la netbook (de T54), en la misma sesión que su ABBA | alto | sí |
 | T60 | Falta de fase con retardo: cuenta por motor, protección más cercana, aviso | xhigh | sí |
 | C1 | Circuito a mano, base `temporizadores`; ABBA contra `f22a8cb`; 0.1.9 y el `.brn`; R12 en PC | alto | sí |
 | C2 | `0.1.10-alpha.1` sin publicar, hoja; netbook con calentamiento | alto | no |

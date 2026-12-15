@@ -32,7 +32,7 @@
   import { VERSION } from "./version";
   import { marcarArranque } from "./arranque";
   import { documentoBanco, documentoBancoCables } from "../editor/banco";
-  import { SIMBOLOS_BANCO_CABLES } from "./escenas";
+  import { escenaReposo, SIMBOLOS_BANCO_CABLES } from "./escenas";
   import * as comandos from "../core/model/comandos";
   import * as cables from "../core/model/cables";
   import Rendimiento from "./Rendimiento.svelte";
@@ -179,6 +179,7 @@
     if (e === "documento") return documentoAbierto.editor;
     if (typeof e === "number") return new Editor(documentoBanco(e));
     if (e === "cables") return new Editor(documentoBancoCables(SIMBOLOS_BANCO_CABLES));
+    if (e === "reposo" && escenaReposo.doc) return new Editor(escenaReposo.doc);
     return null;
   }
 

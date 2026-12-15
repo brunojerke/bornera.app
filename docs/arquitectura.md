@@ -195,6 +195,7 @@ La diferencia con CADe\_SIMU se gana acá: **dibujar solo lo necesario, solo cua
 
 - **Interfaz de dibujo única:** un `Renderer` con operaciones básicas (línea, arco, círculo, texto) y tres implementaciones: Canvas (pantalla), SVG y PDF. Cada símbolo se dibuja una sola vez en código y sale igual en los tres.
 - **Sin bucle constante:** se redibuja con `requestAnimationFrame` solo cuando hubo un cambio. Con el programa quieto, el consumo de CPU es cero.
+  > Nota (2026-12-15, T54): medido en la PC con Simular en Play y quieto: 0 cuadros y 0 turnos (R12), y 0,1–0,4 ms de CPU por segundo de Bornera y WebView2 (mediana), casi todo del propio WebView2. Detalle en `docs/bench.md`.
 - **Capas:** la grilla y los componentes van en una capa estática cacheada en un canvas fuera de pantalla; la selección, el cable en curso y el estado de simulación van en una capa dinámica encima.
   > Nota (2026-11-21, T33, D8-A): el estado de simulación va en la capa estática, no en la dinámica: cada cambio rehace solo los mosaicos que tocan lo que cambió. En Simular el presupuesto para rehacer mosaicos baja a 4 ms por cuadro (P-B) y, al cambiar el estado, se descartan los mosaicos de otros niveles de zoom (y, durante un zoom, no se muestran los sucios): nunca se ve un estado viejo.
 - **Recorte por vista:** solo se dibuja lo que entra en pantalla.

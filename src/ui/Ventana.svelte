@@ -13,7 +13,7 @@
   import PanelPropiedades from "./PanelPropiedades.svelte";
   import BarraEstado from "./BarraEstado.svelte";
   import type { EscenaDesarrollo, EstadoHojas, Modo } from "./tipos";
-  import { esAtajoBanco, siguienteEscenaBanco } from "./escenas";
+  import { escenaReposo, esAtajoBanco, siguienteEscenaBanco } from "./escenas";
   import type { Punto } from "../render/camara";
   import { OPCIONES_OPTIMIZADAS, type OpcionesCapas } from "../render/capas";
   import { SIN_SELECCION, type DiagnosticoArrastre, type ResumenSeleccion } from "../editor/editor";
@@ -657,6 +657,18 @@
     }
   }
 
+  // «Medir reposo (R12)» (T54, docs/plan-T54.md): pone la escena X en la ventana
+  // real y da su editor; Play y Detener los toca el trozo, como una persona. Lo
+  // maneja `p2-arranque.ps1 -Caso reposo`. Lo mínimo: no agranda el JS de arranque.
+  async function medirReposo() {
+    (await import("./medirReposo")).instalarReposo(async (e, doc) => {
+      escenaReposo.doc = doc;
+      escena = e;
+      await tick();
+      return editorActivo;
+    });
+  }
+
   function alCambiarSeleccion(r: ResumenSeleccion) {
     if (abrirAlSeleccionar(seleccion.cantidad, r.cantidad, propiedadesPlegadoPorUsuario, modo === "simular")) propiedadesAbierto = true;
     seleccion = r;
@@ -989,6 +1001,7 @@
     onprobarfase6b={probarFase6b}
     onprobarinterfaz={probarInterfaz}
     onmedircopia={medirCopia}
+    onr12={medirReposo}
     oncopias={verCopias}
   />
   <main class="centro">
