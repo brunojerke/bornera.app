@@ -13,7 +13,7 @@ export function abrirAlSeleccionar(antes: number, despues: number, plegadoPorUsu
 
 import type { ExtremoResumen, NotaRenombre } from "../editor/editor";
 import type { EstadoComponente } from "../editor/estadoComponente";
-import { textoUbicacion, type FilaReferencia, type Ubicacion } from "../core/model/referencias";
+import { textoPolos, textoUbicacion, type FilaReferencia, type Ubicacion } from "../core/model/referencias";
 import { textoAviso, type Aviso } from "../core/model/validaciones";
 
 /** Cuánto dura un aviso en la barra de estado, en ms. */
@@ -154,8 +154,7 @@ export const SIN_CONTACTOS = "Sin contactos asociados";
  * el contacto está en otra, con su número, «NA 13-14 · (2: 10, 11)».
  */
 export function textoContacto(f: FilaReferencia, desde: number = f.ubicacion.hoja): string {
-  const polos = f.polos.map(([a, b]) => `${a}-${b}`).join(", ");
-  return `${f.clase} ${polos} · ${textoUbicacion(f.ubicacion, desde)}`;
+  return `${f.clase} ${textoPolos(f)} · ${textoUbicacion(f.ubicacion, desde)}`;
 }
 
 /** Un contacto sin bobina con su etiqueta en ninguna hoja, o sin etiqueta (I4b2). */

@@ -29,6 +29,8 @@ import {
   RELE_NA,
   RELE_NC,
   FINAL_CONMUTADO,
+  CONTACTO_KT_CONEXION,
+  CONTACTO_KT_DESCONEXION,
   MOTOR_ESTRELLA_TRIANGULO,
   MOTOR_TRIFASICO,
   NEUTRO,
@@ -107,8 +109,8 @@ function extremos(p: Primitiva): [number, number][] {
 }
 
 describe("biblioteca de símbolos", () => {
-  it("tiene los 54 símbolos (T53), con tipos únicos", () => {
-    expect(SIMBOLOS).toHaveLength(54);
+  it("tiene los 58 símbolos (T55), con tipos únicos", () => {
+    expect(SIMBOLOS).toHaveLength(58);
     expect(new Set(SIMBOLOS.map((s) => s.tipo)).size).toBe(SIMBOLOS.length);
   });
 
@@ -223,8 +225,9 @@ describe("contactos accionados (T33, D9-B)", () => {
   /** La cuchilla: la línea que sale de la bisagra (0, 1) hacia arriba. */
   const cuchilla = (ps: readonly Primitiva[]) => ps.find((p) => p.forma === "linea" && p.x1 === 0 && p.y1 === 1 && p.y2 < 1);
 
-  it("los 13 contactos (T46: 11-14 y 11-12), las 9 protecciones de cuchilla (T36, D20-B; T40 el diferencial 3P) y los 9 de T40 y el conmutado (T53) tienen dibujo accionado; los demás símbolos no", () => {
-    for (const s of SIMBOLOS) expect(s.primitivasAccionado !== undefined, s.tipo).toBe(CONTACTOS.includes(s) || CERRADAS.includes(s) || DE_T40.includes(s) || s === FINAL_CONMUTADO);
+  it("los 13 contactos (T46: 11-14 y 11-12), las 9 protecciones de cuchilla (T36, D20-B; T40 el diferencial 3P) y los 9 de T40, el conmutado (T53) y los 15-16-18 del KT (T55) tienen dibujo accionado; los demás símbolos no", () => {
+    const conmutados = [FINAL_CONMUTADO, CONTACTO_KT_CONEXION, CONTACTO_KT_DESCONEXION];
+    for (const s of SIMBOLOS) expect(s.primitivasAccionado !== undefined, s.tipo).toBe(CONTACTOS.includes(s) || CERRADAS.includes(s) || DE_T40.includes(s) || conmutados.includes(s));
   });
 
   it.each(CONTACTOS.map((s) => [s.tipo, s] as const))("%s accionado: dentro de su caja, sin textos y con una línea hasta cada borne", (_, s) => {
@@ -332,6 +335,8 @@ describe("etiquetado: fuente, seguidor o prefijo (T17)", () => {
       ["rele.fases", "F"],
       ["proteccion.sobrecorriente", "F"],
       ["mando.final_conmutado", "S"],
+      ["kt.bobina_conexion", "KT"],
+      ["kt.bobina_desconexion", "KT"],
     ]);
   });
 
@@ -341,7 +346,7 @@ describe("etiquetado: fuente, seguidor o prefijo (T17)", () => {
 
   it("fase, neutro, trifásicas y tierra son fuentes; los auxiliares y los principales, los seguidores (los pulsadores, a mano, se numeran)", () => {
     expect(SIMBOLOS.filter(esFuente)).toEqual([FASE, NEUTRO, FUENTE_TRIFASICA, FUENTE_TRIFASICA_N, TIERRA]);
-    expect(SIMBOLOS.filter(esSeguidor)).toEqual([CONTACTO_AUXILIAR_NA, CONTACTO_AUXILIAR_NC, CONTACTOR_PRINCIPAL, TERMICO_NC, TERMICO_NA, RELE_NA, RELE_NC]);
+    expect(SIMBOLOS.filter(esSeguidor)).toEqual([CONTACTO_AUXILIAR_NA, CONTACTO_AUXILIAR_NC, CONTACTOR_PRINCIPAL, TERMICO_NC, TERMICO_NA, RELE_NA, RELE_NC, CONTACTO_KT_CONEXION, CONTACTO_KT_DESCONEXION]);
   });
 
   it("solo fase, neutro y tierra nombran la red con su etiqueta (T34, D1-A; T35)", () => {
@@ -809,8 +814,8 @@ describe("sensores, presostato, termostato, electroválvulas, motor de continua 
     expect(esSeguidor(s)).toBe(false);
   });
 
-  it("los 11 van al final de SIMBOLOS (antes de los 4 de T46 y el conmutado de T53), en el orden del plan", () => {
-    expect(SIMBOLOS.slice(-16, -5)).toEqual([
+  it("los 11 van al final de SIMBOLOS (antes de los 4 de T46, el conmutado de T53 y los 4 de T55), en el orden del plan", () => {
+    expect(SIMBOLOS.slice(-20, -9)).toEqual([
       DIFERENCIAL_TRIPOLAR,
       SENSOR_INDUCTIVO,
       SENSOR_CAPACITIVO,

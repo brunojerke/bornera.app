@@ -23,7 +23,7 @@ const MARCA_ARRANQUE = "bornera:primer-cuadro-nitido";
 const MARCA_MONTADAS = "bornera:miniaturas-montadas";
 const CLAVE = "bornera.carpetas";
 const ORDEN = ["Fuentes", "Protección", "Maniobra", "Cargas", "Sensores", "Otros"];
-const CUENTAS = [10, 17, 9, 7, 10, 1]; // Sensores: 10 desde T53 (el final conmutado)
+const CUENTAS = [10, 17, 13, 7, 10, 1]; // Sensores: 10 desde T53 (el final conmutado); Maniobra: 13 desde T55 (los KT)
 /** Uno por carpeta, y cómo se coloca. */
 const UNO_POR_CARPETA = [
   ["Fuentes", "Fase (L)", "fuente.fase", "arrastrar"],
@@ -89,7 +89,7 @@ export default async function (p, comprobar, { cargar, url }) {
   await abrirTalCual();
   const inicio = await carpetas();
   comprobar("las 6 carpetas, en el orden del plan", JSON.stringify(inicio.map((c) => c.nombre)) === JSON.stringify(ORDEN), JSON.stringify(inicio.map((c) => c.nombre)));
-  comprobar("cada una con su cuenta (10, 17, 9, 7, 10, 1)", JSON.stringify(inicio.map((c) => c.cuenta)) === JSON.stringify(CUENTAS), JSON.stringify(inicio.map((c) => c.cuenta)));
+  comprobar("cada una con su cuenta (10, 17, 13, 7, 10, 1)", JSON.stringify(inicio.map((c) => c.cuenta)) === JSON.stringify(CUENTAS), JSON.stringify(inicio.map((c) => c.cuenta)));
   comprobar("la primera vez están todas cerradas", inicio.every((c) => !c.abierta));
   comprobar("al abrir la app no se monta ningún canvas (ajuste 4)", (await canvas()) === 0, String(await canvas()));
   comprobar(`los ${SIMBOLOS.length} ítems están (sin canvas)`, (await p.evaluar(`document.querySelectorAll('${PANEL} .item').length`)) === SIMBOLOS.length);
@@ -99,12 +99,12 @@ export default async function (p, comprobar, { cargar, url }) {
   const pasosAntes = await pasos();
   await alternar("Maniobra");
   await esperar(50);
-  comprobar("abrir Maniobra monta sus 9 canvas, dibujados", (await canvas()) === 9 && (await dibujados()) === 9, `${await canvas()} / ${await dibujados()}`);
+  comprobar("abrir Maniobra monta sus 13 canvas (T55), dibujados", (await canvas()) === 13 && (await dibujados()) === 13, `${await canvas()} / ${await dibujados()}`);
   const marcas = await p.evaluar(`[${JSON.stringify(MARCA_ARRANQUE)}, ${JSON.stringify(MARCA_MONTADAS)}].map((n) => performance.getEntriesByName(n, "mark").map((m) => m.startTime))`);
   comprobar("se montan después del primer cuadro nítido", marcas[1].length === 1 && marcas[1][0] > marcas[0][0], JSON.stringify(marcas));
   await p.evaluar(`document.querySelectorAll('${PANEL} canvas').forEach((c) => { c.__i5a = true; }), true`);
   await alternar("Maniobra");
-  comprobar("plegar Maniobra no desmonta sus canvas", (await canvas()) === 9 && (await p.evaluar(`[...document.querySelectorAll('${PANEL} canvas')].every((c) => c.__i5a)`)), String(await canvas()));
+  comprobar("plegar Maniobra no desmonta sus canvas", (await canvas()) === 13 && (await p.evaluar(`[...document.querySelectorAll('${PANEL} canvas')].every((c) => c.__i5a)`)), String(await canvas()));
   comprobar("Maniobra queda cerrada", (await abiertas()).length === 0, JSON.stringify(await abiertas()));
 
   // ── 3. Se recuerda al volver a abrir ───────────────────────────────────
@@ -122,7 +122,7 @@ export default async function (p, comprobar, { cargar, url }) {
       JSON.stringify(await abiertas()) === JSON.stringify(["Maniobra"]),
     JSON.stringify([await visibles(), await abiertas()]),
   );
-  comprobar("buscando, los ítems de una carpeta abierta tienen su miniatura", (await dibujados()) === 17 + 9, String(await dibujados()));
+  comprobar("buscando, los ítems de una carpeta abierta tienen su miniatura", (await dibujados()) === 17 + 13, String(await dibujados()));
   await buscar("disyuntor");
   const disyuntor = await visibles();
   comprobar("«disyuntor» encuentra los diferenciales", ["Diferencial bipolar", "Diferencial tripolar", "Diferencial tetrapolar"].every((n) => disyuntor.includes(n)), JSON.stringify(disyuntor));

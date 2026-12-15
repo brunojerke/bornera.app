@@ -1696,6 +1696,109 @@ export const RELE_NC: DefinicionSimbolo = {
   bornes: dosBornes("11", "12"),
 };
 
+// ── Relés temporizadores (T55, D-TM-3 A, D-T55-1 A) ─────────────────────────
+// Como el contactor: la bobina KT (A1-A2) y su contacto conmutado 15-16-18
+// son símbolos aparte, ligados por la etiqueta. El contacto sigue a la bobina
+// (`accionamiento: "bobina"`) solo si es del mismo tipo (R2). Dibujo (supuesto,
+// lo revisa Bruno en C1): la bobina con un recuadro al costado, con cruz a la
+// conexión (IEC 60617 07-15-08, relé de operación lenta) y relleno a la
+// desconexión (07-15-07, de liberación lenta); el contacto, el conmutado de
+// T53 sin rodillo, con el arco de retardo (07-05-01 a 04) a la derecha: su
+// lado cóncavo mira hacia donde va el movimiento que demora (a la izquierda al
+// accionarse, a la conexión; a la derecha al volver, a la desconexión).
+
+/** Recuadro del tipo de KT, a la derecha de la bobina (x de 1 a 1,75). */
+const RECUADRO_KT = { x: 1, y: -0.75, ancho: 0.75, alto: 1.5 };
+
+/** Bobina de KT: la del contactor (07-15-01) con el recuadro de su tipo. */
+function bobinaKT(conexion: boolean): Primitiva[] {
+  const { x, y, ancho, alto } = RECUADRO_KT;
+  return [
+    ...conexiones(0.75),
+    { forma: "rectangulo", x: -1, y: -0.75, ancho: 2, alto: 1.5 },
+    { forma: "rectangulo", x, y, ancho, alto, relleno: !conexion },
+    ...(conexion ? [linea(x, y, x + ancho, y + alto), linea(x, y + alto, x + ancho, y)] : []),
+  ];
+}
+
+/** Bobina de relé temporizador a la conexión (07-15-08): el contacto cambia T después de energizarla. */
+export const BOBINA_KT_CONEXION: DefinicionSimbolo = {
+  tipo: "kt.bobina_conexion",
+  nombre: "Bobina de temporizador a la conexión",
+  subgrupo: "bobinas",
+  elemento: "bobina",
+  temporizador: "conexion",
+  prefijoEtiqueta: "KT",
+  tamano: { ancho: 4, alto: 4 },
+  primitivas: bobinaKT(true),
+  bornes: BOBINA_CONTACTOR.bornes.map((b) => ({ ...b })),
+};
+
+/** Bobina de relé temporizador a la desconexión (07-15-07): el contacto vuelve T después de soltarla. */
+export const BOBINA_KT_DESCONEXION: DefinicionSimbolo = {
+  tipo: "kt.bobina_desconexion",
+  nombre: "Bobina de temporizador a la desconexión",
+  subgrupo: "bobinas",
+  elemento: "bobina",
+  temporizador: "desconexion",
+  prefijoEtiqueta: "KT",
+  tamano: { ancho: 4, alto: 4 },
+  primitivas: bobinaKT(false),
+  bornes: BOBINA_CONTACTOR.bornes.map((b) => ({ ...b })),
+};
+
+/** X donde termina el vástago del arco de retardo. */
+const X_RETARDO = 1;
+/** Radio del arco de retardo. */
+const R_RETARDO = 0.5;
+
+/** El conmutado del KT con la cuchilla hasta `punta`: el de T53 sin rodillo, más el vástago y el arco de retardo. */
+function conmutadoKT(punta: { x: number; y: number }, conexion: boolean): Primitiva[] {
+  // A la conexión, el arco abre a la izquierda (centro en el vástago); a la desconexión, a la derecha.
+  const arco: Primitiva = conexion
+    ? { forma: "arco", cx: X_RETARDO, cy: 0, r: R_RETARDO, desde: -90, hasta: 90 }
+    : { forma: "arco", cx: X_RETARDO + R_RETARDO, cy: 0, r: R_RETARDO, desde: 90, hasta: 270 };
+  return [
+    linea(0, -2, 0, BISAGRA_CONMUTADO_Y),
+    linea(X_14, 2, X_14, 1),
+    linea(X_12, 2, X_12, 1),
+    linea(X_12, 1, 0.5, 1),
+    linea(0, BISAGRA_CONMUTADO_Y, punta.x, punta.y),
+    linea(xConmutadoEnCentro(punta), 0, X_RETARDO, 0),
+    arco,
+  ];
+}
+
+/** Bornes del 15-16-18: común 15 arriba, 16 (NC) abajo a la derecha y 18 (NA) a la izquierda, como el 11-12-14 de T53. */
+const BORNES_15_16_18 = [
+  { nombre: "15", x: 0, y: -2, direccion: "arriba" },
+  { nombre: "16", x: X_12, y: 2, direccion: "abajo" },
+  { nombre: "18", x: X_14, y: 2, direccion: "abajo" },
+] as const;
+
+/** Contacto conmutado 15-16-18 de un KT: sigue a la bobina de su etiqueta, si es de su tipo. */
+function contactoKT(conexion: boolean): DefinicionSimbolo {
+  return {
+    tipo: conexion ? "kt.conmutado_conexion" : "kt.conmutado_desconexion",
+    nombre: conexion ? "Contacto de temporizador a la conexión" : "Contacto de temporizador a la desconexión",
+    subgrupo: "contactos",
+    elemento: "contacto_nc",
+    accionamiento: "bobina",
+    temporizador: conexion ? "conexion" : "desconexion",
+    tamano: { ancho: 4, alto: 4 },
+    primitivas: conmutadoKT(PUNTA_CONMUTADO, conexion),
+    primitivasAccionado: conmutadoKT(PUNTA_CONMUTADO_ACCIONADO, conexion),
+    ladoNombresBornes: "izquierda",
+    bornes: BORNES_15_16_18.map((b) => ({ ...b })),
+    conmutados: [{ comun: "15", nc: "16", na: "18" }],
+  };
+}
+
+/** Contacto 15-16-18 del KT a la conexión (07-05-01 y 03, en un conmutado). */
+export const CONTACTO_KT_CONEXION = contactoKT(true);
+/** Contacto 15-16-18 del KT a la desconexión (07-05-02 y 04, en un conmutado). */
+export const CONTACTO_KT_DESCONEXION = contactoKT(false);
+
 /**
  * Todas con `corriente` y `corrienteSalida` (T51): la que no los tiene los
  * recibe con su valor por defecto (undefined: acepta las dos, sin salida). Así
@@ -1765,6 +1868,10 @@ export const SIMBOLOS: readonly DefinicionSimbolo[] = [
   RELE_NA,
   RELE_NC,
   FINAL_CONMUTADO,
+  BOBINA_KT_CONEXION,
+  BOBINA_KT_DESCONEXION,
+  CONTACTO_KT_CONEXION,
+  CONTACTO_KT_DESCONEXION,
 ].map(conCorriente);
 
 const POR_TIPO = new Map(SIMBOLOS.map((s) => [s.tipo, s]));

@@ -35,6 +35,7 @@ import type { Conflicto } from "../../core/model/trazado";
 import type { Documento } from "../../core/model/documento";
 import {
   espejarEnPantalla,
+  paramsIniciales,
   rotarEnPantalla,
   SIN_TRANSFORMAR,
   type DefinicionSimbolo,
@@ -243,7 +244,7 @@ export class HerramientaColocar implements Herramienta {
     const { rotacion: rot, espejado } = this._orientacion;
     return colocar(
       this.doc,
-      { tipo: this.def.tipo, x: p.x, y: p.y, rot, espejado, etiqueta, params: {} },
+      { tipo: this.def.tipo, x: p.x, y: p.y, rot, espejado, etiqueta, params: paramsIniciales(this.def) },
       this.hoja,
     );
   }

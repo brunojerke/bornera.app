@@ -129,7 +129,8 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
 - **Fuera de la fase** (ajuste 6, Bruno 2026-12-15, sin fecha): KT a la desconexión con alimentación auxiliar y contacto de mando. En la fase, el de desconexión es solo A1-A2, sin alimentación auxiliar.
 - **Suma (Bruno, 2026-11-28):** disparo por falta de fase con retardo. En 6b el guardamotor y el térmico no se disparan solos por falta de fase (necesitan corriente y tiempo).
 - **Cuándo:** después de 6c (desde el 2026-11-28; antes, después de 6b).
-- **Suma (Bruno, 2026-12-10, T53):** contactos conmutados movidos por bobina (15-16-18): ampliar `conmutados` (en T53, uno solo y solo en contactos a mano).
+- **Suma (Bruno, 2026-12-10, T53):** contactos conmutados movidos por bobina (15-16-18): ampliar `conmutados` (en T53, uno solo y solo en contactos a mano). **Hecho en T55** (2026-12-15, `docs/plan-T55.md`): el 15-16-18 del KT.
+- **Fuera de T55, sin fecha:** contacto conmutado instantáneo 11-12-14 movido por bobina (de K o del KT), el segundo conmutado 25-26-28 del KT y el temporizador multifunción.
 
 ## Arreglo arranque (tarea)
 - **Qué** (Bruno, 2026-12-15): arreglar la causa de P2b (`docs/netbook-p2b.md`): la página espera a que WebView2 abra el almacenamiento (`sessionStorage` de SvelteKit; después, `localStorage` de la app) y, en T1, al servicio de red. Opciones A / B / C allí.

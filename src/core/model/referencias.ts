@@ -26,7 +26,8 @@ import { buscarSimbolo, esBobina, polosDe, sigueABobina, type DefinicionSimbolo 
 import type { Hoja } from "./documento";
 import { normalizarEtiqueta } from "./etiquetas";
 
-export type ClaseContacto = "NA" | "NC";
+/** NA, NC o, en el 15-16-18 del KT (T55), «NC/NA»: un conmutado. */
+export type ClaseContacto = "NA" | "NC" | "NC/NA";
 
 /**
  * Dónde está un contacto: su hoja y su punto en unidades de grilla. El punto
@@ -110,7 +111,7 @@ export function filaDeContacto(id: string, def: DefinicionSimbolo | undefined, h
   if (!def || !sigueABobina(def)) return undefined;
   return {
     contacto: id,
-    clase: def.elemento === "contacto_nc" ? "NC" : "NA",
+    clase: def.conmutados !== undefined ? "NC/NA" : def.elemento === "contacto_nc" ? "NC" : "NA",
     bornes: bornesDeFila(def),
     polos: polosDe(def),
     ubicacion: { hoja, x, y },
@@ -200,11 +201,16 @@ export function textoFila(f: FilaReferencia): string {
 
 /** La línea de `f` bajo una bobina de la hoja `desde` (I4b2): "NA 13-14 (2: 10, 11)" si el contacto está en otra. */
 export function textoFilaDesde(f: FilaReferencia, desde: number): string {
-  return `${f.clase} ${textoPolos(f.polos)} ${textoUbicacion(f.ubicacion, desde)}`;
+  return `${f.clase} ${textoPolos(f)} ${textoUbicacion(f.ubicacion, desde)}`;
 }
 
-/** "13-14"; "1-2, 3-4, 5-6". Sin polos (no debería pasar en un seguidor), nada. */
-function textoPolos(polos: readonly (readonly [string, string])[]): string {
+/**
+ * "13-14"; "1-2, 3-4, 5-6"; en un conmutado (T55), sus bornes: "15-16-18".
+ * Sin polos (no debería pasar en un seguidor), nada.
+ */
+export function textoPolos(f: FilaReferencia): string {
+  if (f.clase === "NC/NA") return f.bornes.join("-");
+  const polos = f.polos;
   if (polos.length === 1) return `${polos[0]![0]}-${polos[0]![1]}`;
   return polos.map(([a, b]) => `${a}-${b}`).join(", ");
 }

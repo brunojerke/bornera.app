@@ -23,7 +23,7 @@ export interface Armado {
   tope?: number;
 }
 
-export function generar(r: () => number, n: number, conPolos = false, conMando = false, conT40 = false, conT43 = false, conT45 = false, conT46 = false, conT49 = false, conT50 = false, conT51 = false, conT52 = false, conT53 = false): Armado {
+export function generar(r: () => number, n: number, conPolos = false, conMando = false, conT40 = false, conT43 = false, conT45 = false, conT46 = false, conT49 = false, conT50 = false, conT51 = false, conT52 = false, conT53 = false, conT55 = false): Armado {
   const entero = (a: number, b: number) => a + Math.floor(r() * (b - a + 1));
   const elegir = <T>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)]!;
   const componentes: Componente[] = [];
@@ -654,6 +654,59 @@ export function generar(r: () => number, n: number, conPolos = false, conMando =
           catorce.push({ comp: ka, borne: "14" });
         }
       }
+    }
+  }
+  // Solo en el lote de T55: relés temporizadores (docs/plan-T55.md). De 2 a 4 KT11x, de un tipo o del otro
+  // (sin reloj conmutan sin demora, D-T55-3 A), A2 al neutro y A1 por un pulsador S11x o por la salida de
+  // uno anterior (cadena). Su 15-16-18: el 15 a la fase o a la salida de otro; el 16 y el 18 a una lámpara,
+  // a una K11x, al neutro (corto por ese polo), sueltos o al A1 de su propia bobina (por el 18, retención;
+  // por el 16, oscila). Fuera del recorrido de arriba: los otros lotes no cambian.
+  if (conT55) {
+    type Nodo = { comp: string; borne: string }[];
+    const nuevo = (...bs: Nodo): Nodo => {
+      nodos.push(bs);
+      return bs;
+    };
+    const cuantos = entero(2, 4);
+    const salidas: Nodo[] = [];
+    for (let i = 1; i <= cuantos; i++) {
+      const conexion = r() < 0.5;
+      const etiqueta = `KT${110 + i}`;
+      const kt = poner(conexion ? "kt.bobina_conexion" : "kt.bobina_desconexion", etiqueta);
+      const c = poner(conexion ? "kt.conmutado_conexion" : "kt.conmutado_desconexion", r() < 0.05 ? "" : etiqueta);
+      nodos[1]!.push({ comp: kt, borne: "A2" });
+      let a1: Nodo;
+      if (r() < 0.7 || salidas.length === 0) {
+        const s = poner("pulsador.na", `S${110 + i}`);
+        pulsadores.push(s);
+        nodos[0]!.push({ comp: s, borne: "13" });
+        a1 = nuevo({ comp: s, borne: "14" });
+      } else a1 = elegir(salidas);
+      a1.push({ comp: kt, borne: "A1" });
+      (r() < 0.7 || salidas.length === 0 ? nodos[0]! : elegir(salidas)).push({ comp: c, borne: "15" });
+      const salida = (borne: string): Nodo => {
+        const d = r();
+        if (d < 0.3) {
+          const h = poner("senalizacion.lampara", `H${110 + i}`);
+          nodos[1]!.push({ comp: h, borne: "X2" });
+          return nuevo({ comp: c, borne }, { comp: h, borne: "X1" });
+        }
+        if (d < 0.6) {
+          const k = poner("contactor.bobina", `K${110 + i}`);
+          nodos[1]!.push({ comp: k, borne: "A2" });
+          return nuevo({ comp: c, borne }, { comp: k, borne: "A1" });
+        }
+        if (d < 0.67) {
+          nodos[1]!.push({ comp: c, borne });
+          return nodos[1]!;
+        }
+        if (d < 0.8) {
+          a1.push({ comp: c, borne });
+          return a1;
+        }
+        return nuevo({ comp: c, borne });
+      };
+      salidas.push(salida("16"), salida("18"));
     }
   }
   const cables: Cable[] = [];

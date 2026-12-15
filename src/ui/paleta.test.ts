@@ -15,10 +15,10 @@ describe("agruparPorCarpeta (I5a)", () => {
     expect(Object.keys(NOMBRES_CARPETA)).toEqual([...CARPETAS]);
   });
 
-  it("los 54 quedan cada uno en una carpeta, en el orden del plan", () => {
-    expect(SIMBOLOS).toHaveLength(54);
+  it("los 58 quedan cada uno en una carpeta, en el orden del plan", () => {
+    expect(SIMBOLOS).toHaveLength(58);
     const tipos = agruparPorCarpeta(SIMBOLOS).flatMap((c) => c.simbolos.map((s) => s.tipo));
-    expect(new Set(tipos).size).toBe(54);
+    expect(new Set(tipos).size).toBe(58);
     const todo = carpetas();
     expect(Object.keys(todo)).toEqual(["Fuentes", "Protección", "Maniobra", "Cargas", "Sensores", "Otros"]);
     expect(todo["Otros"]).toEqual(["Tierra (PE)"]);
@@ -31,6 +31,10 @@ describe("agruparPorCarpeta (I5a)", () => {
       "Contactos principales",
       "Contacto auxiliar NA",
       "Contacto auxiliar NC",
+      "Bobina de temporizador a la conexión",
+      "Bobina de temporizador a la desconexión",
+      "Contacto de temporizador a la conexión",
+      "Contacto de temporizador a la desconexión",
       "Seccionador",
     ]);
     expect(todo["Fuentes"]![0]).toBe("Fase (L)");
@@ -80,7 +84,7 @@ describe("agruparPorCarpeta (I5a)", () => {
   it("el filtro deja los de mando o los de potencia, y se combina con la búsqueda", () => {
     const mando = Object.values(carpetas("", "mando")).flat();
     const potencia = Object.values(carpetas("", "potencia")).flat();
-    expect(mando.length + potencia.length).toBe(54);
+    expect(mando.length + potencia.length).toBe(58);
     expect(mando).toContain("Pulsador NA");
     expect(mando).toContain("Fusible");
     expect(potencia).toContain("Guardamotor");

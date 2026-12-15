@@ -15,6 +15,10 @@
 //   fases ni de sobrecorriente con esa etiqueta (T46; `rele` en el aviso). Una
 //   etiqueta de otra cosa no cuenta: un 11-14 con la de una K o un térmico, o
 //   un 95-96 con la de un relé, avisa igual (ajuste 1 de T46).
+//   **Error** (T55, impide Simular): un contacto que sigue a bobina cuyo
+//   temporizador no es el de su bobina («sin» cuenta: un 13-14 o un 21-22 con
+//   una bobina KT, un 15-16-18 con una de contactor, uno a la conexión con
+//   uno a la desconexión); dos 15-16-18 con la misma etiqueta (el KT tiene uno).
 // - R3. Titular con prefijo y sin etiqueta («…: escribila en Propiedades», I5d2:
 //   con el etiquetado apagado es lo esperable). El símbolo desconocido no tiene
 //   prefijo: ya avisa al abrir.
@@ -49,7 +53,7 @@
 // resultado completo: cada regla se decide sola (R5 mira la condición de R4
 // aunque R4 no se pida).
 
-import { buscarSimbolo, esBobina, esFuente, esSeguidor, nombraRed, SIMBOLOS, sigueABobina, type DefinicionSimbolo } from "../symbols";
+import { buscarSimbolo, esBobina, esFuente, esSeguidor, nombraRed, SIMBOLOS, sigueABobina, type DefinicionSimbolo, type Temporizador } from "../symbols";
 import type { Componente, Hoja } from "./documento";
 import { esTitular, prefijoDe } from "./etiquetado";
 import { normalizarEtiqueta } from "./etiquetas";
@@ -64,14 +68,30 @@ export const TODAS: readonly Regla[] = ["R1", "R2", "R3", "R4", "R5", "R6", "R7"
 
 export type Severidad = "error" | "aviso";
 
+/** De qué es una bobina o un contacto que la sigue (R2, T55): de contactor o de un tipo de KT. */
+export type ClaseBobina = "contactor" | Temporizador;
+
 /**
  * Un resultado de una regla. `id` es el componente marcado (el cable en R8).
  * Las etiquetas van normalizadas; los nombres, como en la biblioteca.
  */
 export type Aviso =
   | { readonly regla: "R1"; readonly severidad: "aviso"; readonly id: string }
-  /** `termico`: es un contacto del térmico (95-96, 97-98) y falta su relé térmico, no una bobina (T36). */
-  | { readonly regla: "R2"; readonly severidad: "aviso"; readonly id: string; readonly etiqueta: string; readonly termico?: true; readonly rele?: true }
+  /**
+   * `termico`: es un contacto del térmico (95-96, 97-98) y falta su relé térmico, no una bobina (T36).
+   * Error (T55): `contacto` y `bobina`, de qué son si no coinciden; `repetido`, otro 15-16-18 con la etiqueta.
+   */
+  | {
+      readonly regla: "R2";
+      readonly severidad: Severidad;
+      readonly id: string;
+      readonly etiqueta: string;
+      readonly termico?: true;
+      readonly rele?: true;
+      readonly contacto?: ClaseBobina;
+      readonly bobina?: ClaseBobina;
+      readonly repetido?: true;
+    }
   /** `nombre`: el del símbolo ("Bobina de contactor"). */
   | { readonly regla: "R3"; readonly severidad: "aviso"; readonly id: string; readonly nombre: string }
   /**
@@ -136,9 +156,19 @@ function esContactoManual(def: DefinicionSimbolo | undefined): boolean {
   return def !== undefined && def.accionamiento !== undefined && esTitular(def);
 }
 
-/** Auxiliar NC: el contacto de R6. El editor lo usa para R6 en las redes tocadas (T19, etapa 3b). */
+/** Auxiliar NC: el contacto de R6 (no el conmutado del KT, T55). El editor lo usa para R6 en las redes tocadas (T19, etapa 3b). */
 export function esAuxiliarNC(def: DefinicionSimbolo | undefined): boolean {
-  return def?.elemento === "contacto_nc" && sigueABobina(def);
+  return def?.elemento === "contacto_nc" && sigueABobina(def) && def.conmutados === undefined;
+}
+
+/** El 15-16-18 de un KT (T55): sigue a bobina, con conmutados. Uno por KT (R2); cuenta entre hojas. */
+function esConmutadoKT(def: DefinicionSimbolo | undefined): boolean {
+  return def !== undefined && def.conmutados !== undefined && sigueABobina(def);
+}
+
+/** La clase de una bobina o de un contacto que la sigue (R2, T55). */
+export function claseBobina(def: DefinicionSimbolo | undefined): ClaseBobina {
+  return def?.temporizador ?? "contactor";
 }
 
 /** Primera palabra del nombre: "Bobina de contactor" da "Bobina". */
@@ -165,7 +195,8 @@ function esFemenino(nombre: string): boolean {
  * el editor lo recalcula por grupo. K y H dicen lo de antes; S, «aparato de
  * mando» (T36, D19-A: pulsador, selector, seta y final); G, «fuente», y T,
  * «transformador» (T39); B, «sensor» (sensores, presostato y termostato), e
- * Y, «electroválvula» (T40). Todo prefijo de la biblioteca está acá (test).
+ * Y, «electroválvula» (T40); KT, «relé temporizador» (T55). Todo prefijo de
+ * la biblioteca está acá (test).
  */
 export const NOMBRES_PREFIJO: ReadonlyMap<string, string> = new Map([
   ["K", "bobina"],
@@ -178,6 +209,7 @@ export const NOMBRES_PREFIJO: ReadonlyMap<string, string> = new Map([
   ["T", "transformador"],
   ["B", "sensor"],
   ["Y", "electroválvula"],
+  ["KT", "relé temporizador"],
 ]);
 
 /** El tipo de la Fase (R10). */
@@ -263,10 +295,10 @@ const esRele = (def: DefinicionSimbolo | undefined) => def !== undefined && TIPO
 /**
  * Si un componente con etiqueta cuenta para las otras hojas (I4b, `Externo`):
  * una bobina, un relé térmico, un relé de fases o de sobrecorriente, o un
- * titular. Los seguidores no: nada los busca por la etiqueta.
+ * titular. Los seguidores no, salvo el 15-16-18 del KT (R2: uno por etiqueta, T55).
  */
 export function cuentaEntreHojas(def: DefinicionSimbolo | undefined): boolean {
-  return esBobina(def) || esTermico(def) || esRele(def) || esTitular(def);
+  return esBobina(def) || esTermico(def) || esRele(def) || esTitular(def) || esConmutadoKT(def);
 }
 
 /** Alguno de `externos` cumple `es` (R2 en otra hoja, I4b). */
@@ -289,13 +321,19 @@ export function validar(hoja: Hoja, reglas: Iterable<Regla> = TODAS, externas?: 
 
   // Una pasada: las etiquetas de las bobinas y los titulares por etiqueta.
   const etiquetasBobina = new Set<string>();
+  /** Por etiqueta (T55): la clase de su primera bobina y cuántos 15-16-18 la siguen. */
+  const claseDe = new Map<string, ClaseBobina>();
+  const conmutadosKT = new Map<string, number>();
   const etiquetasTermico = new Set<string>();
   const etiquetasRele = new Set<string>();
   const titulares = new Map<string, number[]>();
   for (let i = 0; i < datos.length; i++) {
     const { def, e } = datos[i]!;
     if (e === "") continue;
-    if (esBobina(def)) etiquetasBobina.add(e);
+    if (esBobina(def)) {
+      if (!etiquetasBobina.has(e)) claseDe.set(e, claseBobina(def));
+      etiquetasBobina.add(e);
+    } else if (esConmutadoKT(def)) conmutadosKT.set(e, (conmutadosKT.get(e) ?? 0) + 1);
     else if (esTermico(def)) etiquetasTermico.add(e);
     else if (esRele(def)) etiquetasRele.add(e);
     if (esTitular(def)) {
@@ -330,7 +368,8 @@ export function validar(hoja: Hoja, reglas: Iterable<Regla> = TODAS, externas?: 
     if (activas.has("R1") && def !== undefined && esSeguidor(def) && e === "") avisos.push({ regla: "R1", severidad: "aviso", id });
     if (activas.has("R2") && e !== "") {
       if (sigueABobina(def)) {
-        if (!etiquetasBobina.has(e) && !hayExterno(deOtras(e), esBobina)) avisos.push({ regla: "R2", severidad: "aviso", id, etiqueta: e });
+        const r2 = r2Bobina(def!, e, claseDe.get(e), conmutadosKT.get(e) ?? 0, deOtras);
+        if (r2) avisos.push({ regla: "R2", id, etiqueta: e, ...r2 });
       } else if (def?.accionamiento === "termico") {
         if (!etiquetasTermico.has(e) && !hayExterno(deOtras(e), esTermico)) avisos.push({ regla: "R2", severidad: "aviso", id, etiqueta: e, termico: true });
       } else if (def?.accionamiento === "rele") {
@@ -363,6 +402,37 @@ export function validar(hoja: Hoja, reglas: Iterable<Regla> = TODAS, externas?: 
     }
   }
   return avisos;
+}
+
+/**
+ * R2 de un contacto que sigue a bobina, con etiqueta `e` (T55). `clase`: la de
+ * la primera bobina de la hoja con esa etiqueta (undefined si no hay);
+ * `conmutados`: cuántos 15-16-18 de la hoja la siguen. Sin bobina en el
+ * documento, aviso (como antes). Con la bobina de otra clase, error (la que se
+ * nombra: la primera de la hoja, o de las otras hojas). Un 15-16-18 con otro
+ * de la misma etiqueta, en esta hoja o en otra, error. Dos bobinas con la
+ * misma etiqueta ya son error de R4: se mira la primera. Las otras hojas, solo
+ * si hace falta.
+ */
+function r2Bobina(
+  def: DefinicionSimbolo,
+  e: string,
+  clase: ClaseBobina | undefined,
+  conmutados: number,
+  deOtras: (e: string) => readonly Externo[],
+): { severidad: Severidad; contacto?: ClaseBobina; bobina?: ClaseBobina; repetido?: true } | null {
+  const kt = esConmutadoKT(def);
+  if (clase === undefined || (kt && conmutados < 2)) {
+    for (const x of deOtras(e)) {
+      if (esBobina(x.def)) clase ??= claseBobina(x.def);
+      else if (kt && esConmutadoKT(x.def)) conmutados++;
+    }
+  }
+  if (clase === undefined) return { severidad: "aviso" };
+  const propia = claseBobina(def);
+  if (clase !== propia) return { severidad: "error", contacto: propia, bobina: clase };
+  if (kt && conmutados >= 2) return { severidad: "error", repetido: true };
+  return null;
 }
 
 /**
@@ -512,17 +582,28 @@ const TEXTO_APARENTE: Readonly<Record<TipoAparente, string>> = {
   toca: "Conexión aparente: un cable toca otro sin conectarse.",
 };
 
+/** Cómo se nombra cada clase en R2 (T55): «La bobina KT1 es de contactor y este contacto, de temporizador a la conexión». */
+const DE_CLASE: Readonly<Record<ClaseBobina, string>> = {
+  contactor: "de contactor",
+  conexion: "de temporizador a la conexión",
+  desconexion: "de temporizador a la desconexión",
+};
+
 /** La línea que se muestra de un aviso (en la barra o en el panel). */
 export function textoAviso(a: Aviso): string {
   switch (a.regla) {
     case "R1":
       return "Contacto sin etiqueta: no sigue a ninguna bobina.";
     case "R2":
-      return a.termico
-        ? `No hay ningún relé térmico ${a.etiqueta} para este contacto.`
-        : a.rele
-          ? `No hay ningún relé ${a.etiqueta} para este contacto.`
-          : `No hay ninguna bobina ${a.etiqueta} para este contacto.`;
+      return a.repetido
+        ? `Otro contacto 15-16-18 ya sigue a ${a.etiqueta}: el temporizador tiene uno solo.`
+        : a.contacto !== undefined && a.bobina !== undefined
+          ? `La bobina ${a.etiqueta} es ${DE_CLASE[a.bobina]} y este contacto, ${DE_CLASE[a.contacto]}.`
+          : a.termico
+            ? `No hay ningún relé térmico ${a.etiqueta} para este contacto.`
+            : a.rele
+              ? `No hay ningún relé ${a.etiqueta} para este contacto.`
+              : `No hay ninguna bobina ${a.etiqueta} para este contacto.`;
     case "R3":
       return `${a.nombre} sin etiqueta: escribila en Propiedades.`;
     case "R4":

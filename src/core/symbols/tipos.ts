@@ -129,6 +129,9 @@ export type Rotacion = 0 | 90 | 180 | 270;
 /** Papel de un borne de salida (T39, D-B1 A): el + es fase y el − neutro; sin papel nuevo. */
 export type PapelSalida = "fase" | "neutro";
 
+/** Tipo de relé temporizador (T55, D-TM-3 A): a la conexión (retardo al energizar) o a la desconexión (al soltar). */
+export type Temporizador = "conexion" | "desconexion";
+
 /** Corriente (T51, D-6c-2 A): la que da una salida o la que acepta una carga. La red es alterna. */
 export type Corriente = "continua" | "alterna";
 
@@ -193,10 +196,19 @@ export type DefinicionSimbolo = Comportamiento & {
    * salidas, la NC (conduce en reposo) y la NA (conduce accionado), como el
    * 11-12-14 del final de carrera conmutado. Cada uno da dos polos que
    * comparten el común: `[comun, nc]` (NC) y `[comun, na]` (NA), en ese orden
-   * (`polosDe`, `esPoloNC`). Va sin `polos`; en T53, uno solo y en un contacto
-   * a mano de 3 bornes (`validarDefinicion`).
+   * (`polosDe`, `esPoloNC`). Va sin `polos`; uno solo, en un contacto de 3
+   * bornes a mano (T53) o de un KT (T55, con `temporizador`) (`validarDefinicion`).
    */
   conmutados?: readonly { readonly comun: string; readonly nc: string; readonly na: string }[];
+  /**
+   * Relé temporizador (T55, D-T55-2 A): en la bobina KT, de qué tipo es; en su
+   * contacto 15-16-18 (accionamiento `bobina`, con `conmutados`), de qué tipo
+   * de KT es. Sin campo: un contactor y sus auxiliares. Un contacto sigue a la
+   * bobina de su etiqueta solo si es del mismo tipo (R2, error). Solo en una
+   * bobina o en un contacto que sigue a bobina (`validarDefinicion`). En T55
+   * el KT conmuta sin demora (D-T55-3 A); el tiempo es de T56.
+   */
+  temporizador?: Temporizador;
   /**
    * Cargas del símbolo (T39, D-B7 A): pares de bornes, cada uno una carga que
    * se enciende con potenciales distintos en sus dos bornes, como la entrada
@@ -360,7 +372,19 @@ export function esBobina(def: DefinicionSimbolo | undefined): boolean {
   return def?.elemento === "bobina";
 }
 
-/** Contacto que sigue a una bobina por la etiqueta: hoy, los auxiliares NA y NC del contactor. */
+/** Tiempo con que se coloca un KT (T55, D-T55-4 A): segundos, como texto con punto («5», «2.5»). */
+export const TIEMPO_INICIAL = "5";
+
+/**
+ * Los `params` con que se coloca un símbolo (T55, D-T55-4 A): la bobina del KT
+ * lleva su tiempo, así queda escrito en el `.brn`; el resto, ninguno. Cada
+ * llamada da un objeto nuevo (el componente es dueño de sus params).
+ */
+export function paramsIniciales(def: DefinicionSimbolo): Record<string, string> {
+  return def.elemento === "bobina" && def.temporizador !== undefined ? { tiempo: TIEMPO_INICIAL } : {};
+}
+
+/** Contacto que sigue a una bobina por la etiqueta: los auxiliares NA y NC del contactor y el 15-16-18 del KT (T55). */
 export function sigueABobina(def: DefinicionSimbolo | undefined): boolean {
   return def?.accionamiento === "bobina";
 }

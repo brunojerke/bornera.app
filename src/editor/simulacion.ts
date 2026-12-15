@@ -32,7 +32,7 @@
 // Sin DOM ni reloj: se prueba en Node.
 
 import type { Documento, Hoja } from "../core/model/documento";
-import { listaY, type Aviso } from "../core/model/validaciones";
+import { listaY, textoAviso, type Aviso } from "../core/model/validaciones";
 import {
   accionDe,
   enclavados,
@@ -94,8 +94,18 @@ export type EntradaSesion = { readonly ok: true; readonly sesion: SesionSimulaci
 export function textoNoSimula(errores: readonly Aviso[], doc?: Pick<Documento, "hojas">): string {
   const etiquetas = [...new Set(errores.flatMap((a) => (a.regla === "R4" ? [a.etiqueta] : [])))];
   const donde = doc && doc.hojas.length > 1 ? textoHojas(doc, errores) : "";
-  if (etiquetas.length === 0) return `No se puede simular: ${errores.length === 1 ? "hay un error" : `hay ${errores.length} errores`}${donde}`;
+  if (etiquetas.length === 0) {
+    // Solo errores de R2 (T55): el texto del primero (un contacto que no es del tipo de su bobina o un 15-16-18 repetido).
+    const [uno] = errores;
+    if (uno !== undefined && errores.every((a) => a.regla === "R2")) return `No se puede simular: ${minuscula(textoAviso(uno)).replace(/\.$/, "")}${donde}`;
+    return `No se puede simular: ${errores.length === 1 ? "hay un error" : `hay ${errores.length} errores`}${donde}`;
+  }
   return `No se puede simular: ${listaY(etiquetas)} ${etiquetas.length === 1 ? "está repetida" : "están repetidas"}${donde}`;
+}
+
+/** El texto con la primera letra en minúscula. */
+function minuscula(texto: string): string {
+  return texto.charAt(0).toLowerCase() + texto.slice(1);
 }
 
 /** « (hoja 2)» o « (hojas 1 y 2)»: las hojas de los componentes de `errores`, en orden; "" si ninguna. */

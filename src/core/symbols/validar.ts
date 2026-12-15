@@ -65,6 +65,10 @@ export function validarDefinicion(def: DefinicionSimbolo): string[] {
   } else if (!PREFIJO_VALIDO.test(prefijo)) {
     errores.push(`El prefijo de etiqueta tiene que ser solo letras mayúsculas (es "${prefijo}").`);
   }
+  // Relé temporizador (T55): el tipo, solo en una bobina o en un contacto que sigue a bobina.
+  if (def.temporizador !== undefined && def.elemento !== "bobina" && def.accionamiento !== "bobina") {
+    errores.push("Solo una bobina o un contacto que sigue a bobina es de temporizador.");
+  }
   const primero = def.primerNumero;
   if (primero !== undefined) {
     if (prefijo === undefined) errores.push(`El primer número va solo con prefijo de etiqueta (es ${primero}).`);
@@ -168,11 +172,13 @@ export function validarDefinicion(def: DefinicionSimbolo): string[] {
     const enCargas = new Set(def.cargas?.flat() ?? []);
     if (esContacto) for (const b of def.bornes) if (!enPolo.has(b.nombre) && !enCargas.has(b.nombre)) errores.push(`Borne "${b.nombre}" sin polo.`);
   } else if (def.conmutados !== undefined) {
-    // Conmutados (T53, D-T53-1 A): en T53, uno solo, en un contacto a mano de
-    // 3 bornes, sin polos ni cargas: común, NC y NA, distintos y que existen.
-    // Es la única forma de que un borne (el común) esté en dos polos.
+    // Conmutados (T53, D-T53-1 A): uno solo, en un contacto de 3 bornes a mano
+    // (T53) o de un KT (T55: sigue a bobina, con `temporizador`), sin polos ni
+    // cargas: común, NC y NA, distintos y que existen. Es la única forma de
+    // que un borne (el común) esté en dos polos.
     const aMano = def.accionamiento === "manual_momentaneo" || def.accionamiento === "manual_enclavado";
-    if ((def.elemento !== "contacto_na" && def.elemento !== "contacto_nc") || !aMano) errores.push("Solo un contacto a mano lleva conmutados.");
+    const deKT = def.accionamiento === "bobina" && def.temporizador !== undefined;
+    if ((def.elemento !== "contacto_na" && def.elemento !== "contacto_nc") || !(aMano || deKT)) errores.push("Solo un contacto a mano o de temporizador lleva conmutados.");
     if (def.conmutados.length !== 1) errores.push(`Un contacto lleva un solo conmutado (tiene ${def.conmutados.length}).`);
     if (def.bornes.length !== 3) errores.push(`Un conmutado tiene 3 bornes (tiene ${def.bornes.length}).`);
     if (def.cargas !== undefined) errores.push("Un conmutado no lleva cargas.");

@@ -25,6 +25,7 @@ export interface LugarPanel {
 const TERMICA = ["llave térmica", "llave", "térmica", "interruptor automático"];
 const DIFERENCIAL = ["disyuntor", "interruptor diferencial", "llave"];
 const PROXIMIDAD = ["proximidad"];
+const TEMPORIZADOR = ["relé temporizador", "temporizador", "timer", "retardo", "relé"];
 
 /**
  * Tipo → lugar en el panel. Dudosos (plan, punto 2): trafos y variac en
@@ -71,6 +72,11 @@ export const PANEL_COMPONENTES: Readonly<Record<string, LugarPanel>> = {
   "contactor.principal": { carpeta: "maniobra", etiqueta: "K", sinonimos: ["contactor", "potencia"] },
   "contactor.auxiliar_na": { carpeta: "maniobra", etiqueta: "K", sinonimos: ["contactor", "relé", "13", "14"] },
   "contactor.auxiliar_nc": { carpeta: "maniobra", etiqueta: "K", sinonimos: ["contactor", "relé", "21", "22"] },
+  // Relés temporizadores (T55): después del contactor, como relés que son.
+  "kt.bobina_conexion": { carpeta: "maniobra", sinonimos: TEMPORIZADOR },
+  "kt.bobina_desconexion": { carpeta: "maniobra", sinonimos: TEMPORIZADOR },
+  "kt.conmutado_conexion": { carpeta: "maniobra", etiqueta: "KT", sinonimos: [...TEMPORIZADOR, "15", "16", "18"] },
+  "kt.conmutado_desconexion": { carpeta: "maniobra", etiqueta: "KT", sinonimos: [...TEMPORIZADOR, "15", "16", "18"] },
   "maniobra.seccionador": { carpeta: "maniobra", sinonimos: ["llave", "interruptor", "corte"] },
   // Cargas
   "motor.trifasico": { carpeta: "cargas", sinonimos: ["asincrónico", "jaula"] },

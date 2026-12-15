@@ -116,6 +116,10 @@ describe("titular y prefijo", () => {
       ["rele.contacto_na", false, null],
       ["rele.contacto_nc", false, null],
       ["mando.final_conmutado", true, "S"],
+      ["kt.bobina_conexion", true, "KT"],
+      ["kt.bobina_desconexion", true, "KT"],
+      ["kt.conmutado_conexion", false, null],
+      ["kt.conmutado_desconexion", false, null],
     ]);
   });
 
@@ -163,6 +167,8 @@ describe("titular y prefijo", () => {
       ["rele.fases", 1],
       ["proteccion.sobrecorriente", 1],
       ["mando.final_conmutado", 1],
+      ["kt.bobina_conexion", 1],
+      ["kt.bobina_desconexion", 1],
     ]);
     expect(primerNumeroDe(buscarSimbolo(DESCONOCIDO))).toBe(1);
   });

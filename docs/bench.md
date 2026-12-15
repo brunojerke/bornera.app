@@ -21,6 +21,26 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - **Escena oficial nueva desde `codosBanco` (2026-11-22).** La escena con cables (2000 + 3030) se tiende entera como W: 0 conexiones aparentes (antes 10 250) y ningún cable entra por el cuerpo (antes 1670). La usan B1–B14, B16, F1–F3 y S5, `npm run bench` (escenarios con cables), F1 de T23 y los `*-node.mjs`. **Un ABBA de un commit desde este contra uno anterior no compara la misma escena: se juzga con el criterio J-A** (`docs/plan-codosBanco.md`): B15 y S1–S4 con la regla de siempre (son el control); las filas con la escena, solo por su tope en A, y A − B informa.
 - **Desde T48 (2026-12-07), la carga previa va igualada por defecto en `probar-webview2.mjs`.** La 1.ª corrida (la fría) corre el ítem de B en los dos exes, y antes de cada corrida se fuerza la GC (2× `HeapProfiler.collectGarbage` y 1 s de espera). Se informa el heap usado antes de cada corrida. Un ABBA igualado no se compara con las filas de antes de T48: para eso hace falta `--sin-igualar`, que repite lo de antes. Con el mismo ítem en A y en B solo agrega la GC. Las filas mantienen nombre y sentido (`docs/plan-T48.md`).
 
+## Relés temporizadores en Node (Temporizadores, T55) — 2026-12-15
+
+**Criterio escrito antes de medir** (`docs/plan-T55.md`, §5): `node tests/bench/simular-node.mjs --base=<worktree de ee216a8>`, 3 procesos por lado en orden ABBAAB, 15 vueltas medidas (+5 sin medir), misma sesión. Por ítem, mediana de A ≤ B + máx(1 ms, 10 %); si uno no pasa, decide Bruno. PC, Node. Sin escena nueva (B no conoce los tipos; la escena X con KT es de T56).
+
+**Resultado: pasa los ocho en la 1.ª corrida.**
+
+| Ítem | A (por proceso) | B (por proceso) | Tope | |
+|---|---:|---:|---:|---|
+| S6n | 5,96 (5,86 \| 5,97 \| 5,96) | 5,95 (6,11 \| 5,95 \| 5,94) | 6,95 | pasa |
+| S8n | 8,46 (8,48 \| 8,18 \| 8,70) | 8,76 (8,36 \| 8,57 \| 10,46) | 9,76 | pasa |
+| Y1 | 9,11 (8,75 \| 9,21 \| 9,11) | 8,85 (8,79 \| 9,09 \| 8,81) | 9,85 | pasa |
+| Y2 | 8,88 (8,93 \| 8,93 \| 8,58) | 8,96 (9,10 \| 9,17 \| 8,62) | 9,96 | pasa |
+| Z1 | 11,65 (11,79 \| 11,65 \| 11,07) | 11,25 (11,09 \| 11,30 \| 11,38) | 12,38 | pasa |
+| Z2 | 15,48 (15,56 \| 15,11 \| 15,79) | 15,53 (15,47 \| 15,35 \| 15,87) | 17,08 | pasa |
+| W1 | 3,28 (3,28 \| 3,35 \| 3,18) | 3,39 (3,09 \| 3,58 \| 3,33) | 4,39 | pasa |
+| W2 | 6,06 (5,98 \| 6,50 \| 5,99) | 6,06 (6,06 \| 6,03 \| 6,28) | 7,06 | pasa |
+
+- `--brn`: los 14 `.brn` dan igual en A y en B.
+- **Tamaño (estable):** JS del build 674 279 → 677 580 bytes (+3301; con gzip 219 831 → 220 534, +703). Todo estable (4 símbolos, R2, carpetas, referencias); nada de desarrollo. El JS de arranque no cambia (86 112 bytes). **Freno +3 KB superado por 301 B, aceptado por Bruno: todo estable y en trozos diferidos.**
+
 ## R12 en reposo en la PC, AA (Temporizadores, T54) — 2026-12-15
 
 **Criterio escrito antes de medir** (`docs/plan-T54.md` §3): **R12-0 decide**: en cada ventana válida, 0 cuadros y 0 turnos. **AA de CPU** por caso: la mediana de A y la de A' difieren ≤ máx(1 ms/s, 10 %); piso = la mayor diferencia. La CPU absoluta y por proceso informan.

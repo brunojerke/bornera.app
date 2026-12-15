@@ -1825,7 +1825,8 @@ export type Entrada = { readonly ok: true; readonly sim: Simulacion } | { readon
 
 /**
  * Entrar a Simular con una hoja (D4-A): solo los errores lo impiden (hoy, R4
- * con una bobina, una lámpara o un símbolo desconocido) y se devuelven. Si no,
+ * con una bobina, una lámpara o un símbolo desconocido, y desde T55 R2 con un
+ * contacto que no es del tipo de su bobina o un 15-16-18 repetido) y se devuelven. Si no,
  * arma la netlist y arranca. No cambia la hoja. Desde I4b la app pasa todas
  * las hojas unidas (`hojasUnidas`): R4 y la netlist son de todo el documento.
  *
@@ -1834,7 +1835,7 @@ export type Entrada = { readonly ok: true; readonly sim: Simulacion } | { readon
  * el reloj.
  */
 export function entrarSimulacion(hoja: Hoja, opciones: OpcionesSimulacion = {}, marcar?: () => void): Entrada {
-  const errores = validar(hoja, ["R4"]).filter((a) => a.severidad === "error");
+  const errores = validar(hoja, ["R2", "R4"]).filter((a) => a.severidad === "error");
   marcar?.();
   if (errores.length > 0) return { ok: false, errores };
   const n = armarNetlist(hoja);

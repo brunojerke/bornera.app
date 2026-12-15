@@ -35,6 +35,8 @@ const SEMILLA_T51 = 51;
 const SEMILLA_T52 = 52;
 /** Lote con finales de carrera conmutados (T53): 11 a la fase, por un NC o en cadena; 12 y 14 a cargas, al neutro, sueltos o juntos; retención; solo su bloque: los otros doce no cambian. */
 const SEMILLA_T53 = 53;
+/** Lote con relés temporizadores (T55): KT de los dos tipos, sin reloj (sin demora, D-T55-3 A), en cadena, con retención y oscilando por el 16; solo su bloque: los otros trece no cambian. */
+const SEMILLA_T55 = 55;
 const CIRCUITOS = 200;
 const ACCIONES = 10;
 
@@ -614,6 +616,60 @@ describe("motor contra el cálculo lento, al azar, con finales conmutados (T53)"
         }
         expect(foto(s), `circuito ${n}, acción ${a}`).toEqual(lenta.foto());
         mirar();
+      }
+      if (!s.detenida) casos.estable++;
+      if (s.detenida?.tipo === "corto") casos.corto++;
+    }
+    for (const [caso, veces] of Object.entries(casos)) expect(veces, `el lote no cubre «${caso}»`).toBeGreaterThan(0);
+  });
+});
+
+describe("motor contra el cálculo lento, al azar, con relés temporizadores (T55)", () => {
+  it(`${CIRCUITOS} circuitos con 2 a 4 KT (A1 por un pulsador o en cadena; 15 a la fase o en cadena; 16 y 18 a cargas, al neutro, sueltos o a su propio A1), semilla ${SEMILLA_T55}: el mismo resultado en cada paso, y cubre cada caso`, () => {
+    const r = azar(SEMILLA_T55);
+    const casos = { estable: 0, porNC: 0, porNA: 0, unoSolo: 0, corto: 0, retenida: 0, oscila: 0, conexion: 0, desconexion: 0 };
+    for (let n = 0; n < CIRCUITOS; n++) {
+      const { hoja, pulsadores, tope } = generar(r, n, false, false, false, false, false, false, false, false, false, false, false, true);
+      const netlist = armarNetlist(hoja);
+      const kts = new Set(hoja.componentes.filter((c) => c.tipo.startsWith("kt.conmutado_")).map((c) => c.id));
+      // Por polo de cada 15-16-18: su índice en la netlist y las cargas en la red de su 16 o su 18.
+      const polos = netlist.contactos.flatMap((c, i) => (kts.has(c.comp) ? [{ i, c, cargas: netlist.cargas.flatMap((k, j) => (k.a === c.b || k.b === c.b ? [j] : [])) }] : []));
+      let s = iniciar(netlist, tope === undefined ? {} : { tope });
+      const lenta = new SimulacionLenta(netlist, tope);
+      expect(foto(s), `circuito ${n}, al entrar`).toEqual(lenta.foto());
+      const mirar = () => {
+        if (s.detenida) return;
+        for (const p of polos) {
+          if (s.conducen[p.i] && p.cargas.some((k) => s.encendidas[k])) casos[p.c.na ? "porNA" : "porNC"]++;
+        }
+        // Nunca los dos polos de un 15-16-18 a la vez ni ninguno.
+        for (const comp of kts) {
+          const suyos = polos.filter((p) => p.c.comp === comp);
+          if (suyos.length === 2) expect(suyos.filter((p) => s.conducen[p.i]).length, `circuito ${n}, ${comp}`).toBe(1);
+          if (suyos.length === 2) casos.unoSolo++;
+        }
+        // Retención: un KT11x con tensión y su pulsador sin pulsar; y de qué tipo es cada uno con tensión.
+        netlist.bobinas.forEach((b, i) => {
+          if (!/^KT11\d$/.test(b.etiqueta) || !s.tension[i]) return;
+          const sx = hoja.componentes.find((c) => c.tipo === "pulsador.na" && c.etiqueta === `S${b.etiqueta.slice(2)}`);
+          if (sx && !s.pulsados.has(sx.id)) casos.retenida++;
+          const kt = hoja.componentes.find((c) => c.etiqueta === b.etiqueta && c.tipo.startsWith("kt.bobina_"))!;
+          casos[kt.tipo === "kt.bobina_conexion" ? "conexion" : "desconexion"]++;
+        });
+      };
+      mirar();
+      for (let a = 0; a < ACCIONES; a++) {
+        const cuales = pulsadores.filter(() => r() < 0.5);
+        if (r() < 0.6) {
+          s = pulsar(s, ...cuales);
+          lenta.pulsar(...cuales);
+        } else {
+          s = soltar(s, ...cuales);
+          lenta.soltar(...cuales);
+        }
+        expect(foto(s), `circuito ${n}, acción ${a}`).toEqual(lenta.foto());
+        mirar();
+        if (s.detenida?.tipo === "oscila") casos.oscila++;
       }
       if (!s.detenida) casos.estable++;
       if (s.detenida?.tipo === "corto") casos.corto++;
