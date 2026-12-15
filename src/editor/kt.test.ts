@@ -2,15 +2,18 @@
 // dibuja como lo deja el reloj del motor (T56: a la conexión, recién al
 // vencer; a la desconexión, hasta vencer después de soltar) y el panel muestra
 // sus dos polos; la barra dice por qué no entra a Simular con un R2 de error;
-// al colocar una bobina KT, su tiempo queda en `params` (D-T55-4 A).
+// al colocar una bobina KT, su tiempo queda en `params` (D-T55-4 A). Desde
+// T57, con el reloj de la app: el editor lo dibuja recién al vencer.
 import { describe, expect, it } from "vitest";
 import { crearDocumento, type Cable, type Componente, type Hoja } from "../core/model/documento";
 import { Historial } from "../core/model/historial";
 import { avanzar, entrarSimulacion, pulsar, soltar, type Simulacion } from "../core/sim/motor";
 import { buscarSimbolo } from "../core/symbols";
 import { dibujoDe } from "./dibujoSimulacion";
+import { documentoNuevo, Editor } from "./editor";
 import { estadoDe, indiceEstado } from "./estadoComponente";
 import { HerramientaColocar } from "./herramientas/colocar";
+import { RelojSimulado } from "./parpadeo";
 import { textoNoSimula } from "./simulacion";
 
 function hoja(bobina: string, contacto: string): Hoja {
@@ -61,6 +64,26 @@ describe("KT en el lienzo y el panel (T55; con reloj desde T56)", () => {
     expect(accionado()).toBe(true);
     sim = avanzar(sim, 5000);
     expect(accionado()).toBe(false);
+  });
+
+  it("con el reloj de la app (T57): el editor dibuja el 15-18 accionado recién a los 5 s, con un redibujo", () => {
+    const doc = documentoNuevo();
+    doc.hojas[0] = hoja("kt.bobina_conexion", "kt.conmutado_conexion");
+    const ed = new Editor(doc);
+    const reloj = new RelojSimulado(true);
+    ed.relojParpadeo = reloj;
+    let cuadros = 0;
+    ed.vista = { invalidarRegion: () => cuadros++, invalidar: () => cuadros++ };
+    expect(ed.entrarSimulacion()).toBeNull();
+    const accionado = () => dibujoDe(ed.simulacion!.sim).componentes.get("c")?.accionado === true;
+    ed.presionarPulsador("s", true);
+    reloj.avanzar(4999);
+    const antes = cuadros;
+    expect(accionado()).toBe(false);
+    reloj.avanzar(1);
+    expect([accionado(), cuadros > antes, ed.simulacion!.sim.tiempo]).toEqual([true, true, 5000]);
+    ed.salirSimulacion();
+    expect(reloj.pendientes).toBe(0);
   });
 
   it("el panel: los dos polos, 15-16 cerrado en reposo y 15-18 cerrado con tensión", () => {

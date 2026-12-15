@@ -28,23 +28,35 @@
 //   (`nuevos`) y un texto fijo con la detención (`textoEstado`). Desde T33
 //   (F-A) los fijados ya no van en la barra: el lienzo los dibuja accionados
 //   (`dibujoSimulacion.ts`).
+// - Reloj (T57, D-TM-1 A; docs/plan-T57.md): con un `RelojSesion`, el tiempo
+//   de la simulación sale de la hora (`base + floor(ahora − inicio)`, sin
+//   sumar). Un solo turno, al próximo vencimiento del motor; al vencer avanza
+//   hasta la hora y avisa una vez (`alVencer`). Sin cuenta, ningún turno. Cada
+//   operación se pone al día antes (un vencimiento del mismo ms va primero).
+//   Pausa y detenida congelan; Reanudar sigue desde ahí. Con la ventana
+//   oculta (D-T57-1 A) los atrasados vencen en orden, hasta `topeTurno` ms de
+//   trabajo por turno (ajuste 1); el resto, en turnos de 0 ms, y un aviso al
+//   final. Paso, en Pausa y sin bobinas esperando, salta al vencimiento.
 //
-// Sin DOM ni reloj: se prueba en Node.
+// Sin DOM: el reloj se recibe y se prueba en Node con `RelojSimulado`.
 
 import type { Documento, Hoja } from "../core/model/documento";
 import { listaY, textoAviso, type Aviso } from "../core/model/validaciones";
 import {
   accionDe,
+  avanzar,
   enclavados,
   entrarSimulacion,
   paso,
   pausar,
   proteccionDe,
+  proximo,
   pulsables,
   pulsar,
   reanudar,
   sensores,
   soltar,
+  temporizadores,
   textoAvisoSim,
   tocar,
   type AvisoSim,
@@ -84,7 +96,26 @@ export function textoEsperan(pendientes: readonly Pendiente[]): string {
   return `${pendientes.length === 1 ? "Espera" : "Esperan"} ${listaY(nombres)}`;
 }
 
-export type EntradaSesion = { readonly ok: true; readonly sesion: SesionSimulacion } | { readonly ok: false; readonly errores: readonly Aviso[] };
+/** El reloj de la sesión (T57): el de la ventana (`relojDeVentana`, el del parpadeo) o `RelojSimulado`. */
+export interface RelojSesion {
+  /** La hora, en ms. */
+  ahora(): number;
+  programar(f: () => void, ms: number): unknown;
+  cancelar(t: unknown): void;
+}
+
+/** Trabajo máximo de un turno al ponerse al día (ajuste 1 de T57), en ms. */
+export const TOPE_TURNO_MS = 50;
+
+/** «venció KT1» o «vencieron KT1 y KT2»: los KT de `sim.vencidos`, sin repetir; null si ninguno. */
+function textoVencidos(sim: Simulacion): string | null {
+  if (sim.vencidos.length === 0) return null;
+  const kts = temporizadores(sim.netlist);
+  const nombres = [...new Set(sim.vencidos.map((i) => kts[i]!.etiqueta || "sin etiqueta"))];
+  return `${nombres.length === 1 ? "venció" : "vencieron"} ${listaY(nombres)}`;
+}
+
+export type EntradaSesion ={ readonly ok: true; readonly sesion: SesionSimulacion } | { readonly ok: false; readonly errores: readonly Aviso[] };
 
 /**
  * Texto de la barra cuando F5 no entra (D4-A): las etiquetas repetidas que lo
@@ -134,23 +165,158 @@ export class SesionSimulacion {
   private _rearmo = false;
   /** Pasos dados desde el último clic (I1b) y lo que movió el último; 0 y null si ninguno. */
   private _pasos = 0;
-  private _movida: Pendiente | null = null;
+  /** Lo que hizo el último Paso («entró K1», «venció KT1»); null si ninguno. */
+  private _hecho: string | null = null;
 
-  private constructor(sim: Simulacion) {
+  // Reloj (T57). Sin reloj, el tiempo no corre (bancos y tests del motor).
+  private reloj: RelojSesion | null;
+  private turno: unknown = null;
+  /** La simulación para la que está programado `turno` (o nada): sin cambio, no se reprograma. */
+  private programada: Simulacion | null = null;
+  /** La hora en que el tiempo de la simulación valía `base`; null congelado (Pausa, detenida o sin reloj). */
+  private inicio: number | null = null;
+  private base = 0;
+  /** Se está poniendo al día en varios turnos (ajuste 1): los avisos se juntan y se avisa al final. */
+  private alDiaEnCurso = false;
+  /** Lo que falta para avisar de un vencimiento al terminar de ponerse al día. */
+  private vencioAlDia = false;
+  /** Trabajo máximo de un turno al ponerse al día (ms); los tests lo bajan a 0 para un vencimiento por turno. */
+  topeTurno = TOPE_TURNO_MS;
+  /** Vencieron KT sin una operación (un turno del reloj): el editor a la vista redibuja (T57). */
+  alVencer: (() => void) | null = null;
+
+  private constructor(sim: Simulacion, reloj: RelojSesion | null) {
     this._sim = sim;
     this._pulsables = pulsables(sim.netlist);
     this._enclavados = enclavados(sim.netlist);
     this._nuevos = [...sim.nuevos];
+    this.reloj = reloj;
+    this.reprogramar(true);
   }
 
   /**
    * Entra a Simular con `hoja` (D4-A): con errores no entra y los devuelve.
    * Es la entrada de F5 y la que mide S1 (S-A); `marcar` como en `entrarSimulacion`.
-   * Con `opciones.pausada` entra en Pausa (I1a, D9 A).
+   * Con `opciones.pausada` entra en Pausa (I1a, D9 A). Con `reloj` (T57) el tiempo corre desde 0.
    */
-  static entrar(hoja: Hoja, opciones: OpcionesSimulacion = {}, marcar?: () => void): EntradaSesion {
+  static entrar(hoja: Hoja, opciones: OpcionesSimulacion = {}, marcar?: () => void, reloj: RelojSesion | null = null): EntradaSesion {
     const r = entrarSimulacion(hoja, opciones, marcar);
-    return r.ok ? { ok: true, sesion: new SesionSimulacion(r.sim) } : { ok: false, errores: r.errores };
+    return r.ok ? { ok: true, sesion: new SesionSimulacion(r.sim, reloj) } : { ok: false, errores: r.errores };
+  }
+
+  /** Termina (salir de Simular, T57): sin turno ni reloj; el tiempo no corre más. */
+  terminar(): void {
+    if (this.reloj && this.turno !== null) this.reloj.cancelar(this.turno);
+    this.turno = null;
+    this.reloj = null;
+    this.inicio = null;
+    this.programada = null;
+    this.alDiaEnCurso = false;
+    this.alVencer = null;
+  }
+
+  /** La ventana vuelve a verse (D-T57-1 A): lo atrasado se procesa ya, sin esperar el turno demorado. */
+  despertar(): void {
+    const r = this.reloj;
+    if (!r || this.turno === null) return;
+    r.cancelar(this.turno);
+    this.turno = r.programar(this.alTurno, 0);
+  }
+
+  /** El tiempo de la simulación según la hora (ms enteros); congelado, el de la simulación. */
+  private tiempoReloj(): number {
+    if (this.inicio === null || !this.reloj) return this._sim.tiempo;
+    return Math.max(this._sim.tiempo, this.base + Math.floor(this.reloj.ahora() - this.inicio));
+  }
+
+  /**
+   * Antes de una operación: vence todo lo atrasado y lleva el tiempo a la
+   * hora, sin tope (D-TM-1: el clic avanza antes). Devuelve si venció algo.
+   */
+  private ponerAlDia(): boolean {
+    const hasta = this.tiempoReloj();
+    if (hasta === this._sim.tiempo) return false;
+    const s = avanzar(this._sim, hasta);
+    this._sim = s;
+    this._nuevos.push(...s.nuevos);
+    return s.vencidos.length > 0;
+  }
+
+  /** El turno del reloj: vence lo que toca, con tope por turno (ajuste 1), y avisa una vez al terminar. */
+  private readonly alTurno = (): void => {
+    this.turno = null;
+    const r = this.reloj;
+    if (!r || this.inicio === null) return;
+    if (!this.alDiaEnCurso) {
+      this._nuevos = [];
+      this._rearmo = false;
+    }
+    const desde = r.ahora();
+    const hasta = this.tiempoReloj();
+    let s = this._sim;
+    for (let t = proximo(s); t !== null && t <= hasta; t = proximo(s)) {
+      s = avanzar(s, t);
+      this._nuevos.push(...s.nuevos);
+      this.vencioAlDia = true;
+      if (r.ahora() - desde >= this.topeTurno) break;
+    }
+    const falta = proximo(s);
+    if (falta !== null && falta <= hasta) {
+      // Queda atraso: sigue en otro turno, sin avisar (un solo redibujo al final).
+      this._sim = s;
+      this.alDiaEnCurso = true;
+      this.programada = s;
+      this.turno = r.programar(this.alTurno, 0);
+      return;
+    }
+    if (!s.detenida && hasta > s.tiempo) s = avanzar(s, hasta);
+    this._sim = s;
+    this._pasos = 0;
+    this._hecho = null;
+    this.alDiaEnCurso = false;
+    const vencio = this.vencioAlDia;
+    this.vencioAlDia = false;
+    this.reprogramar(true);
+    if (vencio) this.alVencer?.();
+  };
+
+  /**
+   * Después de cada operación: el turno al próximo vencimiento, o ninguno.
+   * Congelado (Pausa o detenida), sin turno; al seguir, el tiempo parte del
+   * de la simulación. Sin cambios en la simulación, no toca nada.
+   */
+  private reprogramar(forzar = false): void {
+    const r = this.reloj;
+    if (!r || (!forzar && this._sim === this.programada)) return;
+    this.programada = this._sim;
+    if (this.turno !== null) r.cancelar(this.turno);
+    this.turno = null;
+    this.alDiaEnCurso = false;
+    this.vencioAlDia = false;
+    if (this._sim.pausada || this._sim.detenida) {
+      this.inicio = null;
+      return;
+    }
+    if (this.inicio === null) {
+      this.base = this._sim.tiempo;
+      this.inicio = r.ahora();
+    }
+    const t = proximo(this._sim);
+    if (t === null) return;
+    // Lo que falta, redondeado hacia arriba: el turno no llega antes de hora (si llega, reprograma).
+    this.turno = r.programar(this.alTurno, Math.max(0, Math.ceil(t - this.base - (r.ahora() - this.inicio))));
+  }
+
+  /** Una operación (clic, Pausa, Paso): antes se pone al día y después reprograma. Devuelve si cambió algo. */
+  private operacion(hacer: () => boolean): boolean {
+    if (!this.alDiaEnCurso) this._nuevos = [];
+    this.alDiaEnCurso = false;
+    this.vencioAlDia = false;
+    this._rearmo = false;
+    const alDia = this.ponerAlDia();
+    const hecho = hacer();
+    this.reprogramar();
+    return hecho || alDia;
   }
 
   get sim(): Simulacion {
@@ -166,9 +332,9 @@ export class SesionSimulacion {
     return this._sim.pausada;
   }
 
-  /** En Pausa hay bobinas esperando (I1a): un Paso movería una. */
+  /** En Pausa un Paso movería algo: bobinas esperando (I1a) o, sin ellas, una cuenta (T57). */
   get pendiente(): boolean {
-    return this._sim.enCurso !== null;
+    return this._sim.enCurso !== null || (this._sim.pausada && proximo(this._sim) !== null);
   }
 
   /** El pulsador apretado con el botón; null si ninguno. */
@@ -211,14 +377,14 @@ export class SesionSimulacion {
    * protección o el clic no hace nada, no hace nada.
    */
   tocar(id: string, toque: Toque): boolean {
-    this._nuevos = [];
-    this._rearmo = false;
-    const accion = accionDe(this._sim, id, toque);
-    if (accion === null) return false;
-    if (this._mantenido !== null) this.soltarMantenido();
-    this._rearmo = accion === "rearmar" || accion === "reponer";
-    this.aplicar(tocar(this._sim, id, toque));
-    return true;
+    return this.operacion(() => {
+      const accion = accionDe(this._sim, id, toque);
+      if (accion === null) return false;
+      if (this._mantenido !== null) this.soltarMantenido();
+      this._rearmo = accion === "rearmar" || accion === "reponer";
+      this.aplicar(tocar(this._sim, id, toque));
+      return true;
+    });
   }
 
   /**
@@ -229,31 +395,31 @@ export class SesionSimulacion {
    * detenida, o si `id` no es un pulsador, no hace nada.
    */
   presionar(id: string, mayus: boolean): boolean {
-    this._nuevos = [];
-    this._rearmo = false;
-    if (this.detenida || !this._pulsables.has(id)) return false;
-    // Un apretar con otro ya mantenido (el soltar se perdió): primero se suelta aquel.
-    if (this._mantenido !== null) this.soltarMantenido();
-    if (this._fijados.has(id)) {
-      this._fijados.delete(id);
-      this.aplicar(soltar(this._sim, id));
-    } else if (mayus || this._enclavados.has(id)) {
-      this._fijados.add(id);
-      this.aplicar(pulsar(this._sim, id));
-    } else {
-      this._mantenido = id;
-      this.aplicar(pulsar(this._sim, id));
-    }
-    return true;
+    return this.operacion(() => {
+      if (this.detenida || !this._pulsables.has(id)) return false;
+      // Un apretar con otro ya mantenido (el soltar se perdió): primero se suelta aquel.
+      if (this._mantenido !== null) this.soltarMantenido();
+      if (this._fijados.has(id)) {
+        this._fijados.delete(id);
+        this.aplicar(soltar(this._sim, id));
+      } else if (mayus || this._enclavados.has(id)) {
+        this._fijados.add(id);
+        this.aplicar(pulsar(this._sim, id));
+      } else {
+        this._mantenido = id;
+        this.aplicar(pulsar(this._sim, id));
+      }
+      return true;
+    });
   }
 
-  /** Se soltó el botón del mouse (en cualquier lado): vuelve el mantenido. Devuelve si había uno. */
+  /** Se soltó el botón del mouse (en cualquier lado): vuelve el mantenido. Devuelve si había uno (o venció algo, T57). */
   soltarBoton(): boolean {
-    this._nuevos = [];
-    this._rearmo = false;
-    if (this._mantenido === null) return false;
-    this.soltarMantenido();
-    return true;
+    return this.operacion(() => {
+      if (this._mantenido === null) return false;
+      this.soltarMantenido();
+      return true;
+    });
   }
 
   /** La ventana perdió el foco (M-A): se suelta el mantenido y los fijados siguen. */
@@ -261,25 +427,33 @@ export class SesionSimulacion {
     return this.soltarBoton();
   }
 
-  /** Pasa a Pausa (I1a). Devuelve si cambió algo: detenida, o ya en Pausa, no hace nada. */
+  /** Pasa a Pausa (I1a): el reloj se congela (T57). Devuelve si cambió algo: detenida, o ya en Pausa, no hace nada. */
   pausar(): boolean {
-    return this.operar(pausar(this._sim));
+    return this.operacion(() => this.operar(pausar(this._sim)));
   }
 
-  /** Sale de Pausa (I1a): se mueven las bobinas que faltan. Devuelve si cambió algo: detenida, o sin Pausa, no hace nada. */
+  /** Sale de Pausa (I1a): se mueven las bobinas que faltan y el reloj sigue desde donde quedó (T57). Devuelve si cambió algo: detenida, o sin Pausa, no hace nada. */
   reanudar(): boolean {
-    return this.operar(reanudar(this._sim));
+    return this.operacion(() => this.operar(reanudar(this._sim)));
   }
 
-  /** Un Paso (I1a): se mueve una bobina; lo apretado sigue apretado. Devuelve si cambió algo: sin bobinas esperando no hace nada. */
+  /**
+   * Un Paso (I1a): se mueve una bobina; lo apretado sigue apretado. Sin
+   * bobinas esperando y con una cuenta (T56, D-T56-2 B), salta al próximo
+   * vencimiento y lo dice (T57). Devuelve si cambió algo: si no, no hace nada.
+   */
   paso(): boolean {
-    const mueve = pendientesDe(this._sim)[0] ?? null;
-    const pasos = this._pasos;
-    const movida = this._movida;
-    this.operar(paso(this._sim));
-    this._pasos = mueve ? pasos + 1 : pasos;
-    this._movida = mueve ?? movida;
-    return mueve !== null;
+    return this.operacion(() => {
+      const mueve = pendientesDe(this._sim)[0] ?? null;
+      const pasos = this._pasos;
+      const hecho = this._hecho;
+      this.operar(paso(this._sim));
+      const vencio = mueve === null ? textoVencidos(this._sim) : null;
+      const movio = mueve !== null || vencio !== null;
+      this._pasos = movio ? pasos + 1 : pasos;
+      this._hecho = mueve ? `${mueve.entra ? "entró" : "cayó"} ${mueve.etiqueta || "sin etiqueta"}` : (vencio ?? hecho);
+      return movio;
+    });
   }
 
   /**
@@ -291,8 +465,7 @@ export class SesionSimulacion {
     const d = this._sim.detenida;
     if (d) return `Simulación detenida: ${textoAvisoSim(d)} · F5 vuelve a Editar`;
     if (!this._sim.pausada) return null;
-    const m = this._movida;
-    const hecho = m ? `Paso ${this._pasos}: ${m.entra ? "entró" : "cayó"} ${m.etiqueta || "sin etiqueta"}` : "Pausa";
+    const hecho = this._hecho ? `Paso ${this._pasos}: ${this._hecho}` : "Pausa";
     return `${hecho} · ${textoEsperan(pendientesDe(this._sim))}`;
   }
 
@@ -310,8 +483,6 @@ export class SesionSimulacion {
   /** Pausa, reanudar o paso (I1a): una operación que no es un clic. Devuelve si cambió la Pausa. */
   private operar(sim: Simulacion): boolean {
     const antes = this._sim.pausada;
-    this._nuevos = [];
-    this._rearmo = false;
     this.aplicar(sim);
     return this._sim.pausada !== antes;
   }
@@ -320,7 +491,7 @@ export class SesionSimulacion {
   private aplicar(sim: Simulacion): void {
     this._sim = sim;
     this._pasos = 0;
-    this._movida = null;
+    this._hecho = null;
     this._nuevos.push(...sim.nuevos);
   }
 }

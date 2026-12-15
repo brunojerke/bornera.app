@@ -219,6 +219,12 @@ export function conectarHerramientas(canvas: HTMLCanvasElement, op: OpcionesHerr
     else if (editor.enGesto) alCortar();
   };
 
+  // La ventana vuelve a verse (T57, D-T57-1 A): oculta, WebView2 demora los
+  // turnos; la simulación procesa ya lo atrasado, en orden.
+  const alCambiarVisibilidad = () => {
+    if (document.visibilityState === "visible" && simulando()) editor.despertarSimulacion();
+  };
+
   const alSalir = () => {
     ultimo = null;
     if (cursorSimulacion) {
@@ -348,6 +354,7 @@ export function conectarHerramientas(canvas: HTMLCanvasElement, op: OpcionesHerr
   canvas.addEventListener("lostpointercapture", alPerderCaptura);
   window.addEventListener("keydown", alTecla);
   window.addEventListener("blur", alPerderFoco);
+  document.addEventListener("visibilitychange", alCambiarVisibilidad);
 
   return {
     desdePaleta,
@@ -370,6 +377,7 @@ export function conectarHerramientas(canvas: HTMLCanvasElement, op: OpcionesHerr
       canvas.removeEventListener("lostpointercapture", alPerderCaptura);
       window.removeEventListener("keydown", alTecla);
       window.removeEventListener("blur", alPerderFoco);
+      document.removeEventListener("visibilitychange", alCambiarVisibilidad);
     },
   };
 }

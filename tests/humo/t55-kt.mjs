@@ -2,12 +2,13 @@
 //  1. Paleta: las 2 bobinas y los 2 contactos KT en Maniobra; la bobina a la
 //     conexión, arrastrada a un lugar libre con K1 en la hoja, entra como KT1
 //     (no K2) y con su tiempo («5») en params.
-//  2. Circuito armado con comandos: L → S1 (13-14) → KT1 A1; el 15 a L, el 16
-//     a H1 y el 18 a H2 (A2 y X2 a N). F5 entra sin avisos: H1 encendida (por
-//     el 15-16) y H2 apagada; el contacto sin accionar.
+//  2. Circuito armado con comandos: L → S1 (13-14) → KT1 A1 («0,5» s); el 15
+//     a L, el 16 a H1 y el 18 a H2 (A2 y X2 a N). F5 entra sin avisos: H1
+//     encendida (por el 15-16) y H2 apagada; el contacto sin accionar.
 //  3. Mantener S1: KT1 con tensión y contando (T56): H1 sigue encendida, H2
-//     apagada y el contacto sin accionar; la app no avanza el reloj hasta T57.
-//  4. Soltar: vuelve al reposo.
+//     apagada y el contacto sin accionar. Desde T57 la app avanza el reloj:
+//     0,7 s después venció (H2 encendida, H1 apagada, contacto accionado).
+//  4. Soltar: vuelve al reposo en el acto.
 //  5. Un segundo 15-16-18 con KT1: dos errores en la cuenta (R2) y F5 no
 //     entra: «No se puede simular: otro contacto 15-16-18 ya sigue a KT1…».
 // Con `-- --capturas=CARPETA` guarda las capturas.
@@ -31,7 +32,7 @@ const centrar = (p, zoom, gx, gy) =>
 /** Arma un circuito con los comandos de la app: `poner(tipo, x, y, etiqueta)` y `tender(a, z, codos)` con [comp, borne]. Devuelve los ids. */
 const armar = (p, cuerpo) =>
   p.evaluar(`(() => { const { editor: ed, comandos: c } = bornera;
-    const poner = (tipo, x, y, etiqueta) => { const k = c.colocar(ed.documento, { tipo, x, y, rot: 0, espejado: false, etiqueta, params: {} }); ed.ejecutar(k); return k.id; };
+    const poner = (tipo, x, y, etiqueta, params = {}) => { const k = c.colocar(ed.documento, { tipo, x, y, rot: 0, espejado: false, etiqueta, params }); ed.ejecutar(k); return k.id; };
     const b = ([comp, borne]) => ({ tipo: "borne", comp, borne });
     const tender = (a, z, codos = []) => ed.ejecutar(c.cablear(ed.documento, { desde: b(a), hasta: b(z), codos }));
     ${cuerpo} })()`);
@@ -52,7 +53,7 @@ export default async function (p, comprobar) {
     p.evaluar(`(() => { const s = bornera.simulacion()?.sim; if (!s) return null;
       return { detenida: s.detenida?.tipo ?? null, avisos: s.avisos.length, pulsados: [...s.pulsados],
         tension: s.netlist.bobinas.filter((_, g) => s.tension[g]).map((b) => b.etiqueta),
-        encendidas: s.netlist.cargas.flatMap((k, i) => (s.encendidas[i] ? [k.comp] : [])), vencen: [...s.vencen] }; })()`);
+        encendidas: s.netlist.cargas.flatMap((k, i) => (s.encendidas[i] ? [k.comp] : [])), tiempo: s.tiempo, vencen: [...s.vencen] }; })()`);
   const accionado = (id) => p.evaluar(`bornera.editor.escena.obtener("${id}")?.accionado === true`);
 
   // ── 1. Paleta ──
@@ -87,7 +88,7 @@ export default async function (p, comprobar) {
   const ids = await armar(
     p,
     `const l = poner("fuente.fase", 0, -8, "L"); const s = poner("pulsador.na", -6, -2, "S1");
-    const t = poner("kt.bobina_conexion", -6, 6, "KT1"); const kc = poner("kt.conmutado_conexion", 6, 0, "KT1");
+    const t = poner("kt.bobina_conexion", -6, 6, "KT1", { tiempo: "0,5" }); const kc = poner("kt.conmutado_conexion", 6, 0, "KT1");
     const h1 = poner("senalizacion.lampara", 11, 8, "H1"); const h2 = poner("senalizacion.lampara", 1, 8, "H2");
     const n = poner("fuente.neutro", 0, 16, "N");
     tender([l, "L"], [s, "13"], [[0, -6], [-6, -6]]); tender([l, "L"], [kc, "15"], [[0, -6], [6, -6]]);
@@ -110,7 +111,7 @@ export default async function (p, comprobar) {
   comprobar("el 15-16-18 sin accionar", !(await accionado(ids.c)));
   await p.captura("t55-reposo");
 
-  // ── 3. Mantener S1: KT1 con tensión y contando (T56; el reloj de la app es T57) ──
+  // ── 3. Mantener S1: KT1 con tensión y contando; a los 0,5 s vence (T57) ──
   // El punto sobre S1 más cerca de su centro (lejos de los bornes con cable).
   const g = await p.evaluar(`(() => { const ed = bornera.activo(); const c = ed.documento.hojas[0].componentes.find((x) => x.id === "${ids.s}");
     let mejor = null;
@@ -125,9 +126,14 @@ export default async function (p, comprobar) {
     await esperar(40);
     await reposo();
     const e3 = await estadoSim();
-    comprobar("mantenido: KT1 con tensión y contando, H1 sigue encendida y H2 apagada (la app no avanza hasta T57)", e3?.tension.includes("KT1") && e3.encendidas.includes(ids.h1) && !e3.encendidas.includes(ids.h2) && e3.avisos === 0 && e3.vencen[0] === 5000, JSON.stringify(e3));
+    comprobar("mantenido: KT1 con tensión y contando 0,5 s, H1 sigue encendida y H2 apagada", e3?.tension.includes("KT1") && e3.encendidas.includes(ids.h1) && !e3.encendidas.includes(ids.h2) && e3.avisos === 0 && e3.vencen[0] > e3.tiempo && e3.vencen[0] <= e3.tiempo + 500, JSON.stringify(e3));
     comprobar("el 15-16-18 sin accionar mientras cuenta", !(await accionado(ids.c)));
     await p.captura("t55-contando");
+    await esperar(700);
+    await reposo();
+    const e3b = await estadoSim();
+    comprobar("0,7 s después venció (T57): H2 encendida, H1 apagada, sin cuenta", e3b?.tension.includes("KT1") && e3b.encendidas.includes(ids.h2) && !e3b.encendidas.includes(ids.h1) && JSON.stringify(e3b.vencen) === "[-1]" && e3b.tiempo >= 500, JSON.stringify(e3b));
+    comprobar("el 15-16-18 accionado al vencer", await accionado(ids.c));
 
     // ── 4. Soltar: vuelve ──
     await p.mouse("mouseReleased", q.x, q.y);

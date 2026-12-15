@@ -41,6 +41,9 @@
 #                 calentamiento y -Ventanas (3) de -SegundosReposo (10) s: cuadros y
 #                 turnos de la página y CPU de Bornera y sus msedgewebview2 (ms/s).
 #                 Ninguna llamada a la página durante la ventana. Sin mouse ni teclado.
+#                 Desde T57, -Cuenta: solo el caso cuenta (X de 1 con KT1 de 60 s y S1
+#                 fijado, contando), 1 apertura y -Ventanas seguidas; informa en qué
+#                 ventana cayó el vencimiento (sin R12-0 ni AA). Agrega a ...-reposo-cuenta.txt.
 # Tramos (desde P2b, en las tablas de detalle; ms desde la página):
 #   T1 página -> HTML terminado · T2 HTML -> 1.er pedido · T3 ola 1 · T4 fin de
 #   la ola 1 -> pedido de nodes/2 · T5 nodes/2 -> JS bajado · Config. = página ->
@@ -74,11 +77,12 @@ param(
   [int]$Ventanas = 3,
   [int]$SegundosReposo = 10,
   [string]$Carpeta = $PSScriptRoot,
-  [int]$Puerto = 9377
+  [int]$Puerto = 9377,
+  [switch]$Cuenta
 )
 $ErrorActionPreference = 'Stop'
 $PerfilReal = Join-Path $env:LOCALAPPDATA 'com.bornera.app'
-$Salida = Join-Path $Carpeta "p2-$Equipo-$Caso$(if ($Etiqueta) { "-$Etiqueta" }).txt"
+$Salida = Join-Path $Carpeta "p2-$Equipo-$Caso$(if ($Cuenta) { '-cuenta' })$(if ($Etiqueta) { "-$Etiqueta" }).txt"
 $Cultura = [Globalization.CultureInfo]::GetCultureInfo('es-AR')
 # Categorías de la traza de P2b: tareas de cada hilo (toplevel, con su tiempo de CPU),
 # carga, V8 y mensajes entre procesos.
@@ -477,7 +481,7 @@ function Abrir-Reposo([string]$Rotulo, [int]$N) {
   return !!globalThis.borneraR12; })()
 "@ 20
     if (-not $hay) { throw 'No está «Medir reposo (R12)» en el menú de desarrollo: hace falta un exe de prerelease (0.1.9-t54.0).' }
-    foreach ($esc in 'chica', 'grande', 'clic') {
+    foreach ($esc in $(if ($Cuenta) { @('cuenta') } else { @('chica', 'grande', 'clic') })) {
       $prep = Js $url "borneraR12.preparar('$esc')" 120 | ConvertFrom-Json
       if (-not $prep.quieto) { Anotar "  $Rotulo $N $($esc): NO quedó quieto en $($prep.esperaS) s antes de las ventanas." }
       for ($v = 0; $v -le $Ventanas; $v++) {
@@ -528,7 +532,19 @@ if ($Caso -eq 'reposo') {
   # T54: R12 en reposo (docs/plan-T54.md). Condiciones que estorban (informan).
   $estorban = @(Get-Process -Name 'msedge', 'Taskmgr', 'SystemSettings' -ErrorAction SilentlyContinue | Group-Object Name | ForEach-Object { "$($_.Name) $($_.Count)" })
   Anotar "Abiertos que estorban: $(if ($estorban.Count) { $estorban -join ', ' } else { 'ninguno' })."
-  $orden = @('cal') + @(1..$Bloques | ForEach-Object { 'A', "A'", "A'", 'A' })
+  $orden = if ($Cuenta) { @('A') } else { @('cal') + @(1..$Bloques | ForEach-Object { 'A', "A'", "A'", 'A' }) }
+  if ($Cuenta) {
+    # T57 (ajuste 4, informa): una apertura, el caso cuenta y -Ventanas seguidas.
+    Anotar "R12 con una cuenta: $SegundosReposo s por ventana; 1 apertura; X de 1 celda con KT1 de 60 s y S1 fijado, contando desde que termina de preparar; 1 de calentamiento + $Ventanas ventanas. Sin mouse ni teclado."
+    Anotar '| Exe | Apertura | Caso | Ventana | Cuadros | Turnos | CPU ms/s | Ticks ms/s | Por proceso (ciclos) | Válida |'
+    Anotar '|---|---:|---|---|---:|---:|---:|---:|---|---|'
+    $todas = @(Abrir-Reposo 'A' 1)
+    $con = @($todas | Where-Object { $_.cuadros -ne 0 -or $_.turnos -ne 0 })
+    Anotar ''
+    Anotar "**Cuenta (informa):** $($todas.Count) ventanas; total $(($todas | Measure-Object cuadros -Sum).Sum) cuadros y $(($todas | Measure-Object turnos -Sum).Sum) turnos; con algo: $(if ($con.Count) { ($con | ForEach-Object { "ventana $($_.v): $($_.cuadros)/$($_.turnos)" }) -join '; ' } else { 'ninguna (el vencimiento cayó fuera de las ventanas)' })."
+    Write-Host "Listo: $Salida"
+    return
+  }
   Anotar "R12: $SegundosReposo s por ventana; por caso y apertura, 1 de calentamiento + $Ventanas; casos chica (X de 1 celda), grande (X de 200) y clic (X de 1, tras S1 y soltar). Aperturas: $($orden -join ' ') (A y A' = el mismo exe). Sin mouse ni teclado."
   Anotar ''
   Anotar "CPU en ms/s: ciclos / $MhzNominal MHz (nominal); ticks (de a 15,6 ms) informan."

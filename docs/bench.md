@@ -21,6 +21,32 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - **Escena oficial nueva desde `codosBanco` (2026-11-22).** La escena con cables (2000 + 3030) se tiende entera como W: 0 conexiones aparentes (antes 10 250) y ningún cable entra por el cuerpo (antes 1670). La usan B1–B14, B16, F1–F3 y S5, `npm run bench` (escenarios con cables), F1 de T23 y los `*-node.mjs`. **Un ABBA de un commit desde este contra uno anterior no compara la misma escena: se juzga con el criterio J-A** (`docs/plan-codosBanco.md`): B15 y S1–S4 con la regla de siempre (son el control); las filas con la escena, solo por su tope en A, y A − B informa.
 - **Desde T48 (2026-12-07), la carga previa va igualada por defecto en `probar-webview2.mjs`.** La 1.ª corrida (la fría) corre el ítem de B en los dos exes, y antes de cada corrida se fuerza la GC (2× `HeapProfiler.collectGarbage` y 1 s de espera). Se informa el heap usado antes de cada corrida. Un ABBA igualado no se compara con las filas de antes de T48: para eso hace falta `--sin-igualar`, que repite lo de antes. Con el mismo ítem en A y en B solo agrega la GC. Las filas mantienen nombre y sentido (`docs/plan-T48.md`).
 
+## Reloj en la app (Temporizadores, T57) — 2026-12-15
+
+**Criterio escrito antes de medir** (`docs/plan-T57.md`, §4): `node tests/bench/simular-node.mjs --base=<worktree de e3a3ac6>`, 3 procesos por lado en orden ABBAAB, 15 vueltas medidas (+5 sin medir), misma sesión. Por ítem (S6n–W2 y, desde T57, X1–X4), mediana de A ≤ B + máx(1 ms, 10 %); si uno no pasa, frena. R12-0 en la PC decide; el caso con una cuenta informa. PC. Salida completa en `bornera-exes/t57/`.
+
+**Resultado: pasan los 12.** `src/core` no cambió: el ABBA mide el motor y confirma que no cuesta más.
+
+| Ítem | A (por proceso) | B (por proceso) | Tope | |
+|---|---:|---:|---:|---|
+| S6n | 6,63 (6,63 \| 6,75 \| 5,62) | 5,75 (7,14 \| 5,38 \| 5,50) | 6,75 | pasa |
+| S8n | 8,30 (8,49 \| 8,20 \| 8,16) | 8,63 (8,76 \| 8,47 \| 9,08) | 9,63 | pasa |
+| Y1 | 9,05 (9,43 \| 9,33 \| 9,01) | 9,32 (9,47 \| 9,32 \| 9,29) | 10,32 | pasa |
+| Y2 | 8,76 (8,75 \| 8,76 \| 8,85) | 8,81 (8,91 \| 9,09 \| 8,53) | 9,81 | pasa |
+| Z1 | 11,63 (12,11 \| 11,91 \| 11,08) | 11,57 (12,20 \| 11,46 \| 11,49) | 12,73 | pasa |
+| Z2 | 15,62 (15,43 \| 15,57 \| 15,74) | 15,87 (15,49 \| 16,74 \| 15,90) | 17,46 | pasa |
+| W1 | 3,31 (3,32 \| 3,31 \| 3,38) | 3,43 (3,31 \| 3,63 \| 3,48) | 4,43 | pasa |
+| W2 | 6,11 (6,06 \| 6,17 \| 5,99) | 6,06 (5,97 \| 6,15 \| 6,06) | 7,06 | pasa |
+| X1 entrar | 6,04 (6,27 \| 6,05 \| 5,61) | 5,60 (5,62 \| 5,64 \| 5,28) | 6,60 | pasa |
+| X2 apretar los 200 S1 | 10,04 (10,04 \| 9,95 \| 10,20) | 10,02 (10,27 \| 10,17 \| 9,70) | 11,02 | pasa |
+| X3 vencer 100 a la vez | 3,03 (2,99 \| 3,01 \| 3,07) | 3,02 (2,95 \| 3,12 \| 3,00) | 4,02 | pasa |
+| X4 soltar y vencer los otros 100 | 12,56 (12,59 \| 12,39 \| 12,56) | 12,45 (12,16 \| 12,50 \| 12,45) | 13,70 | pasa |
+
+- **R12 en la PC** (`p2-arranque.ps1 -Caso reposo`, exe del árbol con `0.1.9-t57.0` solo en el build, `bornera-exes/t57/bornera-t57.exe`): **R12-0 pasa**, 108 ventanas válidas, 0 cuadros y 0 turnos. AA pasa: chica 0,22/0,16, grande 0,38/0,38, clic 0,29/0,43 ms/s; piso 0,14.
+- **R12 con una cuenta** (`-Cuenta -Ventanas 6`, ajuste 4, informa): X de 1 con KT1 de 60 s y S1 fijado. 7 ventanas de 10 s: **1 cuadro y 1 turno**, los dos en la ventana 4 (la del vencimiento; 8,02 ms/s); el resto 0/0.
+- **Peor caso de ponerse al día** (ajuste 1, Node, PC, reloj real con un salto): intermitente de 2 KT a 0,1 s. Con 10 min de atraso (6000 vencimientos): 1 turno de 14–26 ms (todo junto con `avanzar`, 12–21 ms), mismo estado, un aviso. Con 1 h (36 000): 2–3 turnos, máx. 50,1 ms, 80–109 ms en total (todo junto 73–79). Netbook ~5,5× (K de C4, sin medir): 10 min ≈ 2 turnos.
+- **Tamaño (estable):** JS del build 679 897 → 683 232 bytes (+3335; gzip por archivo, nivel 9: 221 955 → 222 870, +915). Trozo del editor y el motor +2938, `nodes/2` (Ventana) +176 y «Medir reposo (R12)» +221 (caso cuenta). **Aviso de +2 KB superado por 1335 B.**
+
 ## Reloj en el motor, en Node (Temporizadores, T56) — 2026-12-15
 
 **Criterio escrito antes de medir** (`docs/plan-T56.md`, §6): `node tests/bench/simular-node.mjs --base=<worktree de 7625a73>`, 3 procesos por lado en orden ABBAAB, 15 vueltas medidas (+5 sin medir), misma sesión. Por ítem, mediana de A ≤ B + máx(1 ms, 10 %); si uno no pasa, frena y decide Bruno. PC, Node. Escena X (con KT desde T56): informa, en su propio bucle después del resto.

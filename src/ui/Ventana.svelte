@@ -720,7 +720,7 @@
     else lienzo.pausarSimulacion();
   }
 
-  /** Paso (botón y F8): solo en Pausa con bobinas esperando. */
+  /** Paso (botón y F8): solo en Pausa, con bobinas esperando o una cuenta (T57: salta al vencimiento). */
   function paso() {
     if (botones.paso.activo) lienzo.pasoSimulacion();
   }

@@ -28,7 +28,7 @@ export function atajoSimulacion(e: Tecla): "pausa" | "paso" | null {
 export interface EstadoSesion {
   pausada: boolean;
   detenida: boolean;
-  /** Hay bobinas esperando el Paso. */
+  /** Un Paso movería algo: bobinas esperando o, sin ellas, una cuenta (T57). */
   pendiente: boolean;
 }
 

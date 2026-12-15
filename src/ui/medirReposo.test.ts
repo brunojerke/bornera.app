@@ -61,7 +61,7 @@ describe("API de «Medir reposo (R12)»", () => {
     const hechos: string[] = [];
     let simulando = false;
     const ed: EditorReposo = {
-      presionarPulsador: (id) => (hechos.push(`presionar ${id}`), true),
+      presionarPulsador: (id, mayus) => (hechos.push(`presionar ${id}${mayus ? " fijo" : ""}`), true),
       soltarSimulacion: () => (hechos.push("soltar"), true),
       get simulacion() {
         return simulando ? {} : null;
@@ -86,6 +86,12 @@ describe("API de «Medir reposo (R12)»", () => {
     const r = JSON.parse(await api.preparar("clic"));
     expect(r).toMatchObject({ caso: "clic", componentes: 14, cables: 11, quieto: true });
     expect(hechos).toEqual(["documento", "reposo 14", "Play", "presionar c2", "soltar"]);
+  });
+
+  it("con una cuenta (T57): X chica con KT1 de 60 s y S1 fijado", async () => {
+    const { api, hechos } = armar();
+    expect(JSON.parse(await api.preparar("cuenta"))).toMatchObject({ caso: "cuenta", componentes: 14, quieto: true });
+    expect(hechos).toEqual(["documento", "reposo 14", "Play", "presionar c2 fijo"]);
   });
 
   it("la X grande tiene 200 celdas", async () => {

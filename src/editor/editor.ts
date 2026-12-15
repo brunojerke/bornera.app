@@ -523,7 +523,7 @@ export class Editor {
   /** Las protecciones con el contorno de lo disparado (I2); en Editar, ninguna. */
   private _disparados: readonly string[] = SIN_DISPAROS;
   private readonly parpadeo = new Parpadeo(() => this.vista?.invalidar());
-  /** El reloj del parpadeo (I2); sin él (los bancos), el contorno queda fijo. */
+  /** El reloj del parpadeo (I2) y, desde T57, el del tiempo de Simular; sin él (los bancos), el contorno queda fijo y el tiempo no corre. */
   relojParpadeo: RelojParpadeo | null = null;
   /** Se avisa cuando cambia la simulación: entrar, salir, pulsar o soltar (para la barra de estado). */
   alCambiarSimulacion: (() => void) | null = null;
@@ -815,7 +815,8 @@ export class Editor {
    */
   entrarSimulacion(marcar?: () => void, opciones: OpcionesSimulacion = {}): readonly Aviso[] | null {
     this.cancelarHerramienta();
-    const r = SesionSimulacion.entrar(hojasUnidas(this.documento), opciones, marcar);
+    // T57: el tiempo corre con el reloj de la ventana (el del parpadeo); sin él (bancos, tests), no corre.
+    const r = SesionSimulacion.entrar(hojasUnidas(this.documento), opciones, marcar, this.relojParpadeo);
     if (!r.ok) return r.errores;
     this.mostrarSimulacion(r.sesion, true); // D-I2-4 A: lo que dispara al entrar también parpadea
     return null;
@@ -834,9 +835,21 @@ export class Editor {
     this.mostrarSimulacion(sesion, false);
   }
 
+  /** Vencieron KT con un turno del reloj (T57): se dibuja lo que cambió, una vez. */
+  private alVencerSimulacion(): void {
+    this.actualizarDibujoSim();
+    this.alCambiarSimulacion?.();
+  }
+
+  /** La ventana vuelve a verse (T57, D-T57-1 A): la sesión procesa lo atrasado ya. */
+  despertarSimulacion(): void {
+    this._simulacion?.despertar();
+  }
+
   /** Toma `sesion` y la dibuja en la escena entera (T33, I-A); `parpadea`: lo que disparó en ella parpadea. */
   private mostrarSimulacion(sesion: SesionSimulacion, parpadea: boolean): void {
     this._simulacion = sesion;
+    sesion.alVencer = () => this.alVencerSimulacion();
     const d = dibujoDe(sesion.sim);
     aplicarDibujo(this.escena, null, d);
     this.dibujoSim = d;
@@ -850,9 +863,16 @@ export class Editor {
     this.alCambiarSimulacion?.();
   }
 
-  /** Vuelve a Editar: la sesión se descarta, también con algo apretado. */
-  salirSimulacion(): void {
-    if (!this._simulacion) return;
+  /**
+   * Vuelve a Editar: la sesión se descarta, también con algo apretado, y su
+   * reloj se corta (T57). Con `sigue`, la sesión pasa al editor de otra hoja
+   * (I4b): su reloj sigue y avisa al editor nuevo.
+   */
+  salirSimulacion(sigue = false): void {
+    const s = this._simulacion;
+    if (!s) return;
+    if (sigue) s.alVencer = null;
+    else s.terminar();
     this._simulacion = null;
     this.indiceSim = null;
     this.parpadeo.cortar();

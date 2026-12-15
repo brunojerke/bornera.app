@@ -1,12 +1,11 @@
-// T56: el reloj del motor en la app real a 1024×600 (docs/plan-T56.md). La
-// app todavía no avanza el reloj (T57): lo que se ve es el estado que deja el
-// motor sin `avanzar`.
+// T56: el reloj del motor en la app real a 1024×600 (docs/plan-T56.md). Desde
+// T57 la app avanza el reloj: la cuenta de 0,5 s vence en tiempo real.
 //  1. Circuito armado con comandos: L → S1 (13-14) → KT1 a la desconexión con
 //     tiempo «0,5»; el 15 a L, el 16 a H1 y el 18 a H2 (A2 y X2 a N). F5 entra
 //     sin avisos: H1 encendida, reloj en 0 y sin cuenta.
 //  2. Mantener S1: el 15-18 en el acto (H2 encendida, contacto accionado), sin cuenta.
-//  3. Soltar: sigue en 15-18 y cuenta 0,5 s (vence en 500); pasado más de
-//     ese tiempo real sigue igual (el motor no lee la hora).
+//  3. Soltar: sigue en 15-18 y cuenta 0,5 s (vence 500 ms después de soltar);
+//     0,7 s reales después vuelve a 15-16 (T57).
 //  4. F5 vuelve a Editar: el documento no guarda nada del reloj y el tiempo
 //     sigue «0,5». F5 otra vez: el reloj vuelve a 0, sin cuenta, H1 encendida.
 //  5. Un tiempo que no vale («abc»): R2 avisa (no es error) y F5 entra igual.
@@ -97,12 +96,14 @@ export default async function (p, comprobar) {
     await esperar(40);
     await reposo();
     const e3 = await estadoSim();
-    comprobar("al soltar: KT1 sin tensión y sigue en 15-18 (H2 encendida), cuenta hasta 500", e3?.tension.length === 0 && e3.encendidas.includes(ids.h2) && !e3.encendidas.includes(ids.h1) && JSON.stringify(e3.vencen) === "[500]" && e3.tiempo === 0, JSON.stringify(e3));
+    comprobar("al soltar: KT1 sin tensión y sigue en 15-18 (H2 encendida), cuenta 500 ms desde que soltó (el soltar de la captura ya corrió el tiempo)", e3?.tension.length === 0 && e3.encendidas.includes(ids.h2) && !e3.encendidas.includes(ids.h1) && e3.vencen.length === 1 && e3.vencen[0] > e3.tiempo && e3.vencen[0] <= e3.tiempo + 500, JSON.stringify(e3));
     comprobar("el 15-16-18 sigue accionado", await accionado(ids.c));
     await p.captura("t56-contando");
     await esperar(700);
+    await reposo();
     const e3b = await estadoSim();
-    comprobar("0,7 s reales después, igual: el motor no lee la hora (la app avanza en T57)", JSON.stringify(e3b) === JSON.stringify(e3), JSON.stringify(e3b));
+    comprobar("0,7 s reales después vuelve a 15-16 (T57): H1 encendida, H2 apagada, sin cuenta", e3b?.encendidas.includes(ids.h1) && !e3b.encendidas.includes(ids.h2) && JSON.stringify(e3b.vencen) === "[-1]" && e3b.tiempo >= e3.tiempo + 500, JSON.stringify(e3b));
+    comprobar("el 15-16-18 vuelve sin accionar", !(await accionado(ids.c)));
   }
 
   // ── 4. Salir y volver: el reloj no queda en el documento y empieza de cero ──

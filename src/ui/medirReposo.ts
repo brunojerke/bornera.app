@@ -3,10 +3,12 @@
 // reposo` (por el puerto de depuración) y el humo `t54-reposo.mjs`. La escena
 // X va en la ventana real, en Simular con Play, como el botón.
 //
-//   await borneraR12.preparar("chica" | "grande" | "clic")  escena, Play y quieto
+//   await borneraR12.preparar("chica" | "grande" | "clic" | "cuenta")  escena, Play y quieto
 //   borneraR12.abrir()    empieza la ventana (sin nada que corra del medidor)
 //   borneraR12.cerrar()   la termina: cuadros y turnos que corrieron
 //   await borneraR12.salir()  vuelve a Editar y al documento; repone la ventana
+//
+// «cuenta» (T57, informa): X chica con KT1 de 60 s y S1 fijado, contando.
 //
 // Entre `abrir` y `cerrar` el medidor no corre nada: quien mide espera afuera.
 // Se baja con `import()`: no está en el JS de arranque, y por eso solo importa
@@ -16,7 +18,7 @@ import type { Documento } from "../core/model/documento";
 import { escenaX } from "../editor/bancoTemporizadores";
 import { contar, cuadros, restar, turnos, type Contador, type Corridas, type VentanaContable } from "./contadoresReposo";
 
-export type CasoReposo = "chica" | "grande" | "clic";
+export type CasoReposo = "chica" | "grande" | "clic" | "cuenta";
 
 /**
  * Lo que da la ventana (Ventana.svelte), lo mínimo para no agrandar el JS de
@@ -26,7 +28,7 @@ export type CasoReposo = "chica" | "grande" | "clic";
 export type ControlReposo = (escena: "reposo" | "documento", doc: Documento | null) => Promise<EditorReposo | null>;
 
 export interface EditorReposo {
-  presionarPulsador(id: string): boolean;
+  presionarPulsador(id: string, mayus?: boolean): boolean;
   soltarSimulacion(): boolean;
   readonly simulacion: unknown;
   readonly avisos: { readonly enReposoR11: boolean };
@@ -70,15 +72,17 @@ export function crearApiReposo(control: ControlReposo, ventana: VentanaContable)
       const c = cont();
       tocar("Detener");
       const x = escenaX(caso === "grande" ? undefined : 1);
+      // T57: KT1 de 60 s; S1 fijado lo deja contando.
+      if (caso === "cuenta") for (const k of x.doc.hojas[0]!.componentes) if (k.tipo.startsWith("kt.bobina")) k.params = { ...k.params, tiempo: "60" };
       const ed = await mostrar(control, x.doc);
       tocar("Play");
       if (!ed?.simulacion) throw new Error("R12: la escena X no entra a Simular.");
       if (caso === "clic") {
-        // S1 da tensión a KT1 (a la conexión: cuenta; la app no avanza el reloj hasta T57); al soltar cae y cancela.
+        // S1 da tensión a KT1 (a la conexión: cuenta); al soltar cae y cancela.
         if (!ed.presionarPulsador(x.s1[0]!)) throw new Error("R12: S1 no hizo nada.");
         await c.esperar(300);
         if (!ed.soltarSimulacion()) throw new Error("R12: soltar S1 no hizo nada.");
-      }
+      } else if (caso === "cuenta" && !ed.presionarPulsador(x.s1[0]!, true)) throw new Error("R12: S1 no hizo nada.");
       while (ed.avisos.enReposoR11) await c.esperar(50);
       // Quieto: QUIETO_MS seguidos sin que corra nada (zoom, avisos, R11…).
       let quieto = false;

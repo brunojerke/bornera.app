@@ -181,7 +181,7 @@ export class DocumentoAbierto {
     ed.ponerAlDiaOtrasHojas();
     // Simular (I4b): la sesión pasa a esta hoja; la que deja de verse vuelve a su dibujo de Editar.
     if (sesion) {
-      viejo!.salirSimulacion();
+      viejo!.salirSimulacion(true);
       ed.conectarSimulacion(sesion);
     }
     this.alCambiarActiva?.(ed);

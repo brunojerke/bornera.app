@@ -73,7 +73,7 @@ function armar(atajosActivos = () => true) {
 beforeEach(() => {
   modal = false;
   vi.stubGlobal("HTMLElement", ElementoFalso);
-  vi.stubGlobal("document", { activeElement: null, querySelector: () => (modal ? {} : null) });
+  vi.stubGlobal("document", { activeElement: null, querySelector: () => (modal ? {} : null), addEventListener: () => {}, removeEventListener: () => {} });
   vaciarPortapapeles();
 });
 
