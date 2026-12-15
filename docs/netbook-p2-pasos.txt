@@ -1,0 +1,135 @@
+TAREA P2 - PASOS PARA LA NETBOOK (y despues la PC)
+====================================================
+Que se mide: cuanto tarda Bornera en bajar sus archivos al abrir, archivo por
+archivo. Solo se mide: no se instala nada nuevo ni se cambia Bornera.
+Tiempo total: mas o menos 1 hora (con 2 reinicios).
+Si algo sale distinto de lo que dice aca: FRENAR, anotar el mensaje y pasarmelo.
+No repetir pasos sin acordarlo.
+
+EN EL PENDRIVE tiene que estar la carpeta  p2-netbook  con:
+  p2-arranque.ps1
+  con\bornera.exe     (Bornera 0.1.9-p2 de prueba, como la normal)
+  sin\bornera.exe     (la misma, con los archivos sin comprimir)
+  netbook-p2-pasos.txt  (este archivo)
+
+
+ANTES DE EMPEZAR (una sola vez)
+-------------------------------
+[ ] 1. Copiar la carpeta  p2-netbook  del pendrive a  C:\
+       (tiene que quedar  C:\p2-netbook\p2-arranque.ps1 ).
+       Los exes de prueba NO se instalan: se abren solos desde esa carpeta.
+[ ] 2. Netbook ENCHUFADA. Configuracion > Sistema > Energia: "Mejor rendimiento".
+[ ] 3. Cerrar todas las otras aplicaciones (navegador, Explorador, etc.).
+[ ] 4. Configuracion > Aplicaciones > buscar "Bornera" y anotar la version:
+       ______________  (tiene que ser 0.1.9-alpha.1 o 0.1.9; si es otra, frenar)
+[ ] 5. Bornera cerrada. Durante todo esto no abrirla a mano (salvo que se pida)
+       y no tocar el mouse mientras corre el script: la abre y la cierra solo.
+
+
+COMO ABRIR POWERSHELL
+---------------------
+NORMAL:  Inicio > escribir "PowerShell" > clic en "Windows PowerShell".
+ADMINISTRADOR:  Inicio > escribir "PowerShell" > clic DERECHO en
+  "Windows PowerShell" > "Ejecutar como administrador" > "Si".
+  Si en vez de "Si" pide usuario y contrasena de OTRA cuenta: frenar y avisar.
+
+En CADA ventana nueva de PowerShell, primero estas dos lineas (copiar, pegar
+con clic derecho y Enter). La primera vale solo para esa ventana:
+
+  Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
+  cd C:\p2-netbook
+
+Cada paso escribe su resultado en un .txt dentro de C:\p2-netbook (no pisa
+nada: agrega al final). Al terminar cada paso dice "Listo: ...".
+
+
+PASO 1. PRIMER REINICIO (disco)                                  [ ]
+-------------------------------
+1. Inicio > Inicio/Apagado > REINICIAR (no "Apagar").
+2. Entrar y esperar 2 minutos SIN abrir nada (mirar el reloj).
+3. PowerShell NORMAL, las dos lineas, y:
+
+  .\p2-arranque.ps1 -Equipo netbook -Caso reinicio
+
+Bornera se abre y se cierra 4 veces sola (~1 min). Tiene que terminar con
+"P2, mediana de las seguidas: ..." y "Listo".
+
+
+PASO 2. ARCHIVO POR ARCHIVO (precarga y compilar)                [ ]
+-------------------------------------------------
+En la misma ventana (si se cerro, abrir otra NORMAL con las dos lineas):
+
+  .\p2-arranque.ps1 -Equipo netbook -Caso archivos -Etiqueta base
+
+Se abre y se cierra 6 veces (~1-2 min). Termina con "Medianas de las 5 ..." y "Listo".
+
+
+PASO 3. CON Y SIN COMPRESION                                     [ ]
+----------------------------
+En la misma ventana NORMAL (es una sola linea):
+
+  .\p2-arranque.ps1 -Equipo netbook -Caso abba -Exe C:\p2-netbook\con\bornera.exe -ExeB C:\p2-netbook\sin\bornera.exe
+
+Se abre y se cierra 14 veces, alternando las dos (~3 min).
+Termina con "JS bajado, A - B (medianas): ..." y "Listo".
+Si aparece "Windows protegio su PC": "Mas informacion" > "Ejecutar de todas
+formas" y avisarme (ese intento no cuenta: repetir el paso 3 una vez).
+
+
+PASO 4. DEFENDER (con y sin exclusion)                           [ ]
+--------------------------------------
+Hacen falta DOS ventanas abiertas a la vez, cada una con sus dos lineas:
+una NORMAL (la de los pasos anteriores) y una de ADMINISTRADOR.
+
+4a. En la de ADMINISTRADOR:
+      .\p2-arranque.ps1 -Equipo netbook -Caso exclusiones -Etapa antes
+    Tiene que decir "Guardado". Si dice "YA ESTABAN EXCLUIDAS": frenar.
+4b. En la NORMAL:
+      .\p2-arranque.ps1 -Equipo netbook -Caso archivos -Etiqueta sin-exclusion
+4c. En la de ADMINISTRADOR, poner la exclusion (una sola linea):
+      Add-MpPreference -ExclusionPath "$env:ProgramFiles\Bornera", "$env:LOCALAPPDATA\com.bornera.app"
+    y comprobarla:
+      .\p2-arranque.ps1 -Equipo netbook -Caso exclusiones -Etapa durante
+    Tiene que decir "LISTO: las 2 carpetas de Bornera estan excluidas".
+4d. En la NORMAL:
+      .\p2-arranque.ps1 -Equipo netbook -Caso archivos -Etiqueta con-exclusion
+4e. En la de ADMINISTRADOR, SACAR la exclusion (una sola linea):
+      Remove-MpPreference -ExclusionPath "$env:ProgramFiles\Bornera", "$env:LOCALAPPDATA\com.bornera.app"
+    y comprobar que quedo todo como al principio:
+      .\p2-arranque.ps1 -Equipo netbook -Caso exclusiones -Etapa despues
+    TIENE QUE DECIR "IGUAL QUE ANTES". Si dice "DISTINTAS": FRENAR, no
+    seguir, y pasarme la pantalla. No dejar la netbook con la exclusion puesta.
+4f. En la NORMAL, la ultima tanda sin exclusion:
+      .\p2-arranque.ps1 -Equipo netbook -Caso archivos -Etiqueta sin-exclusion
+    Cerrar la ventana de ADMINISTRADOR.
+
+
+PASO 5. SEGUNDO REINICIO (disco)                                 [ ]
+--------------------------------
+Igual que el paso 1: Reiniciar, esperar 2 minutos sin abrir nada, PowerShell
+NORMAL, las dos lineas, y:
+
+  .\p2-arranque.ps1 -Equipo netbook -Caso reinicio
+
+(Si queres, un tercer reinicio igual; suma, no molesta.)
+
+
+PASO 6. DEVOLVER                                                 [ ]
+----------------
+Copiar todos los .txt y el .json de C:\p2-netbook a la carpeta p2-netbook del
+pendrive y pasarmelos. La carpeta C:\p2-netbook se puede borrar despues
+(los exes de prueba no se instalaron: no queda nada mas).
+
+
+EN LA PC, EL MISMO DIA
+----------------------
+Enchufada, "Mejor rendimiento", LegionSpace en Performance. Cerrar el
+Administrador de tareas, Configuracion y Edge. Sin msedge ocultos (esto no
+tiene que mostrar nada; si muestra, Stop-Process -Name msedge):
+
+  Get-Process msedge -ErrorAction SilentlyContinue
+
+Carpeta: C:\Users\jerke\Downloads\p2-pc con lo mismo del pendrive. Los mismos
+pasos 1 a 5 con  -Equipo pc  en vez de  -Equipo netbook , y en el paso 3 las
+rutas de C:\Users\jerke\Downloads\p2-pc\con\... y \sin\... (los pasos 2 y 3
+los puede correr Claude si se lo pedis).
