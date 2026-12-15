@@ -1,0 +1,33 @@
+P2b EN LA NETBOOK: PASOS
+========================
+Tarea P2b (docs/netbook-p2b.md): por qué tarda el arranque en la netbook (T1 y T4 de P2).
+Solo se mide: no se instala nada, no se cambia la Bornera instalada ni Defender.
+Quien lo corra (Bruno o una sesión de Claude Code): NO edita los scripts. Si algo
+falla o un texto dice FRENAR o NO CUENTA, se para y se copian los archivos como estén.
+
+Qué hay en la carpeta P2b
+- E0\bornera.exe  0.1.9 recompilada con versión 0.1.9-p2b.0 (control).
+- E1\bornera.exe  E0 + precarga (modulepreload) de nodes/2 y del núcleo.
+- E2\bornera.exe  E0 + un solo archivo de JS (bundleStrategy single).
+- p2-arranque.ps1, p2b-netbook.ps1 y este PASOS.txt.
+
+Antes
+1. Netbook enchufada. Configuración > Sistema > Energía: modo «Mejor rendimiento» (como en P2).
+2. Cerrar Bornera y todo lo demás. No hace falta reiniciar.
+3. Copiar la carpeta P2b del pendrive a C:\P2b (disco local: el exe no se lee del pendrive).
+
+Medir (unos 10 min; tope 40)
+4. Abrir Windows PowerShell NORMAL (no como administrador) y escribir:
+     cd C:\P2b
+     powershell -ExecutionPolicy Bypass -File .\p2b-netbook.ps1
+5. No tocar la netbook mientras corre: Bornera se abre y se cierra sola unas 37 veces.
+   Hace 3 pasos y anota los minutos: 1) E0 E1 E2; 2) E0 normal contra 1 procesador;
+   3) 2 trazas de E0 (los .json pesan ~10 MB cada uno).
+6. Cuando diga LISTO, copiar al pendrive, a la carpeta P2b, todo lo nuevo:
+     p2-netbook-varios-p2b.txt, p2-netbook-abba-1nucleo.txt, p2-netbook-traza-e0.txt,
+     p2b-traza-netbook-e0-1.json, -1-pagina.json, -2.json y -2-pagina.json.
+7. Después se puede borrar C:\P2b.
+
+Si falla
+- «Hay una Bornera abierta»: cerrarla (también desde el Administrador de tareas) y repetir el paso 4.
+- Un error en rojo: copiar al pendrive lo que haya en C:\P2b y una foto o el texto del error.

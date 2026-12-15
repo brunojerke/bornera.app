@@ -20,6 +20,23 @@
 #                 las exclusiones de Defender; las pone y las saca Bruno a mano.
 #                 «despues» compara con lo guardado en «antes».
 # -Etiqueta suma un nombre al .txt (por ejemplo, sin-exclusion).
+# Desde la tarea P2b (docs/netbook-p2b.md):
+#   -AfinidadB    máscara en hex (0x5 = procesadores 0 y 2): con abba, B se abre
+#                 limitado a esos procesadores (A sin límite). -Afinidad hace lo mismo
+#                 con todas las aperturas de los otros casos. Bornera hereda la
+#                 afinidad de este PowerShell y WebView2 de Bornera; se comprueba
+#                 en cada msedgewebview2: si uno no la tiene, la apertura NO CUENTA.
+#   varios        2 a 4 exes (-Exes, rotulados con -Nombres): 1 de calentamiento de
+#                 cada uno y 3 bloques de ida y vuelta (A B C D D C B A). Decide
+#                 «página a configuración»: un exe sirve si baja ≥ 87 ms contra el 1.º.
+#   traza         -Veces (2) aperturas con --trace-startup de WebView2: guarda
+#                 p2b-traza-<equipo>-<k>.json y su -pagina.json para
+#                 tests/bench/p2b-traza.mjs. La traza estorba: esos tiempos no se
+#                 comparan, solo las proporciones dentro de T1 y T4.
+# Tramos (desde P2b, en las tablas de detalle; ms desde la página):
+#   T1 página -> HTML terminado · T2 HTML -> 1.er pedido · T3 ola 1 · T4 fin de
+#   la ola 1 -> pedido de nodes/2 · T5 nodes/2 -> JS bajado · Config. = página ->
+#   configuración leída.
 #
 # El perfil real (%LOCALAPPDATA%\com.bornera.app: configuración, recientes y
 # copias) no se borra ni se mueve. Con «perfil-vacio» ni siquiera se usa: va
@@ -35,9 +52,13 @@
 [CmdletBinding()]
 param(
   [Parameter(Mandatory)][ValidateSet('netbook', 'pc')][string]$Equipo,
-  [Parameter(Mandatory)][ValidateSet('reinicio', 'puerto', 'perfil-vacio', 'defender', 'archivos', 'abba', 'exclusiones')][string]$Caso,
+  [Parameter(Mandatory)][ValidateSet('reinicio', 'puerto', 'perfil-vacio', 'defender', 'archivos', 'abba', 'exclusiones', 'varios', 'traza')][string]$Caso,
   [string]$Exe = "$env:ProgramFiles\Bornera\bornera.exe",
   [string]$ExeB = '',
+  [string[]]$Exes = @(),
+  [string[]]$Nombres = @('A', 'B', 'C', 'D'),
+  [string]$Afinidad = '',
+  [string]$AfinidadB = '',
   [ValidateSet('', 'antes', 'durante', 'despues')][string]$Etapa = '',
   [string]$Etiqueta = '',
   [int]$Veces = 5,
@@ -48,6 +69,9 @@ $ErrorActionPreference = 'Stop'
 $PerfilReal = Join-Path $env:LOCALAPPDATA 'com.bornera.app'
 $Salida = Join-Path $Carpeta "p2-$Equipo-$Caso$(if ($Etiqueta) { "-$Etiqueta" }).txt"
 $Cultura = [Globalization.CultureInfo]::GetCultureInfo('es-AR')
+# Categorías de la traza de P2b: tareas de cada hilo (toplevel, con su tiempo de CPU),
+# carga, V8 y mensajes entre procesos.
+$Categorias = 'toplevel,blink,loading,devtools.timeline,v8,navigation,blink.user_timing,mojom,ipc,gpu,browser,renderer.scheduler,disabled-by-default-devtools.timeline'
 
 function Anotar([string]$Linea) {
   Write-Host $Linea
@@ -100,15 +124,52 @@ function Evaluar([string]$Url) {
   } finally { $ws.Dispose() }
 }
 
+# --- Tarea P2b: afinidad ---
+# La máscara de un proceso con acceso limitado (los renderers de WebView2 van en
+# una caja de arena y no dejan abrirse con más).
+Add-Type -TypeDefinition @'
+using System; using System.Runtime.InteropServices;
+public static class P2bAfinidad {
+  [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(uint acceso, bool heredar, int pid);
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool GetProcessAffinityMask(IntPtr h, out UIntPtr proceso, out UIntPtr sistema);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+  public static long Leer(int pid) {
+    IntPtr h = OpenProcess(0x1000, false, pid);
+    if (h == IntPtr.Zero) return -1;
+    try { UIntPtr p, s; return GetProcessAffinityMask(h, out p, out s) ? (long)p.ToUInt64() : -1; } finally { CloseHandle(h); }
+  }
+}
+'@
+function Mascara([string]$Hex) { if (-not $Hex) { return 0 }; return [Convert]::ToInt64(($Hex -replace '^0x', ''), 16) }
+# Los descendientes de un proceso (Bornera -> msedgewebview2 -> renderers, GPU, red...).
+function Descendientes([int]$Raiz) {
+  $todos = @(Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, Name)
+  $ids = @($Raiz); $salida = @(); $nuevo = $true
+  while ($nuevo) {
+    $nuevo = $false
+    foreach ($q in $todos) { if ($q.ParentProcessId -in $ids -and $q.ProcessId -notin $ids) { $ids += $q.ProcessId; $salida += $q; $nuevo = $true } }
+  }
+  return $salida
+}
+
 # Una apertura: lanza el exe, espera el cuadro nítido, lee y cierra.
-function Abrir([string]$Ruta = $Exe) {
+# -Mascara: limita Bornera (y lo que ella lance) a esos procesadores.
+# -Traza: archivo de --trace-startup (caso traza).
+function Abrir([string]$Ruta = $Exe, [string]$Mascara = $Afinidad, [string]$Traza = '') {
   Revisar-Cerrada
   $info = New-Object Diagnostics.ProcessStartInfo $Ruta
   $info.UseShellExecute = $false
-  $info.EnvironmentVariables['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'] = "--remote-debugging-port=$Puerto"
+  $args2 = "--remote-debugging-port=$Puerto"
+  if ($Traza) { $args2 += " --trace-startup=$Categorias --trace-startup-file=`"$Traza`" --trace-startup-duration=6 --trace-startup-format=json" }
+  $info.EnvironmentVariables['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'] = $args2
   if ($script:PerfilTemporal) { $info.EnvironmentVariables['WEBVIEW2_USER_DATA_FOLDER'] = $script:PerfilTemporal }
+  $yoMismo = [Diagnostics.Process]::GetCurrentProcess()
+  $mio = $yoMismo.ProcessorAffinity
+  $m = Mascara $Mascara
+  # Bornera hereda la afinidad de este proceso al nacer: se pone, se lanza y se repone.
+  if ($m) { $yoMismo.ProcessorAffinity = [IntPtr]$m }
   $t0 = [DateTime]::Now
-  $p = [Diagnostics.Process]::Start($info)
+  try { $p = [Diagnostics.Process]::Start($info) } finally { if ($m) { $yoMismo.ProcessorAffinity = $mio } }
   try {
     $texto = ''
     $limite = [DateTime]::Now.AddSeconds(60)
@@ -122,7 +183,27 @@ function Abrir([string]$Ruta = $Exe) {
     }
     $j = $texto | ConvertFrom-Json
     $inicio = Epoca $p.StartTime
+    # Afinidad: Bornera y cada proceso que cuelga de ella (con la ventana abierta).
+    $afin = ''; $cuenta = $true
+    if ($m) {
+      $hijos = @(Descendientes $p.Id)
+      $mal = @(@([pscustomobject]@{ ProcessId = $p.Id; Name = 'bornera.exe' }) + $hijos | ForEach-Object { $v = [P2bAfinidad]::Leer([int]$_.ProcessId); if ($v -ne $m) { "$($_.Name) $($_.ProcessId) = $(if ($v -lt 0) { 'no se pudo leer' } else { '0x{0:X}' -f $v })" } })
+      $web = @($hijos | Where-Object { $_.Name -eq 'msedgewebview2.exe' }).Count
+      $cuenta = ($mal.Count -eq 0) -and ($web -gt 0)
+      $afin = if ($cuenta) { "afinidad 0x{0:X} en Bornera y {1} msedgewebview2" -f $m, $web } else { "NO CUENTA: $(if ($web -eq 0) { 'sin msedgewebview2' } else { $mal -join ', ' })" }
+    }
+    if ($Traza) {
+      # WebView2 escribe la traza al terminar los 6 s; se espera a que el archivo deje de crecer.
+      $limite = [DateTime]::Now.AddSeconds(40); $antes = -1
+      while ([DateTime]::Now -lt $limite) {
+        Start-Sleep -Seconds 1
+        $largo = if (Test-Path -LiteralPath $Traza) { (Get-Item -LiteralPath $Traza).Length } else { -1 }
+        if ($largo -gt 0 -and $largo -eq $antes) { break }
+        $antes = $largo
+      }
+    }
     return [pscustomobject]@{
+      afin = $afin; cuenta = $cuenta
       proceso = $inicio - (Epoca $t0); pagina = $j.origen - $inicio; js = $j.js; config = $j.config - $j.js; nitido = $j.nitido - $j.config
       p2 = $j.nitido; total = $j.origen + $j.nitido - (Epoca $t0); letras = $j.letras; fuentes = $j.fuentes
       webview = ([regex]::Match($j.navegador, 'Edg/([\d.]+)').Groups[1].Value)
@@ -177,7 +258,13 @@ function Detalle($j) {
     if ((EnVuelo $antes $medio) -eq 0) { $huecos += $bordes[$k + 1] - $bordes[$k] }
   }
   $paralelo = ($antes | ForEach-Object { EnVuelo $antes ($_.i + 0.001) } | Measure-Object -Maximum).Maximum
+  $fin1 = (@($js | Where-Object { $_.i -lt ($js | Measure-Object e -Minimum).Minimum } | Measure-Object e -Maximum).Maximum)
+  # Tramos de P2b; T4 y T5 solo si nodes/2 se pide después de la ola 1 (no en E1 ni E2).
+  $conN2 = $n2 -and $n2.i -ge $fin1
   return [pscustomobject]@{
+    t1 = $j.html; t2 = $ini - $j.html; t3 = $fin1 - $ini
+    t4 = $(if ($conN2) { $n2.i - $fin1 } else { $null }); t5 = $(if ($conN2) { $bajado - $n2.i } else { $null })
+    t14 = $(if ($conN2) { $j.html + $n2.i - $fin1 } else { $null }); cfg = $j.config
     # Ola 1: los .js pedidos antes de que llegara el primero (los pide el HTML).
     bajado = $bajado; ini = $ini; finOla1 = (@($js | Where-Object { $_.i -lt ($js | Measure-Object e -Minimum).Minimum } | Measure-Object e -Maximum).Maximum)
     n2 = $(if ($n2) { $n2.i } else { $null }); cascada = $(if ($n2) { $n2.i - $ini } else { $null })
@@ -200,16 +287,24 @@ function Tabla-Archivos($a) {
   Anotar ''
 }
 
-$EncabezadoDetalle = '| Apertura | HTML | Ola 1 (inicio-fin) | nodes/2 pide | **JS bajado** | (a) cascada | (e) huecos | (e) JS a config. | **(e) CPU** | Máx. en paralelo | Espera chica / grande | P2 |'
+$EncabezadoDetalle = '| Apertura | HTML | Ola 1 (inicio-fin) | nodes/2 pide | **JS bajado** | (a) cascada | (e) huecos | (e) JS a config. | **(e) CPU** | Máx. en paralelo | Espera chica / grande | P2 | T1 | T2 | T3 | T4 | T5 | **T1+T4** | **Config.** | Afinidad |'
+$RayaDetalle = '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|'
 function Fila-Detalle([string]$Nombre, $a) {
   $d = $a.d
-  Anotar ('| {0} | {1} | {2}-{3} | {4} | **{5}** | {6} | {7} | {8} | **{9}** | {10} | {11} / {12} | {13} |' -f $Nombre, (Ms $a.html), (Ms $d.ini), (Ms $d.finOla1), (Ms $d.n2), (Ms $d.bajado), (Ms $d.cascada), (Ms $d.huecos), (Ms $d.jsConfig), (Ms $d.cpu), $d.paralelo, (Ms $d.chica), (Ms $d.grande), (Ms $a.p2))
+  Anotar ('| {0} | {1} | {2}-{3} | {4} | **{5}** | {6} | {7} | {8} | **{9}** | {10} | {11} / {12} | {13} | {14} | {15} | {16} | {17} | {18} | **{19}** | **{20}** | {21} |' -f $Nombre, (Ms $a.html), (Ms $d.ini), (Ms $d.finOla1), (Ms $d.n2), (Ms $d.bajado), (Ms $d.cascada), (Ms $d.huecos), (Ms $d.jsConfig), (Ms $d.cpu), $d.paralelo, (Ms $d.chica), (Ms $d.grande), (Ms $a.p2),
+    (Ms $d.t1), (Ms $d.t2), (Ms $d.t3), (Ms $d.t4), (Ms $d.t5), (Ms $d.t14), (Ms $d.cfg), $(if ($a.afin) { $a.afin } else { '-' }))
 }
+# Solo las aperturas que cuentan (con afinidad, las que la tenían en todos los procesos).
 function Medianas-Detalle([string]$Que, $xs) {
+  $fuera = @($xs | Where-Object { -not $_.cuenta }).Count
+  $xs = @($xs | Where-Object { $_.cuenta })
   $d = @($xs | ForEach-Object { $_.d })
   $v = @($Que, $d.Count, (Ms (MedianaDe $d.bajado)), (Ms (MedianaDe $d.cascada)), (Ms (MedianaDe $d.cpu)), (Ms (MedianaDe $d.huecos)), (Ms (MedianaDe $d.jsConfig)), (Ms (MedianaDe $d.chica)), (Ms (MedianaDe $d.grande)), (MedianaDe $d.paralelo), (Ms (MedianaDe $xs.p2)))
   Anotar ("Medianas de {0} (n = {1}): JS bajado **{2}** · (a) cascada **{3}** · (e) CPU **{4}** (huecos {5} + JS a config. {6}) · espera chica / grande {7} / {8} · máx. en paralelo {9} · P2 {10} ms." -f $v)
+  Anotar ("  Tramos de {0}: T1 {1} · T2 {2} · T3 {3} · T4 {4} · T5 {5} · **T1+T4 {6}** · **página a configuración {7}** · lanzar a nítido {9} ms.{8}" -f $Que, (Ms (MedianaDe $d.t1)), (Ms (MedianaDe $d.t2)), (Ms (MedianaDe $d.t3)), (Ms (MedianaDe $d.t4)), (Ms (MedianaDe $d.t5)), (Ms (MedianaDe $d.t14)), (Ms (MedianaDe $d.cfg)), $(if ($fuera) { " FUERA por afinidad: $fuera." } else { '' }), (Ms (MedianaDe $xs.total)))
 }
+# Para las comparaciones: mediana de una propiedad de d, solo de las que cuentan.
+function Med($xs, [string]$Prop) { return MedianaDe @($xs | Where-Object { $_.cuenta } | ForEach-Object { $_.d.$Prop }) }
 
 # Exclusiones de Defender: solo se leen (Get-MpPreference pide administrador).
 function Exclusiones {
@@ -218,16 +313,21 @@ function Exclusiones {
 }
 
 Revisar-Cerrada
-if (-not (Test-Path -LiteralPath $Exe)) { throw "No está $Exe. Con -Exe se indica otro." }
+if ($Caso -ne 'varios' -and -not (Test-Path -LiteralPath $Exe)) { throw "No está $Exe. Con -Exe se indica otro." }
 if ($Caso -eq 'abba' -and -not (Test-Path -LiteralPath $ExeB)) { throw "Con -Caso abba va -ExeB con el segundo exe (no está «$ExeB»)." }
 if ($Caso -eq 'exclusiones' -and -not $Etapa) { throw 'Con -Caso exclusiones va -Etapa antes, durante o despues.' }
+if ($Caso -eq 'varios' -and ($Exes.Count -lt 2 -or $Exes.Count -gt 4 -or @($Exes | Where-Object { -not (Test-Path -LiteralPath $_) }).Count)) { throw 'Con -Caso varios van -Exes con 2 a 4 exes que existan (y -Nombres para rotularlos).' }
+if ($Caso -eq 'abba' -and $Afinidad) { throw 'Con abba, la afinidad va en -AfinidadB (A se abre sin límite).' }
 $yo = New-Object Security.Principal.WindowsPrincipal ([Security.Principal.WindowsIdentity]::GetCurrent())
 $esAdmin = $yo.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if ($Caso -in @('defender', 'exclusiones') -and -not $esAdmin) { throw 'Este caso va en una ventana de PowerShell como administrador.' }
-if ($Caso -in @('archivos', 'abba') -and $esAdmin) { throw 'Este caso va en una ventana de PowerShell NORMAL (no como administrador).' }
+if ($Caso -in @('archivos', 'abba', 'varios', 'traza') -and $esAdmin) { throw 'Este caso va en una ventana de PowerShell NORMAL (no como administrador).' }
 $arranque = (Get-CimInstance Win32_OperatingSystem).LastBootUpTime
 Anotar ''
-Anotar "P2 por etapas - $Equipo - $Caso$(if ($Etiqueta) { " ($Etiqueta)" }) - $(Get-Date -Format 'yyyy-MM-dd HH:mm') - Bornera $((Get-Item -LiteralPath $Exe).VersionInfo.ProductVersion) - Windows encendido hace $([int]([DateTime]::Now - $arranque).TotalMinutes) min"
+Anotar "P2 por etapas - $Equipo - $Caso$(if ($Etiqueta) { " ($Etiqueta)" }) - $(Get-Date -Format 'yyyy-MM-dd HH:mm') - Bornera $((Get-Item -LiteralPath $(if ($Caso -eq 'varios') { $Exes[0] } else { $Exe })).VersionInfo.ProductVersion) - Windows encendido hace $([int]([DateTime]::Now - $arranque).TotalMinutes) min"
+# Desde P2b: la CPU (núcleos, hilos, GHz) y la afinidad pedida.
+$cpu = @(Get-CimInstance Win32_Processor)
+Anotar "CPU: $(($cpu | ForEach-Object { $_.Name.Trim() }) -join ' + ') · $(($cpu | Measure-Object NumberOfCores -Sum).Sum) núcleos, $(($cpu | Measure-Object NumberOfLogicalProcessors -Sum).Sum) hilos · $((($cpu[0].MaxClockSpeed) / 1000).ToString('0.00', $Cultura)) GHz máx. (ahora $((($cpu[0].CurrentClockSpeed) / 1000).ToString('0.00', $Cultura)))$(if ($Afinidad) { " · afinidad $Afinidad" })$(if ($AfinidadB) { " · afinidad de B $AfinidadB" })"
 # Desde P2: enchufada, plan de energía y Defender en tiempo real (informan).
 $bateria = @(Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue)[0]
 $plan = (& powercfg.exe /getactivescheme) -replace '^.*\((.*)\)\s*$', '$1'
@@ -268,7 +368,7 @@ if ($Caso -eq 'archivos') {
   $filas = @()
   for ($k = 1; $k -le $Veces; $k++) { $a = Abrir; $filas += $a; Anotar ''; Anotar "Apertura $k"; Tabla-Archivos $a }
   Anotar $EncabezadoDetalle
-  Anotar '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|'
+  Anotar $RayaDetalle
   for ($k = 0; $k -lt $filas.Count; $k++) { Fila-Detalle "$($k + 1)" $filas[$k] }
   Anotar ''
   Medianas-Detalle "las $Veces" $filas
@@ -278,20 +378,63 @@ if ($Caso -eq 'archivos') {
 
 if ($Caso -eq 'abba') {
   Anotar "A = $Exe ($((Get-Item -LiteralPath $Exe).Length) bytes) · B = $ExeB ($((Get-Item -LiteralPath $ExeB).Length) bytes)"
-  Anotar "Calentamiento (no cuenta): A $(Ms (Abrir $Exe).p2) · B $(Ms (Abrir $ExeB).p2) ms de P2."
+  Anotar "Calentamiento (no cuenta): A $(Ms (Abrir $Exe '').p2) · B $(Ms (Abrir $ExeB $AfinidadB).p2) ms de P2."
   Anotar $EncabezadoDetalle
-  Anotar '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|'
+  Anotar $RayaDetalle
   $deA = @(); $deB = @()
   for ($b = 1; $b -le 3; $b++) {
     foreach ($cual in 'A', 'B', 'B', 'A') {
-      if ($cual -eq 'A') { $a = Abrir $Exe; $deA += $a } else { $a = Abrir $ExeB; $deB += $a }
+      if ($cual -eq 'A') { $a = Abrir $Exe ''; $deA += $a } else { $a = Abrir $ExeB $AfinidadB; $deB += $a }
       Fila-Detalle "bloque $b, $cual" $a
     }
   }
   Anotar ''
   Medianas-Detalle 'A' $deA
   Medianas-Detalle 'B' $deB
-  Anotar "JS bajado, A - B (medianas): **$(Ms ((MedianaDe $deA.d.bajado) - (MedianaDe $deB.d.bajado)))** ms."
+  Anotar "JS bajado, A - B (medianas): **$(Ms ((Med $deA 'bajado') - (Med $deB 'bajado')))** ms. Página a configuración, A - B: **$(Ms ((Med $deA 'cfg') - (Med $deB 'cfg')))** ms."
+  $r14 = (Med $deB 't14') / (Med $deA 't14')
+  Anotar "T1+T4, B / A (medianas): **$($r14.ToString('0.00', $Cultura))×** (T1 $(((Med $deB 't1') / (Med $deA 't1')).ToString('0.00', $Cultura))×, T4 $(((Med $deB 't4') / (Med $deA 't4')).ToString('0.00', $Cultura))×)."
+  Write-Host "Listo: $Salida"
+  return
+}
+
+if ($Caso -eq 'varios') {
+  $lista = [ordered]@{}
+  for ($i = 0; $i -lt $Exes.Count; $i++) { $lista[$Nombres[$i]] = $Exes[$i] }
+  $orden = @($lista.Keys) + @(@($lista.Keys)[($lista.Count - 1)..0])
+  $base = @($lista.Keys)[0]
+  foreach ($k in $lista.Keys) { Anotar "$k = $($lista[$k]) ($((Get-Item -LiteralPath $lista[$k]).Length) bytes, $((Get-Item -LiteralPath $lista[$k]).VersionInfo.ProductVersion))" }
+  Anotar "Orden de cada bloque: $($orden -join ' ')"
+  Anotar "Calentamiento (no cuenta): $((@($lista.Keys) | ForEach-Object { "$_ $(Ms (Abrir $lista[$_]).p2)" }) -join ' · ') ms de P2."
+  Anotar $EncabezadoDetalle
+  Anotar $RayaDetalle
+  $de = @{}; foreach ($k in $lista.Keys) { $de[$k] = @() }
+  for ($b = 1; $b -le 3; $b++) {
+    foreach ($cual in $orden) {
+      $a = Abrir $lista[$cual]; $de[$cual] += $a
+      Fila-Detalle "bloque $b, $cual" $a
+    }
+  }
+  Anotar ''
+  foreach ($k in $lista.Keys) { Medianas-Detalle $k $de[$k] }
+  foreach ($k in @($lista.Keys)[1..($lista.Count - 1)]) {
+    $baja = (Med $de[$base] 'cfg') - (Med $de[$k] 'cfg')
+    Anotar "$base - $k (medianas): **página a configuración $(Ms $baja)** ($(if ($baja -ge 87) { 'baja ≥ 87: SIRVE' } else { 'baja < 87: no sirve' })) · JS bajado $(Ms ((Med $de[$base] 'bajado') - (Med $de[$k] 'bajado'))) · P2 $(Ms ((MedianaDe $de[$base].p2) - (MedianaDe $de[$k].p2))) · lanzar a nítido $(Ms ((MedianaDe $de[$base].total) - (MedianaDe $de[$k].total))) ms (positivo = $k más rápido; decide solo página a configuración, regla de P2b)."
+  }
+  Write-Host "Listo: $Salida"
+  return
+}
+
+if ($Caso -eq 'traza') {
+  for ($k = 1; $k -le $Veces; $k++) {
+    $base = Join-Path $Carpeta "p2b-traza-$Equipo$(if ($Etiqueta) { "-$Etiqueta" })-$k"
+    foreach ($f in "$base.json", "$base-pagina.json") { if (Test-Path -LiteralPath $f) { throw "Ya está $f; con -Etiqueta se usa otro nombre." } }
+    $a = Abrir $Exe $Afinidad "$base.json"
+    if (-not (Test-Path -LiteralPath "$base.json")) { Anotar "FRENAR: WebView2 no dejó el archivo de traza ($base.json)."; return }
+    $pag = [ordered]@{ equipo = $Equipo; exe = $Exe; afinidad = $Afinidad; afin = $a.afin; cuenta = $a.cuenta; p2 = $a.p2; d = $a.d }
+    [IO.File]::WriteAllText("$base-pagina.json", ($pag | ConvertTo-Json -Depth 4 -Compress), (New-Object Text.UTF8Encoding $false))
+    Anotar "Traza $($k): $(((Get-Item -LiteralPath "$base.json").Length / 1MB).ToString('0.0', $Cultura)) MB · T1 $(Ms $a.d.t1) · T4 $(Ms $a.d.t4) · página a configuración $(Ms $a.d.cfg) ms (con la traza puesta: no se comparan) $(if ($a.afin) { "· $($a.afin)" })"
+  }
   Write-Host "Listo: $Salida"
   return
 }
@@ -343,7 +486,7 @@ if ($Caso -eq 'perfil-vacio') {
   if ($Caso -eq 'reinicio') {
     # Desde P2: los mismos tramos de las hipótesis, y la fría archivo por archivo.
     Anotar $EncabezadoDetalle
-    Anotar '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|'
+    Anotar $RayaDetalle
     for ($k = 0; $k -lt $todas.Count; $k++) { Fila-Detalle $(if ($k -eq 0) { '1, fría' } else { "$($k + 1), seguida" }) $todas[$k] }
     Anotar ''
     Anotar 'La fría, archivo por archivo:'
