@@ -21,6 +21,35 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - **Escena oficial nueva desde `codosBanco` (2026-11-22).** La escena con cables (2000 + 3030) se tiende entera como W: 0 conexiones aparentes (antes 10 250) y ningún cable entra por el cuerpo (antes 1670). La usan B1–B14, B16, F1–F3 y S5, `npm run bench` (escenarios con cables), F1 de T23 y los `*-node.mjs`. **Un ABBA de un commit desde este contra uno anterior no compara la misma escena: se juzga con el criterio J-A** (`docs/plan-codosBanco.md`): B15 y S1–S4 con la regla de siempre (son el control); las filas con la escena, solo por su tope en A, y A − B informa.
 - **Desde T48 (2026-12-07), la carga previa va igualada por defecto en `probar-webview2.mjs`.** La 1.ª corrida (la fría) corre el ítem de B en los dos exes, y antes de cada corrida se fuerza la GC (2× `HeapProfiler.collectGarbage` y 1 s de espera). Se informa el heap usado antes de cada corrida. Un ABBA igualado no se compara con las filas de antes de T48: para eso hace falta `--sin-igualar`, que repite lo de antes. Con el mismo ítem en A y en B solo agrega la GC. Las filas mantienen nombre y sentido (`docs/plan-T48.md`).
 
+## Reloj en el motor, en Node (Temporizadores, T56) — 2026-12-15
+
+**Criterio escrito antes de medir** (`docs/plan-T56.md`, §6): `node tests/bench/simular-node.mjs --base=<worktree de 7625a73>`, 3 procesos por lado en orden ABBAAB, 15 vueltas medidas (+5 sin medir), misma sesión. Por ítem, mediana de A ≤ B + máx(1 ms, 10 %); si uno no pasa, frena y decide Bruno. PC, Node. Escena X (con KT desde T56): informa, en su propio bucle después del resto.
+
+**Resultado: pasa los ocho en la 1.ª corrida.**
+
+| Ítem | A (por proceso) | B (por proceso) | Tope | |
+|---|---:|---:|---:|---|
+| S6n | 6,35 (6,14 \| 6,01 \| 6,48) | 6,12 (5,46 \| 6,12 \| 6,24) | 7,12 | pasa |
+| S8n | 8,54 (8,40 \| 8,33 \| 8,75) | 8,42 (8,39 \| 8,47 \| 8,35) | 9,42 | pasa |
+| Y1 | 9,45 (9,17 \| 9,31 \| 9,84) | 9,27 (9,40 \| 9,25 \| 9,27) | 10,27 | pasa |
+| Y2 | 8,91 (8,76 \| 8,65 \| 9,05) | 8,78 (8,81 \| 8,78 \| 8,70) | 9,78 | pasa |
+| Z1 | 12,25 (12,25 \| 11,48 \| 12,62) | 11,55 (11,62 \| 11,55 \| 11,24) | 12,70 | pasa |
+| Z2 | 16,03 (16,10 \| 15,92 \| 16,03) | 15,51 (15,51 \| 15,51 \| 15,49) | 17,06 | pasa |
+| W1 | 3,40 (3,17 \| 3,40 \| 3,42) | 3,26 (3,33 \| 3,22 \| 3,26) | 4,26 | pasa |
+| W2 | 6,16 (6,11 \| 6,18 \| 6,16) | 6,22 (6,19 \| 6,23 \| 6,22) | 7,22 | pasa |
+
+Escena X (2800 símbolos + 2200 cables; 200 celdas S1 → KT de 5 s → 15-18 → K → H, mitad de cada tipo), informa. B no tiene reloj: sus 15-18 conmutan en el acto y no tiene X3 ni X4.
+
+| Ítem | A (por proceso) | B (por proceso) |
+|---|---:|---:|
+| X1 entrar | 5,94 (6,12 \| 5,55 \| 6,08) | 5,77 (5,42 \| 6,05 \| 5,52) |
+| X2 apretar los 200 S1 | 10,11 (10,12 \| 9,86 \| 10,11) | 12,75 (12,98 \| 13,06 \| 12,65) |
+| X3 vencer 100 a la vez | 3,05 (3,03 \| 3,06 \| 3,07) | — |
+| X4 soltar los 200 y vencer los otros 100 | 12,55 (12,59 \| 12,32 \| 12,54) | — |
+
+- `--brn`: los 14 `.brn` dan igual en A y en B.
+- **Tamaño (estable):** JS del build 677 580 → 679 897 bytes (+2317; gzip por archivo, nivel 9: 221 111 → 221 953, +842). El trozo del motor sube 2079 B y el de «Medir reposo (R12)», del menú de desarrollo, 242 B (escena X con KT). El JS de arranque no cambia (86 112 → 86 108 bytes, por el nombre de un trozo). **Aviso de +2 KB superado por 269 B.**
+
 ## Relés temporizadores en Node (Temporizadores, T55) — 2026-12-15
 
 **Criterio escrito antes de medir** (`docs/plan-T55.md`, §5): `node tests/bench/simular-node.mjs --base=<worktree de ee216a8>`, 3 procesos por lado en orden ABBAAB, 15 vueltas medidas (+5 sin medir), misma sesión. Por ítem, mediana de A ≤ B + máx(1 ms, 10 %); si uno no pasa, decide Bruno. PC, Node. Sin escena nueva (B no conoce los tipos; la escena X con KT es de T56).

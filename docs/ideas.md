@@ -131,6 +131,7 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
 - **Cuándo:** después de 6c (desde el 2026-11-28; antes, después de 6b).
 - **Suma (Bruno, 2026-12-10, T53):** contactos conmutados movidos por bobina (15-16-18): ampliar `conmutados` (en T53, uno solo y solo en contactos a mano). **Hecho en T55** (2026-12-15, `docs/plan-T55.md`): el 15-16-18 del KT.
 - **Fuera de T55, sin fecha:** contacto conmutado instantáneo 11-12-14 movido por bobina (de K o del KT), el segundo conmutado 25-26-28 del KT y el temporizador multifunción.
+- **Para T57** (T56, 2026-12-15, `docs/plan-T56.md`): el motor ya avanza el reloj (`avanzar`, `proximo`, Paso al vencimiento). Un salto grande cuesta un recálculo por vencimiento: volver de 1 h de suspensión con un intermitente de 0,1 s serían 36 000. Conviene que la app limite el salto. `vencidos` (los KT que vencieron en la operación) sirve para la barra.
 
 ## Arreglo arranque (tarea)
 - **Qué** (Bruno, 2026-12-15): arreglar la causa de P2b (`docs/netbook-p2b.md`): la página espera a que WebView2 abra el almacenamiento (`sessionStorage` de SvelteKit; después, `localStorage` de la app) y, en T1, al servicio de red. Opciones A / B / C allí.

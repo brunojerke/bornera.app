@@ -149,6 +149,25 @@
 //   avisos de estado estable (serie, dos bobinas, falta de fase, relé de
 //   fases) y la biestable queda donde estaba: así, por pasos se llega al mismo
 //   estado y a los mismos avisos que en Play.
+// - Relés temporizadores (T56; D-TM-1 A, D-T56-1 A, D-T56-2 B, ajustes 1 a 4
+//   de Bruno, docs/plan-T56.md): `tiempo`, ms enteros desde que entró, lo
+//   mueven `avanzar` y `paso`; el motor no lee la hora. La bobina KT es una
+//   bobina más de la iteración; su 15-16-18 (modo 7) sigue a la salida del KT
+//   (`salidas`), no a la tensión. Lo instantáneo va en la iteración, al mover
+//   la bobina: a la conexión, sin tensión vuelve a reposo (si vuelve la
+//   tensión, recuenta, como un K); a la desconexión, con tensión pasa a 15-18.
+//   Lo demorado, solo en un estado estable (`cerrar`): si falta la cuenta (a
+//   la conexión, con tensión y en reposo; a la desconexión, sin tensión y en
+//   15-18) y no hay, vence en `tiempo` + T; si no falta, se cancela. Las idas
+//   y vueltas de la iteración no la arrancan ni la cancelan. `avanzar` vence
+//   por momentos, en orden: los del mismo ms juntos y un solo recálculo, sin
+//   orden entre ellos (ajuste 1); cada momento es otro recorrido. Termina: T
+//   ≥ 100 ms, así una cuenta nueva vence después del momento en que arrancó.
+//   Los KT van por id interno de su bobina, no por etiqueta (ajuste 2). En
+//   Pausa no avanza; `paso` sin bobinas esperando salta al próximo
+//   vencimiento y mira (D-T56-2 B). Un intermitente (el KT por su propio 16)
+//   da un pulso y otra cuenta: no oscila. La clave de oscila suma las
+//   salidas. Nada va al `.brn`: cada entrada arranca en 0, sin cuentas.
 //
 // No lee el reloj: el límite es la cantidad de cambios. Sin DOM.
 
@@ -245,6 +264,14 @@ export interface Simulacion {
   readonly sensores: readonly boolean[];
   /** Por sensor (T52): accionado sin conducir en el último estado estable (interno, como `faltas`: el aviso sale al pasar). */
   readonly sinAlimentar: readonly boolean[];
+  /** Tiempo de la simulación (T56, D-TM-1 A): ms enteros desde que entró. Lo mueven `avanzar` y `paso`. */
+  readonly tiempo: number;
+  /** Por KT de `temporizadores(netlist)` (T56): su 15-16-18 en 15-18. Vacío sin KT. */
+  readonly salidas: readonly boolean[];
+  /** Por KT (T56): cuándo vence su cuenta (ms, en la escala de `tiempo`), o −1 sin cuenta. Vacío sin KT. */
+  readonly vencen: readonly number[];
+  /** Los KT que vencieron en la última operación (`avanzar` o `paso`), índices en `temporizadores`, en orden; un intermitente puede repetirse. */
+  readonly vencidos: readonly number[];
   /** Protecciones abiertas o disparadas (T44), por id; sin entrada, cerrada. */
   readonly protecciones: ReadonlyMap<string, EstadoProteccion>;
   /** Polos fundidos de los fusibles (T44), por id: índices en `polosDe`. */
@@ -349,15 +376,20 @@ interface Pre {
    * protección (cerrada salvo `forzado`, T36 y T44), 4 contacto del térmico o
    * del relé de sobrecorriente de su etiqueta (accionado con `forzado`, T44 y
    * T46), 5 contacto del relé de fases de su etiqueta (T46), 6 sensor (T52:
-   * accionado y alimentado, su elemento del estado).
+   * accionado y alimentado, su elemento del estado), 7 contacto de un KT (T56:
+   * sigue a su salida).
    */
   modo: Int8Array;
   /**
    * Por contacto con modo 1, 5 o 6: índice en el estado de la iteración (las
    * bobinas de `netlist.bobinas`, los relés de `netlist.relesFases` y,
-   * después, los sensores, T52).
+   * después, los sensores, T52). Con modo 7: el de su KT en `kts` (T56).
    */
   bobinaDe: Int32Array;
+  /** Los relés temporizadores (T56), por id interno de su bobina (ajuste 2): el orden de `salidas` y `vencen`. */
+  kts: TemporizadorSim[];
+  /** Por elemento del estado de la iteración (T56): su KT en `kts`, o −1. */
+  ktDe: Int32Array;
   /** Los sensores (T52), en el orden de su primer polo en `netlist.contactos`. */
   sensores: SensorSim[];
   /** Por id de sensor: su índice en `sensores`. */
@@ -390,6 +422,20 @@ interface Pre {
   cortan: number[];
 }
 
+/** Un relé temporizador (T56): su bobina y su tiempo. */
+export interface TemporizadorSim {
+  /** Id de su bobina. */
+  readonly comp: string;
+  /** Etiqueta normalizada. */
+  readonly etiqueta: string;
+  /** Su bobina: índice en `netlist.bobinas` (y en el estado de la iteración). */
+  readonly bobina: number;
+  /** A la conexión (true) o a la desconexión. */
+  readonly conexion: boolean;
+  /** Tiempo en ms enteros (100 a 3 600 000). */
+  readonly ms: number;
+}
+
 /** Un sensor PNP (T52): un contacto a mano con su carga BN-BU. */
 export interface SensorSim {
   readonly comp: string;
@@ -405,6 +451,12 @@ const CACHE = new WeakMap<Netlist, Pre>();
 
 /** Sin relés de fases (T46): la misma lista vacía en cada recálculo. */
 const SIN_FASES: readonly boolean[] = [];
+
+/** Sin KT (T56): `vencen` y `vencidos` vacíos, siempre los mismos. */
+const SIN_NUMEROS: readonly number[] = [];
+
+/** Sin KT (T56): la salida de un recálculo; `mover` no la toca (sin KT no hay a quién). */
+const SIN_SALIDA: boolean[] = [];
 
 function preparar(n: Netlist): Pre {
   const hecho = CACHE.get(n);
@@ -476,6 +528,14 @@ function preparar(n: Netlist): Pre {
       rango[g] = i;
       porRango[i] = g;
     });
+  // Relés temporizadores (T56): las bobinas con `kt`, por id interno de la bobina (ajuste 2), no por etiqueta.
+  const kts: TemporizadorSim[] = [];
+  n.bobinas.forEach((b, g) => {
+    if (b.kt) kts.push({ comp: b.kt.comp, etiqueta: b.etiqueta, bobina: g, conexion: b.kt.conexion, ms: b.kt.ms });
+  });
+  kts.sort((x, y) => compararEtiquetas(x.comp, y.comp) || x.bobina - y.bobina);
+  const ktDe = new Int32Array(etiquetas.length).fill(-1);
+  kts.forEach((k, i) => (ktDe[k.bobina] = i));
   n.contactos.forEach((c, i) => {
     if (c.accionamiento === "manual_momentaneo" || c.accionamiento === "manual_enclavado") {
       const s = sensorDe.get(c.comp);
@@ -486,8 +546,11 @@ function preparar(n: Netlist): Pre {
     } else if (c.accionamiento === null) {
       modo[i] = 3; // protección o seccionador: cerrado en 6a (T36, D17-A)
     } else if (c.accionamiento === "bobina" && indiceBobina.has(c.etiqueta)) {
-      modo[i] = 1;
-      bobinaDe[i] = indiceBobina.get(c.etiqueta)!;
+      // El de un KT (T56) sigue a la salida del KT, no a la tensión de la bobina.
+      const g = indiceBobina.get(c.etiqueta)!;
+      const k = ktDe[g]!;
+      modo[i] = k >= 0 ? 7 : 1;
+      bobinaDe[i] = k >= 0 ? k : g;
     } else if (c.accionamiento === "termico" && termicoDe.has(c.etiqueta)) {
       modo[i] = 4; // 95-96 o 97-98: sigue al térmico de su etiqueta (T44)
       contactosTermico[termicoDe.get(c.etiqueta)!]!.push(i);
@@ -528,7 +591,7 @@ function preparar(n: Netlist): Pre {
 
   const ceros = new Uint8Array(n.contactos.length);
   const cortan = n.protecciones.flatMap((p, k) => (buscarSimbolo(p.tipo)?.corta === true ? [k] : []));
-  const pre: Pre = { base, cond, unos, signos, sistemaDe, variosSistemas, esFase, faseCorr, rechaza, revisar, modo, bobinaDe, sensores, sensorDe, rango, porRango, etiquetas, pulsables, enclavados, cargaBobina, cargasEnRed, contactosEnRed, otrosEnRed, objetivo, contactosTermico, ceros, cortan };
+  const pre: Pre = { base, cond, unos, signos, sistemaDe, variosSistemas, esFase, faseCorr, rechaza, revisar, modo, bobinaDe, kts, ktDe, sensores, sensorDe, rango, porRango, etiquetas, pulsables, enclavados, cargaBobina, cargasEnRed, contactosEnRed, otrosEnRed, objetivo, contactosTermico, ceros, cortan };
   CACHE.set(n, pre);
   return pre;
 }
@@ -895,7 +958,8 @@ function lazoDe(calc: Calculo, r: number): number {
   return r;
 }
 
-function calcular(n: Netlist, pre: Pre, pulsados: ReadonlySet<string>, tension: readonly boolean[], forzado: Uint8Array): Calculo {
+/** Un recálculo con el estado de la iteración quieto. `salida`: la de cada KT (T56; vacía sin KT). */
+function calcular(n: Netlist, pre: Pre, pulsados: ReadonlySet<string>, tension: readonly boolean[], salida: readonly boolean[], forzado: Uint8Array): Calculo {
   const R = n.redes.length;
   const padre = new Int32Array(R);
   for (let i = 0; i < R; i++) padre[i] = i;
@@ -910,7 +974,17 @@ function calcular(n: Netlist, pre: Pre, pulsados: ReadonlySet<string>, tension: 
   const conducen = n.contactos.map((c, i) => {
     const m = pre.modo[i]!;
     const activo =
-      m === 0 ? pulsados.has(c.comp) : m === 1 || m === 5 ? tension[pre.bobinaDe[i]!]! : m === 3 ? forzado[i] === 0 : m === 4 ? forzado[i] === 1 : m === 6 && tension[pre.bobinaDe[i]!]! && pulsados.has(c.comp);
+      m === 0
+        ? pulsados.has(c.comp)
+        : m === 1 || m === 5
+          ? tension[pre.bobinaDe[i]!]!
+          : m === 3
+            ? forzado[i] === 0
+            : m === 4
+              ? forzado[i] === 1
+              : m === 6
+                ? tension[pre.bobinaDe[i]!]! && pulsados.has(c.comp)
+                : m === 7 && salida[pre.bobinaDe[i]!]!;
     const conduce = c.na ? activo : !activo;
     if (conduce) {
       const ra = buscar(c.a);
@@ -1036,7 +1110,7 @@ export const diagnosticoDisparo = { candidatas: 0, recalculos: 0 };
  * detiene sin disparar). En el orden de `netlist.protecciones`. Un recálculo
  * por candidata como mucho.
  */
-function cortarCorto(n: Netlist, pre: Pre, pulsados: ReadonlySet<string>, tension: readonly boolean[], forzado: Uint8Array, calc: Calculo): Disparo[] | null {
+function cortarCorto(n: Netlist, pre: Pre, pulsados: ReadonlySet<string>, tension: readonly boolean[], salida: readonly boolean[], forzado: Uint8Array, calc: Calculo): Disparo[] | null {
   const R = n.redes.length;
   const grupos = new Map<number, number[]>();
   // Por lazo (T49, D-T49-1 B): sus grupos se cortan juntos.
@@ -1104,7 +1178,7 @@ function cortarCorto(n: Netlist, pre: Pre, pulsados: ReadonlySet<string>, tensio
         const p = n.protecciones[cand.k]!;
         for (const polo of cand.polos) f[p.polos[polo]!] = 1;
         diagnosticoDisparo.recalculos++;
-        const prueba = calcular(n, pre, pulsados, tension, f);
+        const prueba = calcular(n, pre, pulsados, tension, salida, f);
         if (redesG.every((i) => prueba.potG[prueba.raiz[i]!] !== -2)) cortan.push(cand);
       }
     }
@@ -1294,6 +1368,8 @@ interface Curso {
   readonly pulsados: ReadonlySet<string>;
   /** El estado de la iteración: bobinas y relés de fases (`estadoDe`). */
   readonly tension: boolean[];
+  /** Por KT (T56): su salida. `mover` le aplica lo instantáneo; sin KT, `SIN_SALIDA`. */
+  readonly salida: boolean[];
   // Las protecciones solo cambian acá por un corto (T45): solo abren.
   protecciones: Simulacion["protecciones"];
   fundidos: Simulacion["fundidos"];
@@ -1308,11 +1384,13 @@ interface Curso {
 
 /** Arma el recálculo desde `tension0` (no la cambia). */
 function abrir(base: Simulacion, pulsados: ReadonlySet<string>, tension0: readonly boolean[], prot: Protecciones, primeros: readonly AvisoSim[], recorrido: Recorrido): Curso {
+  const pre = preparar(base.netlist);
   return {
     base,
-    pre: preparar(base.netlist),
+    pre,
     pulsados,
     tension: tension0.slice(),
+    salida: pre.kts.length > 0 ? base.salidas.slice() : SIN_SALIDA,
     protecciones: prot.protecciones,
     fundidos: prot.fundidos,
     forzado: prot.forzado,
@@ -1341,7 +1419,7 @@ function mirar(c: Curso): boolean {
   const { pre, pulsados, tension, recorrido: r } = c;
   const n = c.base.netlist;
   const conOtros = n.relesFases.length > 0 || pre.sensores.length > 0;
-  let calc = (c.calc = calcular(n, pre, pulsados, tension, c.forzado));
+  let calc = (c.calc = calcular(n, pre, pulsados, tension, c.salida, c.forzado));
   for (;;) {
     const quieren: number[] = [];
     // Por el orden natural de etiquetas. Sin relés de fases (T46) ni sensores (T52) las bobinas ya están en ese
@@ -1358,7 +1436,7 @@ function mirar(c: Curso): boolean {
     }
     if (calc.corto) {
       // T45: dispara la que lo corta, con estas bobinas (M2-A); si algún grupo no tiene, se detiene como antes.
-      const disparos = cortarCorto(n, pre, pulsados, tension, c.forzado, calc);
+      const disparos = cortarCorto(n, pre, pulsados, tension, c.salida, c.forzado, calc);
       if (disparos === null) {
         c.detenida = avisoCorto(n, calc);
         return false;
@@ -1373,7 +1451,7 @@ function mirar(c: Curso): boolean {
       c.protecciones = copiaP;
       c.fundidos = copiaF;
       c.forzado = armarForzado(n, pre, copiaP, copiaF);
-      calc = c.calc = calcular(n, pre, pulsados, tension, c.forzado);
+      calc = c.calc = calcular(n, pre, pulsados, tension, c.salida, c.forzado);
       for (const d of disparos) c.nuevos.push(avisoDisparo(n, calc, d));
       // Con otras protecciones es otro circuito: un estado de bobinas de antes no es un ciclo, ni hay carrera que comparar.
       r.visitados.clear();
@@ -1386,7 +1464,9 @@ function mirar(c: Curso): boolean {
       for (const a of avisosSerie(n, pre, calc)) avisar(c, a);
       return false;
     }
-    const clave = tension.map((t) => (t ? "1" : "0")).join("");
+    let clave = tension.map((t) => (t ? "1" : "0")).join("");
+    // T56: con KT, también sus salidas: lo instantáneo las cambia, así que la misma tensión puede ser otro estado.
+    if (c.salida.length > 0) clave += c.salida.map((s) => (s ? "1" : "0")).join("");
     const desde = r.visitados.get(clave);
     if (desde !== undefined) {
       const enCiclo = new Set(r.cambios.slice(desde));
@@ -1407,9 +1487,13 @@ function mirar(c: Curso): boolean {
 /** Cambia la bobina que toca (I1a), la que dejó la última mirada. */
 function mover(c: Curso): void {
   const r = c.recorrido;
-  c.tension[r.cambiada] = !c.tension[r.cambiada];
-  r.cambios.push(r.cambiada);
+  const g = r.cambiada;
+  const con = (c.tension[g] = !c.tension[g]);
+  r.cambios.push(g);
   r.hechos++;
+  // T56, lo instantáneo del KT: a la conexión, sin tensión vuelve a reposo; a la desconexión, con tensión pasa a 15-18.
+  const k = c.pre.ktDe[g]!;
+  if (k >= 0 && con !== c.pre.kts[k]!.conexion) c.salida[k] = con;
 }
 
 /** Una vuelta de la iteración: mueve una bobina y mira. Devuelve si queda otra por mover. */
@@ -1533,6 +1617,19 @@ function cerrar(c: Curso, sigue: boolean, pausada: boolean): Simulacion {
     });
   }
 
+  // Relés temporizadores (T56): las cuentas arrancan y se cancelan solo en un estado estable, por lo que queda
+  // (las idas y vueltas de la iteración no cuentan). Falta una: a la conexión, con tensión y en reposo; a la
+  // desconexión, sin tensión y en 15-18. Si ya hay, sigue; si no, vence en `tiempo` + T.
+  const K = pre.kts.length;
+  let vencen = base.vencen;
+  if (estable && K > 0) {
+    vencen = pre.kts.map((k, i) => {
+      const falta = k.conexion ? tension[k.bobina]! && !c.salida[i]! : !tension[k.bobina]! && c.salida[i]!;
+      const v = base.vencen[i]!;
+      return !falta ? -1 : v >= 0 ? v : base.tiempo + k.ms;
+    });
+  }
+
   const otros = conReles || S > 0;
   return {
     netlist: n,
@@ -1542,6 +1639,10 @@ function cerrar(c: Curso, sigue: boolean, pausada: boolean): Simulacion {
     fases: conReles ? tension.slice(B, B + F) : SIN_FASES,
     sensores: S > 0 ? tension.slice(B + F) : SIN_FASES,
     sinAlimentar,
+    tiempo: base.tiempo,
+    salidas: K > 0 ? c.salida : base.salidas,
+    vencen,
+    vencidos: SIN_NUMEROS,
     estadoFases,
     conducen: calc.conducen,
     encendidas: calc.encendidas,
@@ -1576,6 +1677,7 @@ export interface OpcionesSimulacion {
 
 /** Entra a Simular sobre una netlist: todo suelto, las protecciones cerradas (D-6b-11), bobinas sin tensión, y recalcula (el reposo puede mover bobinas; en Pausa, esperan). */
 export function iniciar(n: Netlist, opciones: OpcionesSimulacion = {}): Simulacion {
+  const K = preparar(n).kts.length;
   const vacia: Simulacion = {
     netlist: n,
     tope: opciones.tope ?? topePorDefecto(n),
@@ -1594,6 +1696,11 @@ export function iniciar(n: Netlist, opciones: OpcionesSimulacion = {}): Simulaci
     estadoFases: n.relesFases.map(() => 0),
     sensores: SIN_FASES,
     sinAlimentar: preparar(n).sensores.map(() => false),
+    // T56: cada entrada arranca en 0, los KT en reposo y sin cuentas.
+    tiempo: 0,
+    salidas: K > 0 ? new Array<boolean>(K).fill(false) : SIN_FASES,
+    vencen: K > 0 ? new Array<number>(K).fill(-1) : SIN_NUMEROS,
+    vencidos: SIN_NUMEROS,
     protecciones: new Map(),
     fundidos: new Map(),
     forzado: preparar(n).ceros,
@@ -1607,9 +1714,9 @@ export function iniciar(n: Netlist, opciones: OpcionesSimulacion = {}): Simulaci
   return resolver(vacia, vacia.pulsados, preparar(n).etiquetas.map(() => false));
 }
 
-/** Sin cambios: la misma simulación, sin avisos nuevos. */
+/** Sin cambios: la misma simulación, sin avisos nuevos ni vencidos (T56). */
 function igual(sim: Simulacion): Simulacion {
-  return sim.nuevos.length === 0 ? sim : { ...sim, nuevos: [] };
+  return sim.nuevos.length === 0 && sim.vencidos.length === 0 ? sim : { ...sim, nuevos: [], vencidos: SIN_NUMEROS };
 }
 
 /** Aprieta uno o varios pulsadores a la vez y recalcula. Detenida, o si nada cambia, no hace nada. */
@@ -1656,23 +1763,86 @@ export function soltar(sim: Simulacion, ...comps: string[]): Simulacion {
 /** Pasa a Pausa: lo que sigue se aplica y las bobinas esperan. Detenida, o ya en Pausa, no hace nada. */
 export function pausar(sim: Simulacion): Simulacion {
   if (sim.detenida || sim.pausada) return igual(sim);
-  return { ...sim, pausada: true, nuevos: [] };
+  return { ...sim, pausada: true, nuevos: [], vencidos: SIN_NUMEROS };
 }
 
 /** Sale de Pausa: da las vueltas que faltan, con el mismo recorrido de los pasos. Detenida, o sin Pausa, no hace nada. */
 export function reanudar(sim: Simulacion): Simulacion {
   if (sim.detenida || !sim.pausada) return igual(sim);
-  if (sim.enCurso === null) return { ...sim, pausada: false, nuevos: [] };
+  if (sim.enCurso === null) return { ...sim, pausada: false, nuevos: [], vencidos: SIN_NUMEROS };
   const c = retomar(sim, sim.enCurso);
   while (vuelta(c));
   return cerrar(c, false, false);
 }
 
-/** Un Paso: mueve una bobina (la de etiqueta menor) y mira. Sin bobinas esperando (o detenida, o sin Pausa) no hace nada. */
+/**
+ * Un Paso: mueve una bobina (la de etiqueta menor) y mira. Sin bobinas
+ * esperando, en Pausa y con cuenta (T56, D-T56-2 B), salta al próximo
+ * vencimiento y mira: lo que eso mueva espera el Paso siguiente. Sin nada de
+ * eso (o detenida, o sin Pausa) no hace nada.
+ */
 export function paso(sim: Simulacion): Simulacion {
-  if (sim.enCurso === null) return igual(sim);
+  if (sim.enCurso === null) {
+    const t = sim.pausada ? proximo(sim) : null;
+    return t === null ? igual(sim) : vencer(sim, t);
+  }
   const c = retomar(sim, sim.enCurso);
   return cerrar(c, vuelta(c), true);
+}
+
+// ── Reloj (T56) ─────────────────────────────────────────────────────────────
+
+/** Los relés temporizadores de la netlist (T56), en el orden de `salidas` y `vencen`: por id interno de su bobina. */
+export function temporizadores(n: Netlist): readonly TemporizadorSim[] {
+  return preparar(n).kts;
+}
+
+/** El próximo vencimiento (T56): el menor de `vencen`, en ms; null sin cuentas o detenida. */
+export function proximo(sim: Simulacion): number | null {
+  if (sim.detenida) return null;
+  let t = -1;
+  for (const v of sim.vencen) if (v >= 0 && (t < 0 || v < t)) t = v;
+  return t < 0 ? null : t;
+}
+
+/**
+ * Vencen los KT de `t`, juntos (ajuste 1: los del mismo ms, sin orden entre
+ * ellos), y un solo recálculo, que es otro recorrido; en Pausa (Paso) solo
+ * mira y lo que eso mueva espera.
+ */
+function vencer(sim: Simulacion, t: number): Simulacion {
+  const kts = preparar(sim.netlist).kts;
+  const salidas = sim.salidas.slice();
+  const vencen = sim.vencen.slice();
+  const vencidos: number[] = [];
+  for (let i = 0; i < kts.length; i++) {
+    if (vencen[i] !== t) continue;
+    salidas[i] = kts[i]!.conexion;
+    vencen[i] = -1;
+    vencidos.push(i);
+  }
+  return { ...resolver({ ...sim, tiempo: t, salidas, vencen }, sim.pulsados, estadoDe(sim)), vencidos };
+}
+
+/**
+ * Avanza el tiempo hasta `hasta` (T56; ms enteros, no antes de
+ * `sim.tiempo`): cada momento con vencimientos, en orden, con su recálculo;
+ * para si se detiene. En Pausa o detenida no hace nada (D-TM-1 A: Pausa
+ * congela). `nuevos` y `vencidos` juntan los de todos los momentos.
+ */
+export function avanzar(sim: Simulacion, hasta: number): Simulacion {
+  if (!Number.isInteger(hasta) || hasta < sim.tiempo) throw new RangeError(`avanzar: ${hasta} no es un ms entero desde ${sim.tiempo}`);
+  if (sim.detenida || sim.pausada) return igual(sim);
+  let s = sim;
+  const nuevos: AvisoSim[] = [];
+  const vencidos: number[] = [];
+  for (let t = proximo(s); t !== null && t <= hasta; t = proximo(s)) {
+    s = vencer(s, t);
+    nuevos.push(...s.nuevos);
+    vencidos.push(...s.vencidos);
+  }
+  if (s === sim && hasta === sim.tiempo) return igual(sim);
+  return { ...s, tiempo: s.detenida ? s.tiempo : hasta, nuevos, vencidos };
 }
 
 /** Los pulsadores de la netlist (contactos a mano): los únicos que `pulsar` aprieta. */

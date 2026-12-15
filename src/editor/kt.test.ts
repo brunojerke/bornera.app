@@ -1,12 +1,12 @@
-// Relés temporizadores en el editor (T55, docs/plan-T55.md): sin reloj, el
-// 15-16-18 se dibuja accionado mientras su bobina tiene tensión (D-T55-3 A;
-// T56 lo cambia) y el panel muestra sus dos polos; la barra dice por qué no
-// entra a Simular con un R2 de error; al colocar una bobina KT, su tiempo
-// queda en `params` (D-T55-4 A).
+// Relés temporizadores en el editor (T55, docs/plan-T55.md): el 15-16-18 se
+// dibuja como lo deja el reloj del motor (T56: a la conexión, recién al
+// vencer; a la desconexión, hasta vencer después de soltar) y el panel muestra
+// sus dos polos; la barra dice por qué no entra a Simular con un R2 de error;
+// al colocar una bobina KT, su tiempo queda en `params` (D-T55-4 A).
 import { describe, expect, it } from "vitest";
 import { crearDocumento, type Cable, type Componente, type Hoja } from "../core/model/documento";
 import { Historial } from "../core/model/historial";
-import { entrarSimulacion, pulsar, soltar, type Simulacion } from "../core/sim/motor";
+import { avanzar, entrarSimulacion, pulsar, soltar, type Simulacion } from "../core/sim/motor";
 import { buscarSimbolo } from "../core/symbols";
 import { dibujoDe } from "./dibujoSimulacion";
 import { estadoDe, indiceEstado } from "./estadoComponente";
@@ -39,14 +39,27 @@ function entrar(h: Hoja): Simulacion {
   return e.sim;
 }
 
-describe("KT en el lienzo y el panel (T55)", () => {
-  it("sin reloj (T56 lo cambia): en reposo no se dibuja accionado; con tensión en la bobina sí; soltar vuelve", () => {
+describe("KT en el lienzo y el panel (T55; con reloj desde T56)", () => {
+  it("a la conexión: en reposo y contando no se dibuja accionado; al vencer sí; soltar vuelve en el acto", () => {
     let sim = entrar(hoja("kt.bobina_conexion", "kt.conmutado_conexion"));
     const accionado = () => dibujoDe(sim).componentes.get("c")?.accionado === true;
     expect(accionado()).toBe(false);
     sim = pulsar(sim, "s");
+    expect(accionado()).toBe(false);
+    sim = avanzar(sim, 5000);
     expect(accionado()).toBe(true);
     sim = soltar(sim, "s");
+    expect(accionado()).toBe(false);
+  });
+
+  it("a la desconexión: con tensión se dibuja accionado en el acto; al soltar sigue hasta vencer", () => {
+    let sim = entrar(hoja("kt.bobina_desconexion", "kt.conmutado_desconexion"));
+    const accionado = () => dibujoDe(sim).componentes.get("c")?.accionado === true;
+    sim = pulsar(sim, "s");
+    expect(accionado()).toBe(true);
+    sim = soltar(sim, "s");
+    expect(accionado()).toBe(true);
+    sim = avanzar(sim, 5000);
     expect(accionado()).toBe(false);
   });
 

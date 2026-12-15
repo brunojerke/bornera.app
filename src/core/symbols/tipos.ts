@@ -375,6 +375,25 @@ export function esBobina(def: DefinicionSimbolo | undefined): boolean {
 /** Tiempo con que se coloca un KT (T55, D-T55-4 A): segundos, como texto con punto («5», «2.5»). */
 export const TIEMPO_INICIAL = "5";
 
+/** Rango del tiempo de un KT (T56; el de Propiedades es de T58): 0,1 a 3600 s, en ms. */
+export const TIEMPO_MIN_MS = 100;
+export const TIEMPO_MAX_MS = 3_600_000;
+
+/**
+ * El tiempo de un KT en ms enteros (T56): segundos con coma o punto
+ * decimal («5», «0,5», «0.5»; sin signo, exponente ni unidad), redondeado al
+ * ms; null si no se lee así o queda fuera de 0,1 a 3600 s.
+ */
+export function leerTiempo(texto: string): number | null {
+  const t = texto.trim();
+  if (!/^\d+(?:[.,]\d+)?$/.test(t)) return null;
+  const ms = Math.round(Number(t.replace(",", ".")) * 1000);
+  return ms >= TIEMPO_MIN_MS && ms <= TIEMPO_MAX_MS ? ms : null;
+}
+
+/** El tiempo de colocar en ms (5000): el del KT sin `tiempo` o con uno que no vale (T56, D-T56-1 A). */
+export const TIEMPO_INICIAL_MS = 5000;
+
 /**
  * Los `params` con que se coloca un símbolo (T55, D-T55-4 A): la bobina del KT
  * lleva su tiempo, así queda escrito en el `.brn`; el resto, ninguno. Cada

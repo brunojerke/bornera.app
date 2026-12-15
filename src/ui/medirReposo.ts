@@ -74,7 +74,7 @@ export function crearApiReposo(control: ControlReposo, ventana: VentanaContable)
       tocar("Play");
       if (!ed?.simulacion) throw new Error("R12: la escena X no entra a Simular.");
       if (caso === "clic") {
-        // S1 entra K1 (y K2 y H1); al soltar caen.
+        // S1 da tensión a KT1 (a la conexión: cuenta; la app no avanza el reloj hasta T57); al soltar cae y cancela.
         if (!ed.presionarPulsador(x.s1[0]!)) throw new Error("R12: S1 no hizo nada.");
         await c.esperar(300);
         if (!ed.soltarSimulacion()) throw new Error("R12: soltar S1 no hizo nada.");

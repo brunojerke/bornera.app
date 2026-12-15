@@ -19,6 +19,8 @@
 //   temporizador no es el de su bobina («sin» cuenta: un 13-14 o un 21-22 con
 //   una bobina KT, un 15-16-18 con una de contactor, uno a la conexión con
 //   uno a la desconexión); dos 15-16-18 con la misma etiqueta (el KT tiene uno).
+//   Aviso (T56, D-T56-1 A): la bobina KT con un `tiempo` que no se lee o queda
+//   fuera de 0,1 a 3600 s (`leerTiempo`): simula con 5 s. Sin `tiempo`, nada.
 // - R3. Titular con prefijo y sin etiqueta («…: escribila en Propiedades», I5d2:
 //   con el etiquetado apagado es lo esperable). El símbolo desconocido no tiene
 //   prefijo: ya avisa al abrir.
@@ -53,7 +55,7 @@
 // resultado completo: cada regla se decide sola (R5 mira la condición de R4
 // aunque R4 no se pida).
 
-import { buscarSimbolo, esBobina, esFuente, esSeguidor, nombraRed, SIMBOLOS, sigueABobina, type DefinicionSimbolo, type Temporizador } from "../symbols";
+import { buscarSimbolo, esBobina, esFuente, esSeguidor, leerTiempo, nombraRed, SIMBOLOS, sigueABobina, type DefinicionSimbolo, type Temporizador } from "../symbols";
 import type { Componente, Hoja } from "./documento";
 import { esTitular, prefijoDe } from "./etiquetado";
 import { normalizarEtiqueta } from "./etiquetas";
@@ -80,6 +82,7 @@ export type Aviso =
   /**
    * `termico`: es un contacto del térmico (95-96, 97-98) y falta su relé térmico, no una bobina (T36).
    * Error (T55): `contacto` y `bobina`, de qué son si no coinciden; `repetido`, otro 15-16-18 con la etiqueta.
+   * Aviso (T56): `tiempo`, el de la bobina KT que no vale, tal cual.
    */
   | {
       readonly regla: "R2";
@@ -91,6 +94,7 @@ export type Aviso =
       readonly contacto?: ClaseBobina;
       readonly bobina?: ClaseBobina;
       readonly repetido?: true;
+      readonly tiempo?: string;
     }
   /** `nombre`: el del símbolo ("Bobina de contactor"). */
   | { readonly regla: "R3"; readonly severidad: "aviso"; readonly id: string; readonly nombre: string }
@@ -374,6 +378,10 @@ export function validar(hoja: Hoja, reglas: Iterable<Regla> = TODAS, externas?: 
         if (!etiquetasTermico.has(e) && !hayExterno(deOtras(e), esTermico)) avisos.push({ regla: "R2", severidad: "aviso", id, etiqueta: e, termico: true });
       } else if (def?.accionamiento === "rele") {
         if (!etiquetasRele.has(e) && !hayExterno(deOtras(e), esRele)) avisos.push({ regla: "R2", severidad: "aviso", id, etiqueta: e, rele: true });
+      } else if (def?.temporizador !== undefined && esBobina(def)) {
+        // T56 (D-T56-1 A): un tiempo que no vale simula con 5 s y avisa.
+        const tiempo = c.params?.["tiempo"];
+        if (tiempo !== undefined && leerTiempo(tiempo) === null) avisos.push({ regla: "R2", severidad: "aviso", id, etiqueta: e, tiempo });
       }
     }
     const prefijo = prefijoDe(def);
@@ -595,6 +603,7 @@ export function textoAviso(a: Aviso): string {
     case "R1":
       return "Contacto sin etiqueta: no sigue a ninguna bobina.";
     case "R2":
+      if (a.tiempo !== undefined) return `El tiempo de ${a.etiqueta} («${a.tiempo}») no vale: va de 0,1 a 3600 s. Simula con 5 s.`;
       return a.repetido
         ? `Otro contacto 15-16-18 ya sigue a ${a.etiqueta}: el temporizador tiene uno solo.`
         : a.contacto !== undefined && a.bobina !== undefined

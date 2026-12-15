@@ -5,7 +5,7 @@
 // (estable con algo prendido, carrera, cargas en serie, oscila, tope y corto).
 import { describe, expect, it } from "vitest";
 import { buscarSimbolo } from "../symbols";
-import { accionDe, diagnosticoSistemas, iniciar, pulsar, sensores, soltar, tocar, type Simulacion } from "./motor";
+import { accionDe, avanzar, diagnosticoSistemas, iniciar, pausar, paso, proximo, pulsar, reanudar, sensores, soltar, tocar, type Simulacion } from "./motor";
 import { armarNetlist } from "./netlist";
 import { azar, generar } from "./prueba-azar";
 import { SimulacionLenta } from "./prueba-motor";
@@ -35,7 +35,10 @@ const SEMILLA_T51 = 51;
 const SEMILLA_T52 = 52;
 /** Lote con finales de carrera conmutados (T53): 11 a la fase, por un NC o en cadena; 12 y 14 a cargas, al neutro, sueltos o juntos; retención; solo su bloque: los otros doce no cambian. */
 const SEMILLA_T53 = 53;
-/** Lote con relés temporizadores (T55): KT de los dos tipos, sin reloj (sin demora, D-T55-3 A), en cadena, con retención y oscilando por el 16; solo su bloque: los otros trece no cambian. */
+/**
+ * Lote con relés temporizadores (T55): KT de los dos tipos, en cadena, con retención e intermitentes por el 16; solo
+ * su bloque: los otros trece no cambian. Desde T56, con su tiempo, `avanzar`, Pausa y Paso, y el reloj comparado.
+ */
 const SEMILLA_T55 = 55;
 const CIRCUITOS = 200;
 const ACCIONES = 10;
@@ -624,10 +627,26 @@ describe("motor contra el cálculo lento, al azar, con finales conmutados (T53)"
   });
 });
 
-describe("motor contra el cálculo lento, al azar, con relés temporizadores (T55)", () => {
-  it(`${CIRCUITOS} circuitos con 2 a 4 KT (A1 por un pulsador o en cadena; 15 a la fase o en cadena; 16 y 18 a cargas, al neutro, sueltos o a su propio A1), semilla ${SEMILLA_T55}: el mismo resultado en cada paso, y cubre cada caso`, () => {
+describe("motor contra el cálculo lento, al azar, con relés temporizadores y reloj (T55; T56)", () => {
+  it(`${CIRCUITOS} circuitos con 2 a 4 KT (A1 por un pulsador o en cadena; 15 a la fase o en cadena; 16 y 18 a cargas, al neutro, sueltos o a su propio A1), con pulsar, soltar, avanzar, Pausa y Paso, semilla ${SEMILLA_T55}: el mismo resultado y el mismo reloj en cada paso, y cubre cada caso`, () => {
     const r = azar(SEMILLA_T55);
-    const casos = { estable: 0, porNC: 0, porNA: 0, unoSolo: 0, corto: 0, retenida: 0, oscila: 0, conexion: 0, desconexion: 0 };
+    const entero = (a: number, b: number) => a + Math.floor(r() * (b - a + 1));
+    const casos = {
+      estable: 0,
+      porNC: 0,
+      porNA: 0,
+      unoSolo: 0,
+      corto: 0,
+      retenida: 0,
+      conexion: 0,
+      desconexion: 0,
+      vence: 0,
+      juntos: 0,
+      cancela: 0,
+      intermitente: 0,
+      saltaPaso: 0,
+      quietoEnPausa: 0,
+    };
     for (let n = 0; n < CIRCUITOS; n++) {
       const { hoja, pulsadores, tope } = generar(r, n, false, false, false, false, false, false, false, false, false, false, false, true);
       const netlist = armarNetlist(hoja);
@@ -636,7 +655,16 @@ describe("motor contra el cálculo lento, al azar, con relés temporizadores (T5
       const polos = netlist.contactos.flatMap((c, i) => (kts.has(c.comp) ? [{ i, c, cargas: netlist.cargas.flatMap((k, j) => (k.a === c.b || k.b === c.b ? [j] : [])) }] : []));
       let s = iniciar(netlist, tope === undefined ? {} : { tope });
       const lenta = new SimulacionLenta(netlist, tope);
-      expect(foto(s), `circuito ${n}, al entrar`).toEqual(lenta.foto());
+      // T56: además de la foto, el reloj: tiempo, salidas, cuentas, vencidos, el próximo y si hay bobinas esperando.
+      const comparar = (donde: string) => {
+        expect(foto(s), donde).toEqual(lenta.foto());
+        expect({ tiempo: s.tiempo, salidas: [...s.salidas], vencen: [...s.vencen], vencidos: [...s.vencidos], proximo: proximo(s), espera: s.enCurso !== null }, donde).toEqual({
+          ...lenta.reloj(),
+          proximo: lenta.proximo(),
+          espera: lenta.espera,
+        });
+      };
+      comparar(`circuito ${n}, al entrar`);
       const mirar = () => {
         if (s.detenida) return;
         for (const p of polos) {
@@ -658,18 +686,45 @@ describe("motor contra el cálculo lento, al azar, con relés temporizadores (T5
         });
       };
       mirar();
-      for (let a = 0; a < ACCIONES; a++) {
-        const cuales = pulsadores.filter(() => r() < 0.5);
-        if (r() < 0.6) {
+      for (let a = 0; a < 2 * ACCIONES; a++) {
+        const antes = s;
+        const d = r();
+        if (d < 0.35) {
+          const cuales = pulsadores.filter(() => r() < 0.5);
           s = pulsar(s, ...cuales);
           lenta.pulsar(...cuales);
-        } else {
+        } else if (d < 0.6) {
+          const cuales = pulsadores.filter(() => r() < 0.5);
           s = soltar(s, ...cuales);
           lenta.soltar(...cuales);
+        } else if (d < 0.85) {
+          // Hasta: un rato sin vencer, justo al próximo, uno antes, un poco después o lejos (cruza varios).
+          const p = proximo(s);
+          const e = r();
+          const hasta = p === null || e < 0.15 ? s.tiempo + entero(0, 3000) : e < 0.45 ? p : e < 0.6 ? Math.max(s.tiempo, p - 1) : e < 0.85 ? p + entero(0, 1500) : s.tiempo + 20_000;
+          if (p !== null && hasta >= p && !s.pausada && s.vencen.filter((v) => v === p).length >= 2) casos.juntos++;
+          s = avanzar(s, hasta);
+          lenta.avanzar(hasta);
+          if (antes.pausada && p !== null && hasta >= p) casos.quietoEnPausa++;
+        } else if (d < 0.92) {
+          if (s.pausada) {
+            s = reanudar(s);
+            lenta.reanudar();
+          } else {
+            s = pausar(s);
+            lenta.pausar();
+          }
+        } else {
+          s = paso(s);
+          lenta.paso();
+          if (s.tiempo > antes.tiempo) casos.saltaPaso++;
         }
-        expect(foto(s), `circuito ${n}, acción ${a}`).toEqual(lenta.foto());
+        comparar(`circuito ${n}, acción ${a}`);
+        if (s.vencidos.length > 0) casos.vence++;
+        // Un KT que venció y vuelve a contar: el intermitente por su propio 16.
+        if (s.vencidos.some((k) => s.vencen[k]! >= 0)) casos.intermitente++;
+        if (antes.vencen.some((v, k) => v >= 0 && s.vencen[k] === -1 && !s.vencidos.includes(k))) casos.cancela++;
         mirar();
-        if (s.detenida?.tipo === "oscila") casos.oscila++;
       }
       if (!s.detenida) casos.estable++;
       if (s.detenida?.tipo === "corto") casos.corto++;

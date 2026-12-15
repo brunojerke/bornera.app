@@ -67,12 +67,14 @@
 //   `no-regresion-T40` no los ve. Qué enciende lo decide el motor.
 // - Bobinas por etiqueta, en orden natural (K1, K2, K10): el orden de D2. Una
 //   etiqueta repetida en dos bobinas no se resuelve acá (R4 impide entrar).
+//   La de un relé temporizador lleva `kt` (T56): su tipo y su tiempo en ms
+//   (`leerTiempo`; sin `tiempo` o con uno que no vale, 5 s: D-T56-1 A).
 //
 // La hoja que se recibe. Desde I4b la app le da todas las hojas unidas
 // (`hojasUnidas`): la misma etiqueta es la misma red, bobina o térmico en
 // todas; con una sola hoja, la misma hoja (netlist idéntica). Sin DOM.
 
-import { buscarSimbolo, cargasDe, esPoloNC, polosDe, SIMBOLOS, type Accionamiento, type Corriente, type DefinicionSimbolo } from "../symbols";
+import { buscarSimbolo, cargasDe, esPoloNC, leerTiempo, polosDe, SIMBOLOS, TIEMPO_INICIAL_MS, type Accionamiento, type Corriente, type DefinicionSimbolo } from "../symbols";
 import type { Hoja } from "../model/documento";
 import { normalizarEtiqueta } from "../model/etiquetas";
 import { redes, type BorneRed } from "../model/redes";
@@ -135,6 +137,16 @@ export interface RedNetlist {
   cables: string[];
   /** Índices en `Netlist.potenciales`, de menor a mayor. Dos o más: corto por cables o unión de sistemas (T49). */
   potenciales: number[];
+}
+
+/** La bobina de un relé temporizador (T56): lo que lee el motor. */
+export interface TemporizadorNetlist {
+  /** Id de la bobina (el KT, por id interno). */
+  comp: string;
+  /** A la conexión (true) o a la desconexión. */
+  conexion: boolean;
+  /** Tiempo en ms enteros, de 100 a 3 600 000. */
+  ms: number;
 }
 
 /** Un polo de un contacto: une sus dos redes cuando conduce. Los polos de un componente se accionan juntos. */
@@ -293,8 +305,8 @@ export interface Netlist {
   contactos: ContactoNetlist[];
   /** En el orden de la hoja. */
   cargas: CargaNetlist[];
-  /** Bobinas con etiqueta, agrupadas por ella, en orden natural; `cargas` son índices en `Netlist.cargas`. */
-  bobinas: { etiqueta: string; cargas: number[] }[];
+  /** Bobinas con etiqueta, agrupadas por ella, en orden natural; `cargas` son índices en `Netlist.cargas`; `kt`, si es la de un relé temporizador (T56). */
+  bobinas: { etiqueta: string; cargas: number[]; kt?: TemporizadorNetlist }[];
   /** Electroválvulas (T40), en el orden de la hoja. */
   valvulas: ValvulaNetlist[];
   /** Motores trifásicos (T43), en el orden de la hoja. */
@@ -530,6 +542,8 @@ export function armarNetlist(hoja: Hoja): Netlist {
   const deTermico = new Map<string, string[]>();
   /** Los contactos 11-14 y 11-12 por etiqueta normalizada (T46): los del relé de sobrecorriente de esa etiqueta. */
   const deRele = new Map<string, string[]>();
+  /** La carga de cada bobina KT (T56), por su índice en `cargas`. */
+  const ktDeCarga = new Map<number, TemporizadorNetlist>();
   for (const c of hoja.componentes) {
     const def = buscarSimbolo(c.tipo);
     if (!def) continue;
@@ -592,6 +606,12 @@ export function armarNetlist(hoja: Hoja): Netlist {
     // Conmutada, mono y variac (T50): con etiqueta, su carga es la entrada de su sistema.
     const sistema = def.salida !== undefined && etiqueta !== "" ? indiceSistema.get(etiqueta) : undefined;
     if (sistema !== undefined) condicionadas.push({ sistema, carga: -1, primario: -1 });
+    // Relé temporizador (T56): su tipo y su tiempo; sin `tiempo` o con uno que no vale, el de colocar (D-T56-1 A).
+    const tiempo = c.params?.["tiempo"];
+    const kt: TemporizadorNetlist | undefined =
+      tipo === "bobina" && def.temporizador !== undefined
+        ? { comp: c.id, conexion: def.temporizador === "conexion", ms: (tiempo === undefined ? null : leerTiempo(tiempo)) ?? TIEMPO_INICIAL_MS }
+        : undefined;
     for (let i = 0; i < pares.length; i++) {
       const bornes = pares[i]!;
       const a = redDe(c.id, bornes[0]);
@@ -601,6 +621,7 @@ export function armarNetlist(hoja: Hoja): Netlist {
       const enPolo: readonly [boolean, boolean] = polos ? [polos.some((p) => p.includes(bornes[0])), polos.some((p) => p.includes(bornes[1]))] : SIN_POLO;
       if (indices) indices[i] = cargas.length;
       if (sistema !== undefined && i === 0) condicionadas[condicionadas.length - 1]!.carga = cargas.length;
+      if (kt) ktDeCarga.set(cargas.length, kt);
       cargas.push({ comp: c.id, etiqueta, tipo, bornes, enPolo, a, b });
       const bits = bitsCorriente(def.corriente, LAS_DOS);
       if (bits !== LAS_DOS) rechazan.push(acepta.length);
@@ -617,7 +638,13 @@ export function armarNetlist(hoja: Hoja): Netlist {
     if (!g) grupos.set(k.etiqueta, (g = []));
     g.push(i);
   });
-  const bobinas = [...grupos].sort(([x], [y]) => compararEtiquetas(x, y)).map(([etiqueta, ids]) => ({ etiqueta, cargas: ids }));
+  const bobinas = [...grupos]
+    .sort(([x], [y]) => compararEtiquetas(x, y))
+    .map(([etiqueta, ids]) => {
+      // T56: la de un KT lleva su tipo y su tiempo (sin KT, el mismo objeto de siempre).
+      const kt = ktDeCarga.size === 0 ? undefined : ids.map((i) => ktDeCarga.get(i)).find((x) => x !== undefined);
+      return kt ? { etiqueta, cargas: ids, kt } : { etiqueta, cargas: ids };
+    });
 
   // Los contactos de cada térmico y de cada relé de sobrecorriente (T46), por su etiqueta: se arman al final, cuando ya están todos.
   if (deTermico.size > 0 || deRele.size > 0) {

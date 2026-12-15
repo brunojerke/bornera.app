@@ -657,10 +657,10 @@ export function generar(r: () => number, n: number, conPolos = false, conMando =
     }
   }
   // Solo en el lote de T55: relés temporizadores (docs/plan-T55.md). De 2 a 4 KT11x, de un tipo o del otro
-  // (sin reloj conmutan sin demora, D-T55-3 A), A2 al neutro y A1 por un pulsador S11x o por la salida de
+  // (con su tiempo desde T56), A2 al neutro y A1 por un pulsador S11x o por la salida de
   // uno anterior (cadena). Su 15-16-18: el 15 a la fase o a la salida de otro; el 16 y el 18 a una lámpara,
   // a una K11x, al neutro (corto por ese polo), sueltos o al A1 de su propia bobina (por el 18, retención;
-  // por el 16, oscila). Fuera del recorrido de arriba: los otros lotes no cambian.
+  // por el 16, intermitente desde T56; sin reloj oscilaba). Fuera del recorrido de arriba: los otros lotes no cambian.
   if (conT55) {
     type Nodo = { comp: string; borne: string }[];
     const nuevo = (...bs: Nodo): Nodo => {
@@ -673,6 +673,9 @@ export function generar(r: () => number, n: number, conPolos = false, conMando =
       const conexion = r() < 0.5;
       const etiqueta = `KT${110 + i}`;
       const kt = poner(conexion ? "kt.bobina_conexion" : "kt.bobina_desconexion", etiqueta);
+      // T56: su tiempo, de pocos valores (así coinciden vencimientos); a veces sin él o con uno que no vale (5 s).
+      const tiempo = elegir(["1", "1", "0,5", "1.5", "2", "", "x"]);
+      if (tiempo !== "") componentes[componentes.length - 1]!.params = { tiempo };
       const c = poner(conexion ? "kt.conmutado_conexion" : "kt.conmutado_desconexion", r() < 0.05 ? "" : etiqueta);
       nodos[1]!.push({ comp: kt, borne: "A2" });
       let a1: Nodo;

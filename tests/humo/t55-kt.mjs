@@ -5,8 +5,8 @@
 //  2. Circuito armado con comandos: L → S1 (13-14) → KT1 A1; el 15 a L, el 16
 //     a H1 y el 18 a H2 (A2 y X2 a N). F5 entra sin avisos: H1 encendida (por
 //     el 15-16) y H2 apagada; el contacto sin accionar.
-//  3. Mantener S1: KT1 con tensión y, sin reloj (T55, D-T55-3 A; T56 lo
-//     cambia), el 15-18 en el acto: H2 encendida, H1 apagada, contacto accionado.
+//  3. Mantener S1: KT1 con tensión y contando (T56): H1 sigue encendida, H2
+//     apagada y el contacto sin accionar; la app no avanza el reloj hasta T57.
 //  4. Soltar: vuelve al reposo.
 //  5. Un segundo 15-16-18 con KT1: dos errores en la cuenta (R2) y F5 no
 //     entra: «No se puede simular: otro contacto 15-16-18 ya sigue a KT1…».
@@ -52,7 +52,7 @@ export default async function (p, comprobar) {
     p.evaluar(`(() => { const s = bornera.simulacion()?.sim; if (!s) return null;
       return { detenida: s.detenida?.tipo ?? null, avisos: s.avisos.length, pulsados: [...s.pulsados],
         tension: s.netlist.bobinas.filter((_, g) => s.tension[g]).map((b) => b.etiqueta),
-        encendidas: s.netlist.cargas.flatMap((k, i) => (s.encendidas[i] ? [k.comp] : [])) }; })()`);
+        encendidas: s.netlist.cargas.flatMap((k, i) => (s.encendidas[i] ? [k.comp] : [])), vencen: [...s.vencen] }; })()`);
   const accionado = (id) => p.evaluar(`bornera.editor.escena.obtener("${id}")?.accionado === true`);
 
   // ── 1. Paleta ──
@@ -110,7 +110,7 @@ export default async function (p, comprobar) {
   comprobar("el 15-16-18 sin accionar", !(await accionado(ids.c)));
   await p.captura("t55-reposo");
 
-  // ── 3. Mantener S1: KT1 con tensión, el 15-18 en el acto (sin reloj) ──
+  // ── 3. Mantener S1: KT1 con tensión y contando (T56; el reloj de la app es T57) ──
   // El punto sobre S1 más cerca de su centro (lejos de los bornes con cable).
   const g = await p.evaluar(`(() => { const ed = bornera.activo(); const c = ed.documento.hojas[0].componentes.find((x) => x.id === "${ids.s}");
     let mejor = null;
@@ -125,9 +125,9 @@ export default async function (p, comprobar) {
     await esperar(40);
     await reposo();
     const e3 = await estadoSim();
-    comprobar("mantenido: KT1 con tensión, H2 encendida y H1 apagada (sin reloj; T56 lo cambia)", e3?.tension.includes("KT1") && e3.encendidas.includes(ids.h2) && !e3.encendidas.includes(ids.h1) && e3.avisos === 0, JSON.stringify(e3));
-    comprobar("el 15-16-18 accionado", await accionado(ids.c));
-    await p.captura("t55-accionado");
+    comprobar("mantenido: KT1 con tensión y contando, H1 sigue encendida y H2 apagada (la app no avanza hasta T57)", e3?.tension.includes("KT1") && e3.encendidas.includes(ids.h1) && !e3.encendidas.includes(ids.h2) && e3.avisos === 0 && e3.vencen[0] === 5000, JSON.stringify(e3));
+    comprobar("el 15-16-18 sin accionar mientras cuenta", !(await accionado(ids.c)));
+    await p.captura("t55-contando");
 
     // ── 4. Soltar: vuelve ──
     await p.mouse("mouseReleased", q.x, q.y);

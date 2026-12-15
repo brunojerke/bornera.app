@@ -12,7 +12,7 @@ import { EtiquetasDocumento } from "./etiquetasDocumento";
 import { Historial } from "./historial";
 import { referenciasCruzadas, textoFila } from "./referencias";
 import { textoAviso, validar, type Aviso } from "./validaciones";
-import { buscarSimbolo } from "../symbols";
+import { buscarSimbolo, leerTiempo, TIEMPO_INICIAL, TIEMPO_INICIAL_MS } from "../symbols";
 
 const BOBINA_K = "contactor.bobina";
 const AUX_NA = "contactor.auxiliar_na";
@@ -170,3 +170,42 @@ describe("K1 y KT1 juntos (T55, ajuste 1)", () => {
 
 /** Para que el tipo `Aviso` con R2 de error siga compilando en los tests (T55). */
 export const R2_ERROR: Aviso = { regla: "R2", severidad: "error", id: "c", etiqueta: "KT1", repetido: true };
+
+describe("el tiempo del KT (T56, D-T56-1 A)", () => {
+  it("leerTiempo: segundos con coma o punto, a ms enteros", () => {
+    const casos: [string, number | null][] = [
+      ["5", 5000],
+      ["0,5", 500],
+      ["0.5", 500],
+      [" 2,5 ", 2500],
+      ["0.1", 100],
+      ["3600", 3_600_000],
+      ["1,234", 1234],
+      ["0,0004", null],
+      ["0,05", null],
+      ["0", null],
+      ["3600,5", null],
+      ["", null],
+      ["abc", null],
+      ["1e3", null],
+      ["-1", null],
+      ["5 s", null],
+      [",5", null],
+      ["2,", null],
+      ["1.000,5", null],
+    ];
+    expect(casos.map(([t]) => [t, leerTiempo(t)])).toEqual(casos);
+    expect(leerTiempo(TIEMPO_INICIAL)).toBe(TIEMPO_INICIAL_MS);
+  });
+
+  it("R2 avisa (no es error) un tiempo que no vale; sin tiempo o con uno bueno, nada", () => {
+    const con = (id: string, tipo: string, etiqueta: string, tiempo?: string): Componente => ({ ...comp(id, tipo, etiqueta), params: tiempo === undefined ? {} : { tiempo } });
+    expect(r2(hoja(con("t", KT_CON, "KT1", "0,5"), con("u", KT_DES, "KT2", "3600"), con("v", KT_CON, "KT3")))).toEqual({});
+    expect(r2(hoja(con("t", KT_CON, "KT1", "abc"), con("u", KT_DES, "KT2", "0,05"), con("w", KT_CON, "", "x")))).toEqual({
+      t: ["aviso", "El tiempo de KT1 («abc») no vale: va de 0,1 a 3600 s. Simula con 5 s."],
+      u: ["aviso", "El tiempo de KT2 («0,05») no vale: va de 0,1 a 3600 s. Simula con 5 s."],
+    });
+    // La bobina de contactor no tiene tiempo: aunque traiga uno, nada.
+    expect(r2(hoja(con("k", BOBINA_K, "K1", "abc")))).toEqual({});
+  });
+});

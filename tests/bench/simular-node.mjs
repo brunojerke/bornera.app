@@ -16,6 +16,12 @@
 // - W1 y W2 (T52, docs/plan-T52.md §4): lo mismo con la escena «sensores»:
 //   200 celdas con un PNP alimentado que manda una bobina.
 //
+// - X1 a X4 (T56, docs/plan-T56.md §6): la escena X (`bancoTemporizadores`,
+//   200 celdas S1 → KT1 de 5 s → 15-18 → K1 → H1, mitad de cada tipo): entrar,
+//   apretar los 200 S1, vencer 100 a la vez (X3) y soltar y vencer los otros
+//   100 (X4). En su propio bucle, después del resto; informan. X3 y X4 solo
+//   donde el motor tiene reloj (no en una base anterior a T56).
+//
 // Las tres escenas están en `src/editor/bancoSistemas.ts` desde C2 de la fase
 // 6c (también las mide «Probar la fase Interfaz», con los mismos nombres).
 // Las carga el Vite de cada proceso, siempre de este árbol, para que A y B usen
@@ -52,7 +58,10 @@ import { fileURLToPath } from "node:url";
 const RAIZ = fileURLToPath(new URL("../..", import.meta.url));
 const ESTE = fileURLToPath(import.meta.url);
 const ESCENAS = join(RAIZ, "src/editor/bancoSistemas.ts").replaceAll("\\", "/");
+const ESCENA_X = join(RAIZ, "src/editor/bancoTemporizadores.ts").replaceAll("\\", "/");
 const ITEMS = ["S6n", "S8n", "Y1", "Y2", "Z1", "Z2", "W1", "W2"];
+/** Los de la escena X (T56): informan, no deciden. */
+const ITEMS_X = ["X1", "X2", "X3", "X4"];
 
 const args = process.argv.slice(2);
 const valor = (nombre) => args.find((a) => a.startsWith(`--${nombre}=`))?.slice(nombre.length + 3);
@@ -173,6 +182,45 @@ async function medirProceso(raiz, calentamiento, vueltas) {
     const r8 = await medirS8(vueltas);
     tiempos.S8n = r8.s8;
     escena.candidatasS8 = r8.candidatas;
+
+    // Escena X (T56, docs/plan-T56.md §6): en su propio bucle, después de todo lo de arriba, así lo que
+    // decide corre como antes. Informa. X3 y X4 solo si el motor tiene reloj (`avanzar`).
+    const { escenaX } = await servidor.ssrLoadModule(`/@fs/${ESCENA_X}`);
+    const { soltar, avanzar } = await servidor.ssrLoadModule("/src/core/sim/motor.ts");
+    const { doc: docX, s1: s1X } = escenaX();
+    const hojaX = docX.hojas[0];
+    const simX = entrar(hojaX, "X1");
+    const conS1X = pulsar(simX, ...s1X);
+    const reloj = typeof avanzar === "function";
+    escena.x = { componentes: hojaX.componentes.length, cables: hojaX.cables.length, bobinas: [contar(simX.tension), contar(conS1X.tension)], reloj };
+    // Con reloj: 200 KT y las 100 K de los de desconexión; sin reloj (B), las 200 K en el acto.
+    if (conS1X.detenida || escena.x.bobinas[0] !== 0 || escena.x.bobinas[1] !== (reloj ? 300 : 400)) throw new Error(`X: la escena no hace lo esperado (${JSON.stringify(escena.x)}).`);
+    let vencidos3 = null;
+    if (reloj) {
+      vencidos3 = avanzar(conS1X, 5000);
+      const v4 = avanzar(soltar(vencidos3, ...s1X), 10_000);
+      escena.x.vencidos = [vencidos3.vencidos.length, v4.vencidos.length];
+      escena.x.bobinasX3X4 = [contar(vencidos3.tension), contar(v4.tension)];
+      if (vencidos3.detenida || v4.detenida || escena.x.vencidos.join() !== "100,100" || escena.x.bobinasX3X4.join() !== "400,0") throw new Error(`X: la escena no hace lo esperado (${JSON.stringify(escena.x)}).`);
+    }
+    const unaX = (medir) => {
+      let t0 = performance.now();
+      suma += entrar(hojaX, "X1").encendidas.length;
+      if (medir) tiempos.X1.push(performance.now() - t0);
+      t0 = performance.now();
+      suma += pulsar(simX, ...s1X).tension.length;
+      if (medir) tiempos.X2.push(performance.now() - t0);
+      if (!reloj) return;
+      t0 = performance.now();
+      suma += avanzar(conS1X, 5000).vencidos.length;
+      if (medir) tiempos.X3.push(performance.now() - t0);
+      t0 = performance.now();
+      suma += avanzar(soltar(vencidos3, ...s1X), 10_000).vencidos.length;
+      if (medir) tiempos.X4.push(performance.now() - t0);
+    };
+    Object.assign(tiempos, { X1: [], X2: [], X3: [], X4: [] });
+    for (let i = 0; i < calentamiento; i++) unaX(false);
+    for (let i = 0; i < vueltas; i++) unaX(true);
     if (suma === 0) throw new Error("Ningún paso devolvió nada.");
     return { escena, tiempos };
   } finally {
@@ -301,6 +349,14 @@ async function principal() {
   for (const f of filas) {
     const linea = `  ${f.item.padEnd(4)} A ${e(f.a)} ms (${porProceso("A", f.item)})`;
     console.log(base ? `${linea}  B ${e(f.b)} ms (${porProceso("B", f.item)})  tope ${e(f.tope)}  ${f.pasa ? "pasa" : "NO PASA"}` : linea);
+  }
+  // Escena X (T56): informa; B sin reloj no tiene X3 ni X4.
+  const x = escena.x;
+  console.log(`X (informa): ${x.componentes} + ${x.cables}, bobinas ${x.bobinas.join(" → ")}${x.vencidos ? `, vencen ${x.vencidos.join(" y ")}` : ""}`);
+  for (const item of ITEMS_X) {
+    if (res.A[0].tiempos[item].length === 0) continue;
+    const enB = base && res.B[0].tiempos[item]?.length > 0;
+    console.log(`  ${item.padEnd(4)} A ${e(med("A", item))} ms (${porProceso("A", item)})${enB ? `  B ${e(med("B", item))} ms (${porProceso("B", item)})` : ""}`);
   }
   if (base && filas.some((f) => !f.pasa)) process.exitCode = 1;
 }

@@ -84,13 +84,13 @@ describe("API de «Medir reposo (R12)»", () => {
   it("tras un clic: X chica, Play, S1 y soltar; queda quieto", async () => {
     const { api, hechos } = armar();
     const r = JSON.parse(await api.preparar("clic"));
-    expect(r).toMatchObject({ caso: "clic", componentes: 12, cables: 9, quieto: true });
-    expect(hechos).toEqual(["documento", "reposo 12", "Play", "presionar c2", "soltar"]);
+    expect(r).toMatchObject({ caso: "clic", componentes: 14, cables: 11, quieto: true });
+    expect(hechos).toEqual(["documento", "reposo 14", "Play", "presionar c2", "soltar"]);
   });
 
   it("la X grande tiene 200 celdas", async () => {
     const { api } = armar();
-    expect(JSON.parse(await api.preparar("grande"))).toMatchObject({ componentes: 2400, cables: 1800 });
+    expect(JSON.parse(await api.preparar("grande"))).toMatchObject({ componentes: 2800, cables: 2200 });
   });
 
   it("la ventana cuenta los cuadros y turnos que corren entre abrir y cerrar", async () => {

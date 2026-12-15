@@ -49,6 +49,13 @@
 // neutro (después de la corriente). Al accionar arranca con la carga del
 // último cálculo; al soltar, abierto. Accionado sin conducir avisa al pasar
 // (o el de corriente, si su carga la rechaza).
+// T56: relés temporizadores con banderas, no con la salida guardada: a la
+// conexión, «vencido» (el 15-18 es tensión y vencido; se borra al caer la
+// bobina); a la desconexión, «sostiene» (el 15-18 es tensión o sostiene; se
+// pone al caer la bobina). La cuenta guarda cuándo arrancó, no cuándo vence,
+// y se mira al terminar un recorrido estable. `avanzar` busca el menor
+// vencimiento cada vez; los del mismo ms, juntos. La clave de oscila suma lo
+// que da cada 15-18.
 // Solo lo importan los tests: el código de la app no lo usa.
 import { buscarSimbolo } from "../symbols";
 import { compararEtiquetas, type CondicionadaNetlist, type Netlist } from "./netlist";
@@ -107,6 +114,18 @@ export class SimulacionLenta {
   private marcha: Generator<undefined, void> | null = null;
   private dados = new Set<string>();
   private ultimo: { conducen: boolean[]; encendidas: boolean[]; potencialDeRed: (number | null)[] };
+  /** Tiempo (T56): ms desde que entró. */
+  private ahora = 0;
+  /** Relés temporizadores (T56): por el id de su bobina, con su tipo y su tiempo. */
+  private readonly kts: { comp: string; bobina: number; conexion: boolean; ms: number }[];
+  /** A la conexión (T56): venció su cuenta y la bobina no cayó desde entonces. */
+  private vencido: boolean[];
+  /** A la desconexión (T56): cayó la bobina y el 15-18 se sostiene hasta vencer. */
+  private sostiene: boolean[];
+  /** Cuándo arrancó la cuenta de cada KT (T56), o null sin cuenta. */
+  private inicio: (number | null)[];
+  /** Los KT que vencieron en la última operación (T56). */
+  private ultimosVencidos: number[] = [];
 
   constructor(
     private readonly n: Netlist,
@@ -129,6 +148,12 @@ export class SimulacionLenta {
     this.faltasPrimario = n.primarios.map(() => false);
     this.rechazos = n.cargas.map(() => null);
     this.ultimo = { conducen: [], encendidas: [], potencialDeRed: [] };
+    this.kts = n.bobinas
+      .flatMap((b, bobina) => (b.kt ? [{ comp: b.kt.comp, bobina, conexion: b.kt.conexion, ms: b.kt.ms }] : []))
+      .sort((x, y) => compararEtiquetas(x.comp, y.comp) || x.bobina - y.bobina);
+    this.vencido = this.kts.map(() => false);
+    this.sostiene = this.kts.map(() => false);
+    this.inicio = this.kts.map(() => null);
     this.correr();
   }
 
@@ -147,6 +172,7 @@ export class SimulacionLenta {
   }
 
   pulsar(...comps: string[]): void {
+    this.ultimosVencidos = [];
     if (this.detenida) return void (this.nuevos = []);
     const manuales = new Set(this.n.contactos.filter((c) => c.accionamiento === "manual_momentaneo" || c.accionamiento === "manual_enclavado").map((c) => c.comp));
     const nuevos = comps.filter((c) => manuales.has(c) && !this.pulsados.has(c));
@@ -160,6 +186,7 @@ export class SimulacionLenta {
   }
 
   soltar(...comps: string[]): void {
+    this.ultimosVencidos = [];
     if (this.detenida) return void (this.nuevos = []);
     const sueltos = comps.filter((c) => this.pulsados.has(c));
     if (sueltos.length === 0) return void (this.nuevos = []);
@@ -173,6 +200,7 @@ export class SimulacionLenta {
   /** Un clic en una protección o en un contacto de su térmico (T44). */
   tocar(comp: string, toque: { disparo: boolean; polo: number }): void {
     this.nuevos = [];
+    this.ultimosVencidos = [];
     if (this.detenida) return;
     const n = this.n;
     const p = n.protecciones.find((x) => x.comp === comp) ?? n.protecciones.find((x) => (x.clase === "termico" || x.clase === "sobrecorriente") && x.contactosTermico.includes(comp));
@@ -210,11 +238,13 @@ export class SimulacionLenta {
 
   pausar(): void {
     this.nuevos = [];
+    this.ultimosVencidos = [];
     if (!this.detenida) this.pausada = true;
   }
 
   reanudar(): void {
     this.nuevos = [];
+    this.ultimosVencidos = [];
     if (this.detenida) return;
     this.pausada = false;
     this.seguir();
@@ -222,7 +252,67 @@ export class SimulacionLenta {
 
   paso(): void {
     this.nuevos = [];
-    this.seguir();
+    this.ultimosVencidos = [];
+    if (this.marcha) return this.seguir();
+    // T56 (D-T56-2 B): en Pausa, sin bobina esperando y con cuenta, salta al próximo vencimiento y mira.
+    const t = this.pausada ? this.proximo() : null;
+    if (t !== null) this.vencerEn(t);
+  }
+
+  /** El próximo vencimiento (T56): inicio + tiempo, el menor; null sin cuentas o detenida. */
+  proximo(): number | null {
+    if (this.detenida) return null;
+    const vs = this.kts.flatMap((k, i) => (this.inicio[i] === null ? [] : [this.inicio[i]! + k.ms]));
+    return vs.length === 0 ? null : Math.min(...vs);
+  }
+
+  /** Avanza hasta `hasta` (T56): de vencimiento en vencimiento, cada uno con su recorrido; en Pausa o detenida, nada. */
+  avanzar(hasta: number): void {
+    this.nuevos = [];
+    this.ultimosVencidos = [];
+    if (this.detenida || this.pausada) return;
+    const nuevos: unknown[] = [];
+    const vencidos: number[] = [];
+    for (let t = this.proximo(); t !== null && t <= hasta; t = this.proximo()) {
+      this.vencerEn(t);
+      nuevos.push(...this.nuevos);
+      vencidos.push(...this.ultimosVencidos);
+    }
+    if (!this.detenida) this.ahora = hasta;
+    this.nuevos = nuevos;
+    this.ultimosVencidos = vencidos;
+  }
+
+  /** Vencen juntos los KT de `t` (T56) y un recorrido. */
+  private vencerEn(t: number): void {
+    this.ahora = t;
+    const vencidos: number[] = [];
+    this.kts.forEach((k, i) => {
+      if (this.inicio[i] === null || this.inicio[i]! + k.ms !== t) return;
+      if (k.conexion) this.vencido[i] = true;
+      else this.sostiene[i] = false;
+      this.inicio[i] = null;
+      vencidos.push(i);
+    });
+    this.correr();
+    this.ultimosVencidos = vencidos;
+  }
+
+  /** Lo que da el 15-18 del KT `i` (T56): a la conexión, tensión y vencido; a la desconexión, tensión o sostiene. */
+  private salidaKT(i: number): boolean {
+    const k = this.kts[i]!;
+    const t = this.tension[k.bobina]!;
+    return k.conexion ? t && this.vencido[i]! : t || this.sostiene[i]!;
+  }
+
+  /** El reloj (T56), para comparar con `tiempo`, `salidas`, `vencen` y `vencidos` del motor. */
+  reloj(): { tiempo: number; salidas: boolean[]; vencen: number[]; vencidos: number[] } {
+    return {
+      tiempo: this.ahora,
+      salidas: this.kts.map((_, i) => this.salidaKT(i)),
+      vencen: this.kts.map((k, i) => (this.inicio[i] === null ? -1 : this.inicio[i]! + k.ms)),
+      vencidos: [...this.ultimosVencidos],
+    };
   }
 
   foto(): FotoLenta {
@@ -271,8 +361,15 @@ export class SimulacionLenta {
   private invertir(a: number): void {
     const B = this.n.bobinas.length;
     const F = this.n.relesFases.length;
-    if (a < B) this.tension[a] = !this.tension[a];
-    else if (a < B + F) this.fases[a - B] = !this.fases[a - B];
+    if (a < B) {
+      this.tension[a] = !this.tension[a];
+      // T56: al caer la bobina de un KT, el de conexión olvida que venció y el de desconexión sostiene.
+      const i = this.kts.findIndex((k) => k.bobina === a);
+      if (i >= 0 && !this.tension[a]) {
+        if (this.kts[i]!.conexion) this.vencido[i] = false;
+        else this.sostiene[i] = true;
+      }
+    } else if (a < B + F) this.fases[a - B] = !this.fases[a - B];
     else this.sensores[a - B - F] = !this.sensores[a - B - F];
   }
 
@@ -391,7 +488,9 @@ export class SimulacionLenta {
       }
       else if (c.accionamiento === "bobina") {
         const g = n.bobinas.findIndex((b) => b.etiqueta === c.etiqueta);
-        activo = g >= 0 && this.tension[g]!;
+        // T56: el de un KT, lo que da su 15-18.
+        const k = this.kts.findIndex((x) => x.bobina === g);
+        activo = g >= 0 && (k >= 0 ? this.salidaKT(k) : this.tension[g]!);
       }
       return c.na === activo;
     });
@@ -679,7 +778,7 @@ export class SimulacionLenta {
         });
         break;
       }
-      const clave = JSON.stringify([this.tension, this.fases, this.sensores]);
+      const clave = JSON.stringify([this.tension, this.fases, this.sensores, this.kts.map((_, i) => this.salidaKT(i))]);
       const i = vistos.indexOf(clave);
       if (i >= 0) {
         const ciclo = [...new Set(cambiadas.slice(i))].sort((a, b) => this.orden.indexOf(a) - this.orden.indexOf(b));
@@ -720,6 +819,17 @@ export class SimulacionLenta {
       else if (a) this.posiciones[i] = true;
       else if (b) this.posiciones[i] = false;
     });
+    // Relés temporizadores (T56): la cuenta, solo en un estado estable. A la conexión hace falta con tensión y sin
+    // vencer; a la desconexión, sin tensión y sosteniendo (con tensión deja de sostener: el 15-18 es la tensión).
+    if (estable) {
+      this.kts.forEach((k, i) => {
+        const t = this.tension[k.bobina]!;
+        if (!k.conexion && t) this.sostiene[i] = false;
+        const falta = k.conexion ? t && !this.vencido[i] : !t && this.sostiene[i]!;
+        if (!falta) this.inicio[i] = null;
+        else if (this.inicio[i] === null) this.inicio[i] = this.ahora;
+      });
+    }
     // Motores trifásicos (T43): del último cálculo; la falta de fase, solo en un estado estable y al pasar a falta.
     const estados = n.motores.map((m) => {
       const unidos = (x: number, y: number) => m.redes[x]! >= 0 && m.redes[y]! >= 0 && r.grupoDe[m.redes[x]!] === r.grupoDe[m.redes[y]!];
