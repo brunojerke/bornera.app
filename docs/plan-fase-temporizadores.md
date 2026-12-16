@@ -40,7 +40,7 @@ Una por sesión; cierran con `bornera-cierre`, humo, oráculo y azar; detalle en
 | T59 | Cuenta regresiva (D-TM-5); R12 con una cuenta y con 100; AA de CPU de la netbook (de T54), en la misma sesión que su ABBA | alto | sí |
 | T60 | Falta de fase con retardo: cuenta por motor, protección más cercana, aviso | xhigh | sí |
 | C1 | Circuito a mano, base `temporizadores`; ABBA contra `f22a8cb`; 0.1.9 y el `.brn`; R12 en PC | alto | sí |
-| C2 | `0.1.10-alpha.1` sin publicar, hoja; netbook con calentamiento | alto | no |
+| C2 | `0.1.10-alpha.1` sin publicar, hoja; netbook con calentamiento. **2026-12-16:** versión (`aa0c025`) y hoja `netbook-temporizadores.md`; X y FF solo en Node (D-C2T-1 B: en «Probar», +162 B al arranque). **Sigue la netbook de C2** (push y tag con autorización) | alto | no |
 | C3 | `0.1.10` con notas y docs | alto | no |
 
 ## 4. Banco (fijado antes de medir)
