@@ -1,8 +1,8 @@
 // Protecciones a mano (T44; docs/plan-T44.md): cada clase y cada estado en el
 // motor. Abierta: sus polos no conducen; disparada o fundida, además avisa. El
 // térmico disparado no abre sus polos: abre 95-96, cierra 97-98 y el
-// contactor corta. El guardamotor disparado abre los suyos y no se dispara
-// solo por falta de fase. Cada entrada arranca con todo cerrado (D-6b-11), y
+// contactor corta. El guardamotor disparado abre los suyos; con falta de fase
+// no se dispara al instante (desde T60, a los 10 s). Cada entrada arranca con todo cerrado (D-6b-11), y
 // nada de esto va al documento.
 import { describe, expect, it } from "vitest";
 import { corto } from "../circuitos/sim";
@@ -184,9 +184,10 @@ describe("guardamotor (opción 1): el bloque dispara, el resto abre y cierra", (
     expect([conducen(s, "q"), giro(s, "m"), s.protecciones.size, textos(s)]).toEqual([[true, true, true], 1, 0, []]);
   });
 
-  it("no se dispara solo por falta de fase: cerrado, solo el aviso de T43", () => {
+  // Cambia en T60 (D-TM-4 A, docs/plan-T60.md): la falta de fase ya no solo avisa; cuenta 10 s y lo dispara.
+  it("con falta de fase no se dispara al instante: cerrado, el aviso de T43 con la cuenta (T60)", () => {
     const s = entrar(motor("proteccion.guardamotor", "Q1", ["t:L3"]));
-    expect([giro(s, "m"), s.protecciones.size, s.avisos.map(textoAvisoSim)]).toEqual([0, 0, ["Falta de fase en M1"]]);
+    expect([giro(s, "m"), s.protecciones.size, s.avisos.map(textoAvisoSim), s.vencenFalta]).toEqual([0, 0, ["Falta de fase en M1: dispara en 10 s"], [10_000]]);
     expect(conducen(s, "q")).toEqual([true, true, true]);
   });
 

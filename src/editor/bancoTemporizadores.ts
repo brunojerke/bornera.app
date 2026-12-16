@@ -90,3 +90,71 @@ export function escenaX(celdas: number = CELDAS_X): EscenaX {
   };
   return { doc, s1 };
 }
+
+/** Celdas de la escena FF (T60). */
+export const CELDAS_FF = 200;
+
+export interface EscenaFF {
+  doc: Documento;
+  /** Los S1 de cada celda, en orden. */
+  s1: string[];
+  /** Los térmicos F (el de potencia) de cada celda, en orden. */
+  f: string[];
+}
+
+/**
+ * Escena FF (T60, docs/plan-T60.md §4): falta de fase con retardo. Cada celda:
+ * trifásica sin L3 → guardamotor Q → principal de K → térmico F → motor M;
+ * mando Fase → 95-96 de F → S1 → bobina K → Neutro. Con S1, M queda en falta y cuenta
+ * 10 s; al vencer dispara F (el más cercano) y su 95-96 hace caer K. La miden
+ * `simular-node` (FF1–FF4, informan) y R12 (`falta`, con 1 celda). Sin azar.
+ */
+export function escenaFF(celdas: number = CELDAS_FF): EscenaFF {
+  const componentes: Componente[] = [];
+  const cables: Cable[] = [];
+  const s1: string[] = [];
+  const f: string[] = [];
+  const poner = (tipo: string, x: number, y: number, etiqueta: string, rot: 0 | 180 = 0): string => {
+    const id = `c${componentes.length + 1}`;
+    componentes.push({ id, tipo, x, y, rot, espejado: false, etiqueta, params: {} });
+    return id;
+  };
+  const unir = (a: string, ba: string, b: string, bb: string) => {
+    cables.push({ id: `w${cables.length + 1}`, desde: { tipo: "borne", comp: a, borne: ba }, hasta: { tipo: "borne", comp: b, borne: bb }, codos: [] });
+  };
+  // Cables rectos de borne a borne, como la X: la potencia en una columna y el mando, con su Fase «L» y su
+  // Neutro, en otra.
+  for (let k = 0; k < celdas; k++) {
+    const ox = (k % POR_FILA) * 24;
+    const oy = Math.floor(k / POR_FILA) * 40;
+    const n = k + 1;
+    const r = poner("fuente.trifasica", ox, oy, "");
+    const q = poner("proteccion.guardamotor", ox, oy + 8, `Q${n}`);
+    const km = poner("contactor.principal", ox, oy + 16, `K${n}`);
+    const ft = poner("proteccion.termico", ox, oy + 24, `F${n}`);
+    const m = poner("motor.trifasico", ox, oy + 32, `M${n}`);
+    // L3 queda suelta: la fase que falta.
+    unir(r, "L1", q, "1");
+    unir(r, "L2", q, "3");
+    for (const [a, b] of [[q, km], [km, ft]] as const) for (const p of [1, 3, 5]) unir(a, String(p + 1), b, String(p));
+    ["U", "V", "W"].forEach((b, i) => unir(ft, String(2 * i + 2), m, b));
+    const l = poner("fuente.fase", ox + 12, oy + 2, "L");
+    const c95 = poner("termico.contacto_nc", ox + 12, oy + 8, `F${n}`);
+    const s = poner("pulsador.na", ox + 12, oy + 14, `S${n}`);
+    const kb = poner("contactor.bobina", ox + 12, oy + 20, `K${n}`);
+    unir(l, "L", c95, "95");
+    unir(c95, "96", s, "13");
+    unir(s, "14", kb, "A1");
+    unir(kb, "A2", poner("fuente.neutro", ox + 12, oy + 25, "N", 180), "N");
+    s1.push(s);
+    f.push(ft);
+  }
+  const doc: Documento = {
+    formato: "bornera",
+    version: 1,
+    meta: { titulo: "Banco de falta de fase (FF)", autor: "", fecha: "2026-12-16" },
+    contadores: { c: componentes.length + 1, w: cables.length + 1 },
+    hojas: [{ nombre: "Hoja 1", componentes, cables }],
+  };
+  return { doc, s1, f };
+}

@@ -122,17 +122,20 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
 - **Contorno de lo disparado distinto del de «oscila»** (Bruno, 2026-11-28, T45): hoy la protección disparada o fundida y las bobinas que oscilan llevan el mismo contorno en `--conflicto` (en el tema oscuro, magenta). Darle a lo disparado un color o un trazo propio.
 - **Orden aprobado** (Bruno, 2026-12-03): 1) barra de íconos y botones de simular (play, pausa, paso); 2) panel de Propiedades; 3) varias hojas a la vez (pestañas; formato de archivo y redes entre hojas). Los puntos naranjas de los bornes quedan como están.
 - **Cuándo:** después de 6b, antes de 6c.
+- **Configuración** (Bruno, 2026-12-16, sin fecha): opción para quitar la descripción paramétrica de las bobinas en el lienzo; quedan textos muy largos y molestos. Es la lista de referencias cruzadas de T18 bajo cada bobina, una fila por contacto: «NA 1-2, 3-4, 5-6 (10, 11)», «NC/NA 15-16-18 (2: 10, 11)» (la arma `textoFilaDesde`, `src/core/model/referencias.ts:203`; la dibuja `src/render/simbolo.ts`).
 
 ## Temporizadores (fase propia)
 - **Qué:** temporizadores en la simulación. El motor de simulación necesita un reloj (`docs/plan-fase6.md` §8: el motor no lee reloj; antes se citaba «D3-A», que es otra decisión).
 - **Plan aprobado** (Bruno, 2026-12-15): `docs/plan-fase-temporizadores.md` (T54–T60, C1–C3; D-TM-1 a D-TM-6 A, 6 ajustes); sale como `0.1.10`.
 - **Fuera de la fase** (ajuste 6, Bruno 2026-12-15, sin fecha): KT a la desconexión con alimentación auxiliar y contacto de mando. En la fase, el de desconexión es solo A1-A2, sin alimentación auxiliar.
-- **Suma (Bruno, 2026-11-28):** disparo por falta de fase con retardo. En 6b el guardamotor y el térmico no se disparan solos por falta de fase (necesitan corriente y tiempo).
+- **Suma (Bruno, 2026-11-28):** disparo por falta de fase con retardo. En 6b el guardamotor y el térmico no se disparan solos por falta de fase (necesitan corriente y tiempo). **Hecho en T60** (2026-12-16, `docs/plan-T60.md`): 10 s fijos; dispara el térmico, guardamotor o 51 más cercano al motor.
 - **Cuándo:** después de 6c (desde el 2026-11-28; antes, después de 6b).
 - **Suma (Bruno, 2026-12-10, T53):** contactos conmutados movidos por bobina (15-16-18): ampliar `conmutados` (en T53, uno solo y solo en contactos a mano). **Hecho en T55** (2026-12-15, `docs/plan-T55.md`): el 15-16-18 del KT.
 - **Fuera de T55, sin fecha:** contacto conmutado instantáneo 11-12-14 movido por bobina (de K o del KT), el segundo conmutado 25-26-28 del KT y el temporizador multifunción.
 - **Para T57** (T56, 2026-12-15, `docs/plan-T56.md`): el motor ya avanza el reloj (`avanzar`, `proximo`, Paso al vencimiento). Un salto grande cuesta un recálculo por vencimiento: volver de 1 h de suspensión con un intermitente de 0,1 s serían 36 000. Conviene que la app limite el salto. `vencidos` (los KT que vencieron en la operación) sirve para la barra. **Hecho en T57** (`docs/plan-T57.md`): los atrasados vencen en orden con tope de 50 ms de trabajo por turno; la barra dice «Paso N: venció KT1».
 - **Ítems de desarrollo a un trozo aparte** (Bruno, 2026-12-15, T56): los ítems de desarrollo (escena X de «Medir reposo (R12)», 242 B) a un trozo aparte del JS estable.
+- **Cuenta de la falta junto al motor** (Bruno, 2026-12-16, D-T60-2 B descartada en T60): mostrar los 10 s de la falta de fase junto al motor, como la del KT (T59: `posicionCuenta`, el mismo refresco de 1 Hz). En T60 solo va el aviso fijo «Falta de fase en M1: dispara en 10 s» (D-T60-2 A).
+- **Fuera de T60, sin fecha:** el tiempo de la falta editable (hoy 10 s fijos), el 51 por corriente y el relé de fases con N (pendientes de T46), y que el trafo trifásico en falta dispare (hoy solo avisa).
 
 ## Arreglo arranque (tarea)
 - **Qué** (Bruno, 2026-12-15): arreglar la causa de P2b (`docs/netbook-p2b.md`): la página espera a que WebView2 abra el almacenamiento (`sessionStorage` de SvelteKit; después, `localStorage` de la app) y, en T1, al servicio de red. Opciones A / B / C allí.

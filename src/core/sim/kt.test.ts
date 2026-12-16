@@ -72,7 +72,7 @@ class Doble {
     const f = this.lenta.foto();
     const s = this.s;
     expect([[...s.pulsados].sort(), s.tension, s.conducen, s.encendidas, s.detenida, s.avisos, s.nuevos]).toEqual([f.pulsados, f.tension, f.conducen, f.encendidas, f.detenida, f.avisos, f.nuevos]);
-    expect({ tiempo: s.tiempo, salidas: s.salidas, vencen: s.vencen, vencidos: s.vencidos, proximo: proximo(s), espera: s.enCurso !== null }).toEqual({
+    expect({ tiempo: s.tiempo, salidas: s.salidas, vencen: s.vencen, vencidos: s.vencidos, vencenFalta: s.vencenFalta, faltasVencidas: s.faltasVencidas, proximo: proximo(s), espera: s.enCurso !== null }).toEqual({
       ...this.lenta.reloj(),
       proximo: this.lenta.proximo(),
       espera: this.lenta.espera,

@@ -37,6 +37,10 @@
 //   oculta (D-T57-1 A) los atrasados vencen en orden, hasta `topeTurno` ms de
 //   trabajo por turno (ajuste 1); el resto, en turnos de 0 ms, y un aviso al
 //   final. Paso, en Pausa y sin bobinas esperando, salta al vencimiento.
+// - Falta de fase (T60, docs/plan-T60.md): la cuenta de 10 s de un motor es
+//   un vencimiento más del motor (`proximo`): el mismo turno, la misma Pausa y
+//   el mismo Paso («Paso 3: disparó F1»). Sin cuenta que se vea (D-T60-2 A):
+//   el aviso «Falta de fase en M1: dispara en 10 s» y después el del disparo.
 //
 // Sin DOM: el reloj se recibe y se prueba en Node con `RelojSimulado`.
 
@@ -115,12 +119,24 @@ export interface RelojSesion {
 /** Trabajo máximo de un turno al ponerse al día (ajuste 1 de T57), en ms. */
 export const TOPE_TURNO_MS = 50;
 
-/** «venció KT1» o «vencieron KT1 y KT2»: los KT de `sim.vencidos`, sin repetir; null si ninguno. */
+/**
+ * «venció KT1» o «vencieron KT1 y KT2»: los KT de `sim.vencidos`, sin repetir; desde T60, también lo que disparó
+ * la falta de fase de un motor («disparó F1», o «venció la falta de M1» si no quedó a quién), unidos con «y»;
+ * null si nada.
+ */
 function textoVencidos(sim: Simulacion): string | null {
-  if (sim.vencidos.length === 0) return null;
-  const kts = temporizadores(sim.netlist);
-  const nombres = [...new Set(sim.vencidos.map((i) => kts[i]!.etiqueta || "sin etiqueta"))];
-  return `${nombres.length === 1 ? "venció" : "vencieron"} ${listaY(nombres)}`;
+  const partes: string[] = [];
+  if (sim.vencidos.length > 0) {
+    const kts = temporizadores(sim.netlist);
+    const nombres = [...new Set(sim.vencidos.map((i) => kts[i]!.etiqueta || "sin etiqueta"))];
+    partes.push(`${nombres.length === 1 ? "venció" : "vencieron"} ${listaY(nombres)}`);
+  }
+  if (sim.faltasVencidas.length > 0) {
+    const disparadas = [...new Set(sim.nuevos.flatMap((a) => (a.tipo === "disparo_falta" ? [a.etiqueta || "sin etiqueta"] : [])))];
+    const motores = [...new Set(sim.faltasVencidas.map((i) => sim.netlist.motores[i]!.etiqueta || "sin etiqueta"))];
+    partes.push(disparadas.length > 0 ? `${disparadas.length === 1 ? "disparó" : "dispararon"} ${listaY(disparadas)}` : `venció la falta de ${listaY(motores)}`);
+  }
+  return partes.length === 0 ? null : partes.join(" y ");
 }
 
 export type EntradaSesion ={ readonly ok: true; readonly sesion: SesionSimulacion } | { readonly ok: false; readonly errores: readonly Aviso[] };
@@ -247,7 +263,7 @@ export class SesionSimulacion {
     const s = avanzar(this._sim, hasta);
     this._sim = s;
     this._nuevos.push(...s.nuevos);
-    return s.vencidos.length > 0;
+    return s.vencidos.length > 0 || s.faltasVencidas.length > 0;
   }
 
   /** El turno del reloj: vence lo que toca, con tope por turno (ajuste 1), y avisa una vez al terminar. */

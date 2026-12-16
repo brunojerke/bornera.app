@@ -56,6 +56,13 @@
 // y se mira al terminar un recorrido estable. `avanzar` busca el menor
 // vencimiento cada vez; los del mismo ms, juntos. La clave de oscila suma lo
 // que da cada 15-18.
+// T60: falta de fase con retardo. Como el KT, la cuenta guarda cuándo arrancó
+// (por motor) y se mira al terminar un recorrido estable. El camino, con dos
+// relajaciones (no BFS): la distancia a una fase con tensión y la distancia al
+// motor (solo se sigue desde una red a la que llega una fase y que no es
+// fuente); las candidatas se buscan recorriendo las protecciones. Al vencer,
+// las del estado de antes de tocar los KT, en el orden de los motores por
+// etiqueta (y por id): la primera que nombra cada protección.
 // Solo lo importan los tests: el código de la app no lo usa.
 import { buscarSimbolo } from "../symbols";
 import { compararEtiquetas, type CondicionadaNetlist, type Netlist } from "./netlist";
@@ -126,6 +133,10 @@ export class SimulacionLenta {
   private inicio: (number | null)[];
   /** Los KT que vencieron en la última operación (T56). */
   private ultimosVencidos: number[] = [];
+  /** Cuándo arrancó la cuenta de la falta de cada motor (T60), o null sin cuenta. */
+  private inicioFalta: (number | null)[];
+  /** Los motores cuya falta venció en la última operación (T60). */
+  private ultimasFaltas: number[] = [];
 
   constructor(
     private readonly n: Netlist,
@@ -154,6 +165,7 @@ export class SimulacionLenta {
     this.vencido = this.kts.map(() => false);
     this.sostiene = this.kts.map(() => false);
     this.inicio = this.kts.map(() => null);
+    this.inicioFalta = n.motores.map(() => null);
     this.correr();
   }
 
@@ -173,6 +185,7 @@ export class SimulacionLenta {
 
   pulsar(...comps: string[]): void {
     this.ultimosVencidos = [];
+    this.ultimasFaltas = [];
     if (this.detenida) return void (this.nuevos = []);
     const manuales = new Set(this.n.contactos.filter((c) => c.accionamiento === "manual_momentaneo" || c.accionamiento === "manual_enclavado").map((c) => c.comp));
     const nuevos = comps.filter((c) => manuales.has(c) && !this.pulsados.has(c));
@@ -187,6 +200,7 @@ export class SimulacionLenta {
 
   soltar(...comps: string[]): void {
     this.ultimosVencidos = [];
+    this.ultimasFaltas = [];
     if (this.detenida) return void (this.nuevos = []);
     const sueltos = comps.filter((c) => this.pulsados.has(c));
     if (sueltos.length === 0) return void (this.nuevos = []);
@@ -201,6 +215,7 @@ export class SimulacionLenta {
   tocar(comp: string, toque: { disparo: boolean; polo: number }): void {
     this.nuevos = [];
     this.ultimosVencidos = [];
+    this.ultimasFaltas = [];
     if (this.detenida) return;
     const n = this.n;
     const p = n.protecciones.find((x) => x.comp === comp) ?? n.protecciones.find((x) => (x.clase === "termico" || x.clase === "sobrecorriente") && x.contactosTermico.includes(comp));
@@ -239,12 +254,14 @@ export class SimulacionLenta {
   pausar(): void {
     this.nuevos = [];
     this.ultimosVencidos = [];
+    this.ultimasFaltas = [];
     if (!this.detenida) this.pausada = true;
   }
 
   reanudar(): void {
     this.nuevos = [];
     this.ultimosVencidos = [];
+    this.ultimasFaltas = [];
     if (this.detenida) return;
     this.pausada = false;
     this.seguir();
@@ -253,39 +270,62 @@ export class SimulacionLenta {
   paso(): void {
     this.nuevos = [];
     this.ultimosVencidos = [];
+    this.ultimasFaltas = [];
     if (this.marcha) return this.seguir();
     // T56 (D-T56-2 B): en Pausa, sin bobina esperando y con cuenta, salta al próximo vencimiento y mira.
     const t = this.pausada ? this.proximo() : null;
     if (t !== null) this.vencerEn(t);
   }
 
-  /** El próximo vencimiento (T56): inicio + tiempo, el menor; null sin cuentas o detenida. */
+  /** El próximo vencimiento (T56): inicio + tiempo, el menor; null sin cuentas o detenida. Con las faltas (T60). */
   proximo(): number | null {
     if (this.detenida) return null;
     const vs = this.kts.flatMap((k, i) => (this.inicio[i] === null ? [] : [this.inicio[i]! + k.ms]));
-    return vs.length === 0 ? null : Math.min(...vs);
+    const fs = this.inicioFalta.flatMap((x) => (x === null ? [] : [x + 10_000]));
+    return vs.length + fs.length === 0 ? null : Math.min(...vs, ...fs);
   }
 
   /** Avanza hasta `hasta` (T56): de vencimiento en vencimiento, cada uno con su recorrido; en Pausa o detenida, nada. */
   avanzar(hasta: number): void {
     this.nuevos = [];
     this.ultimosVencidos = [];
+    this.ultimasFaltas = [];
     if (this.detenida || this.pausada) return;
     const nuevos: unknown[] = [];
     const vencidos: number[] = [];
+    const faltas: number[] = [];
     for (let t = this.proximo(); t !== null && t <= hasta; t = this.proximo()) {
       this.vencerEn(t);
       nuevos.push(...this.nuevos);
       vencidos.push(...this.ultimosVencidos);
+      faltas.push(...this.ultimasFaltas);
     }
     if (!this.detenida) this.ahora = hasta;
     this.nuevos = nuevos;
     this.ultimosVencidos = vencidos;
+    this.ultimasFaltas = faltas;
   }
 
-  /** Vencen juntos los KT de `t` (T56) y un recorrido. */
+  /** Vencen juntos los KT de `t` (T56) y las faltas de `t` (T60), y un recorrido. */
   private vencerEn(t: number): void {
     this.ahora = t;
+    const n = this.n;
+    // T60: las faltas, con las candidatas del estado de antes (los KT todavía sin vencer).
+    const faltas = n.motores.flatMap((_, i) => (this.inicioFalta[i] !== null && this.inicioFalta[i]! + 10_000 === t ? [i] : []));
+    const previos: AvisoLento[] = [];
+    if (faltas.length > 0) {
+      const r = this.recalcular();
+      const deCada = new Map(faltas.map((i) => [i, this.candidatasFalta(i, r)]));
+      const porNombre = [...faltas].sort((a, b) => compararEtiquetas(n.motores[a]!.etiqueta, n.motores[b]!.etiqueta) || compararEtiquetas(n.motores[a]!.comp, n.motores[b]!.comp));
+      const quien = new Map<number, number>();
+      for (const i of porNombre) for (const k of deCada.get(i)!) if (!quien.has(k)) quien.set(k, i);
+      for (const k of [...quien.keys()].sort((a, b) => a - b)) {
+        const p = n.protecciones[k]!;
+        this.estados.set(p.comp, "disparada");
+        previos.push({ tipo: "disparo_falta", comp: p.comp, etiqueta: p.etiqueta, clase: p.clase, motor: n.motores[quien.get(k)!]!.etiqueta });
+      }
+      for (const i of faltas) this.inicioFalta[i] = null;
+    }
     const vencidos: number[] = [];
     this.kts.forEach((k, i) => {
       if (this.inicio[i] === null || this.inicio[i]! + k.ms !== t) return;
@@ -294,8 +334,65 @@ export class SimulacionLenta {
       this.inicio[i] = null;
       vencidos.push(i);
     });
-    this.correr();
+    this.correr(previos);
     this.ultimosVencidos = vencidos;
+    this.ultimasFaltas = faltas;
+  }
+
+  /**
+   * Las protecciones que dispararía la falta del motor `m` (T60) con el
+   * cálculo `r`: el térmico, el guardamotor y el 51 sin abrir ni disparar con
+   * un polo en el camino, los de menor distancia al motor, por índice.
+   */
+  private candidatasFalta(m: number, r: ReturnType<SimulacionLenta["recalcular"]>): number[] {
+    const n = this.n;
+    const fuente = (red: number) => n.redes[red]!.potenciales.some((p) => n.potenciales[p]!.papel === "fase" && r.activo.has(n.sistemaDe[p]!));
+    const relajar = (d: Map<number, number>, sigue: (red: number) => boolean) => {
+      for (let cambio = true; cambio; ) {
+        cambio = false;
+        n.contactos.forEach((c, j) => {
+          if (!r.conducen[j]) return;
+          for (const [x, y] of [
+            [c.a, c.b],
+            [c.b, c.a],
+          ] as const) {
+            const dx = d.get(x);
+            if (dx === undefined || !sigue(x)) continue;
+            if ((d.get(y) ?? Infinity) > dx + 1) {
+              d.set(y, dx + 1);
+              cambio = true;
+            }
+          }
+        });
+      }
+    };
+    const dS = new Map<number, number>(n.redes.flatMap((_, red) => (fuente(red) ? [[red, 0] as [number, number]] : [])));
+    relajar(dS, () => true);
+    const dM = new Map<number, number>(n.motores[m]!.redes.filter((x) => x >= 0).map((x) => [x, 0] as [number, number]));
+    relajar(dM, (red) => (dS.get(red) ?? 0) > 0);
+    const conD: { k: number; d: number }[] = [];
+    n.protecciones.forEach((p, k) => {
+      if ((p.clase !== "termico" && p.clase !== "guardamotor" && p.clase !== "sobrecorriente") || this.estados.has(p.comp)) return;
+      let d = Infinity;
+      for (const c of p.polos) {
+        if (c < 0 || !r.conducen[c]) continue;
+        const x = n.contactos[c]!;
+        for (const [a, b] of [
+          [x.a, x.b],
+          [x.b, x.a],
+        ] as const) {
+          const ma = dM.get(a);
+          const mb = dM.get(b);
+          const sa = dS.get(a);
+          const sb = dS.get(b);
+          if (ma === undefined || mb === undefined || sa === undefined || sb === undefined) continue;
+          if (sa > 0 && mb > ma && sb < sa) d = Math.min(d, ma);
+        }
+      }
+      if (d < Infinity) conD.push({ k, d });
+    });
+    const menor = Math.min(...conD.map((x) => x.d));
+    return conD.filter((x) => x.d === menor).map((x) => x.k);
   }
 
   /** Lo que da el 15-18 del KT `i` (T56): a la conexión, tensión y vencido; a la desconexión, tensión o sostiene. */
@@ -305,13 +402,15 @@ export class SimulacionLenta {
     return k.conexion ? t && this.vencido[i]! : t || this.sostiene[i]!;
   }
 
-  /** El reloj (T56), para comparar con `tiempo`, `salidas`, `vencen` y `vencidos` del motor. */
-  reloj(): { tiempo: number; salidas: boolean[]; vencen: number[]; vencidos: number[] } {
+  /** El reloj (T56), para comparar con `tiempo`, `salidas`, `vencen` y `vencidos` del motor; desde T60, `vencenFalta` y `faltasVencidas`. */
+  reloj(): { tiempo: number; salidas: boolean[]; vencen: number[]; vencidos: number[]; vencenFalta: number[]; faltasVencidas: number[] } {
     return {
       tiempo: this.ahora,
       salidas: this.kts.map((_, i) => this.salidaKT(i)),
       vencen: this.kts.map((k, i) => (this.inicio[i] === null ? -1 : this.inicio[i]! + k.ms)),
       vencidos: [...this.ultimosVencidos],
+      vencenFalta: this.inicioFalta.map((x) => (x === null ? -1 : x + 10_000)),
+      faltasVencidas: [...this.ultimasFaltas],
     };
   }
 
@@ -843,10 +942,15 @@ export class SimulacionLenta {
     });
     this.giros = estados.map((e) => (e === "horario" ? 1 : e === "antihorario" ? -1 : 0));
     if (estable) {
+      // T60: sin falta se borra la cuenta; en falta, sin cuenta y con candidata, arranca.
+      estados.forEach((e, i) => {
+        if (e !== "falta") this.inicioFalta[i] = null;
+        else if (this.inicioFalta[i] === null && this.candidatasFalta(i, r).length > 0) this.inicioFalta[i] = this.ahora;
+      });
       estados.forEach((e, i) => {
         if (e !== "falta" || this.faltas[i]) return;
         const m = n.motores[i]!;
-        const a = { tipo: "falta_fase", comp: m.comp, etiqueta: m.etiqueta };
+        const a = this.inicioFalta[i] !== null ? { tipo: "falta_fase", comp: m.comp, etiqueta: m.etiqueta, dispara: true } : { tipo: "falta_fase", comp: m.comp, etiqueta: m.etiqueta };
         this.avisos.push(a);
         this.nuevos.push(a);
       });

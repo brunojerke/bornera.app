@@ -168,6 +168,23 @@
 //   vencimiento y mira (D-T56-2 B). Un intermitente (el KT por su propio 16)
 //   da un pulso y otra cuenta: no oscila. La clave de oscila suma las
 //   salidas. Nada va al `.brn`: cada entrada arranca en 0, sin cuentas.
+// - Falta de fase con retardo (T60; D-TM-4 A, D-T60-1 y 2 A, ajustes 1 a 5 de
+//   Bruno, docs/plan-T60.md): un motor en falta en un estado estable, sin
+//   cuenta y con alguna protección que la dispare en su camino, cuenta 10 s
+//   fijos (`vencenFalta`, por motor); sin falta se borra; si sigue, sigue.
+//   Avisa «Falta de fase en M1: dispara en 10 s» al pasar a falta con cuenta.
+//   Vence con los KT del mismo ms (juntos, un recálculo): dispara las
+//   candidatas del estado de antes, sin repetir, y avisa «F1 disparó: falta de
+//   fase en M1» (con varios motores, el primero por etiqueta y después por
+//   id). Candidatas (D-T60-1 A): el térmico, el guardamotor y el 51, sin
+//   abrir ni disparar, con un polo en el camino: dos BFS por los contactos que
+//   conducen, desde los bornes del motor (sin pasar de una fuente) y desde las
+//   redes con una fase con tensión; un polo está en el camino si al cruzarlo
+//   se aleja del motor y se acerca a la fuente. Gana la más cercana al motor
+//   y, empatadas (ramas en paralelo), todas. Si después sigue en falta y hay
+//   otra candidata (un térmico disparado cuyos polos conducen, con su 95-96
+//   sin cablear), cuenta de cero (ajuste 1). Sin candidata, ni cuenta ni turno.
+//   Pausa congela, Paso salta al vencimiento y nada va al `.brn`.
 //
 // No lee el reloj: el límite es la cantidad de cambios. Sin DOM.
 
@@ -192,8 +209,13 @@ export type AvisoSim =
   | { readonly tipo: "tope"; readonly pasos: number }
   /** Electroválvula biestable con las dos bobinas con tensión (T40, D-B5 A); `etiqueta` normalizada, "" sin etiqueta. */
   | { readonly tipo: "dos_bobinas"; readonly comp: string; readonly etiqueta: string }
-  /** Motor trifásico (T43) o primario trifásico (T50, `trafo`) con 1 o 2 fases; `etiqueta` normalizada, "" sin etiqueta. Avisa en cada paso a falta. */
-  | { readonly tipo: "falta_fase"; readonly comp: string; readonly etiqueta: string; readonly trafo?: true }
+  /**
+   * Motor trifásico (T43) o primario trifásico (T50, `trafo`) con 1 o 2 fases; `etiqueta` normalizada, "" sin
+   * etiqueta. Avisa en cada paso a falta. `dispara`: el motor arrancó la cuenta de 10 s (T60).
+   */
+  | { readonly tipo: "falta_fase"; readonly comp: string; readonly etiqueta: string; readonly trafo?: true; readonly dispara?: true }
+  /** Protección disparada por la falta de fase de un motor (T60); `motor`, su etiqueta normalizada ("" sin etiqueta). Avisa cada vez. */
+  | { readonly tipo: "disparo_falta"; readonly comp: string; readonly etiqueta: string; readonly clase: ClaseFalta; readonly motor: string }
   /**
    * Carga con una corriente que no acepta (T51, D-6c-2 A): `acepta`, la suya; `llega`, la que le llega ("mixta":
    * las dos). `etiqueta` normalizada, "" sin etiqueta. Avisa en cada paso a ese estado, como la falta de fase.
@@ -272,6 +294,10 @@ export interface Simulacion {
   readonly vencen: readonly number[];
   /** Los KT que vencieron en la última operación (`avanzar` o `paso`), índices en `temporizadores`, en orden; un intermitente puede repetirse. */
   readonly vencidos: readonly number[];
+  /** Por motor de `netlist.motores` (T60): cuándo vence su falta de fase (ms, en la escala de `tiempo`), o −1. Vacío sin motores. */
+  readonly vencenFalta: readonly number[];
+  /** Los motores cuya falta venció en la última operación (`avanzar` o `paso`), índices en `netlist.motores`, en orden (T60). */
+  readonly faltasVencidas: readonly number[];
   /** Protecciones abiertas o disparadas (T44), por id; sin entrada, cerrada. */
   readonly protecciones: ReadonlyMap<string, EstadoProteccion>;
   /** Polos fundidos de los fusibles (T44), por id: índices en `polosDe`. */
@@ -307,6 +333,12 @@ export interface Recorrido {
 
 /** Estado de una protección que no está cerrada (T44). */
 export type EstadoProteccion = "abierta" | "disparada";
+
+/** Las clases que dispara una falta de fase (T60, D-T60-1 A): las de sobrecarga. La TM y el fusible, nunca. */
+export type ClaseFalta = Extract<ClaseProteccion, "termico" | "guardamotor" | "sobrecorriente">;
+
+/** Lo que cuenta un motor en falta antes de disparar (T60, D-TM-4 A): 10 s fijos. */
+export const MS_FALTA = 10_000;
 
 /** Lo de los cables solos con unos sistemas con tensión (T50): la base de un cálculo. */
 interface Base {
@@ -1323,6 +1355,106 @@ function secuenciaDe(r: readonly number[], pre: Fases, raiz: Int32Array, potG: I
   return (inversiones % 2 === 0 ? 1 : -1) * signo[s]!;
 }
 
+// ── Falta de fase con retardo (T60) ─────────────────────────────────────────
+
+const POLOS_FALTA = new WeakMap<Netlist, Int32Array>();
+
+/**
+ * Por contacto: la protección (índice en `netlist.protecciones`) de la que es
+ * polo, si su clase dispara por falta de fase (D-T60-1 A); −1 si no. Se arma
+ * la primera vez que hace falta: sin falta, nada.
+ */
+function polosFalta(n: Netlist): Int32Array {
+  const hecho = POLOS_FALTA.get(n);
+  if (hecho) return hecho;
+  const p = new Int32Array(n.contactos.length).fill(-1);
+  n.protecciones.forEach((x, k) => {
+    if (x.clase !== "termico" && x.clase !== "guardamotor" && x.clase !== "sobrecorriente") return;
+    for (const c of x.polos) if (c >= 0) p[c] = k;
+  });
+  POLOS_FALTA.set(n, p);
+  return p;
+}
+
+/**
+ * Las protecciones que dispara la falta de cada motor de `motores` (T60,
+ * docs/plan-T60.md §2), en el estado de `calc`: por motor, índices en
+ * `netlist.protecciones`, de menor a mayor. Dos BFS por los contactos que
+ * conducen: la distancia a la fuente (desde las redes con una fase con
+ * tensión, una vez) y la distancia al motor (desde sus bornes, sin pasar de
+ * una fuente ni entrar donde no llega ninguna). Un polo está en el camino si
+ * al cruzarlo se aleja del motor y se acerca a la fuente. De las cerradas
+ * (sin entrada en `protecciones`), la de menor distancia al motor (la de su
+ * polo más cerca); empatadas, todas.
+ */
+function candidatasFalta(n: Netlist, pre: Pre, calc: Calculo, protecciones: ReadonlyMap<string, EstadoProteccion>, motores: readonly number[]): number[][] {
+  const R = n.redes.length;
+  const polo = polosFalta(n);
+  const dS = new Int32Array(R).fill(-1);
+  const cola: number[] = [];
+  for (let i = 0; i < R; i++) {
+    for (const p of n.redes[i]!.potenciales) {
+      if (!pre.esFase[p] || calc.activo[pre.sistemaDe[p]!] !== 1) continue;
+      dS[i] = 0;
+      cola.push(i);
+      break;
+    }
+  }
+  for (let q = 0; q < cola.length; q++) {
+    const i = cola[q]!;
+    for (const c of pre.contactosEnRed[i]!) {
+      if (!calc.conducen[c]) continue;
+      const x = n.contactos[c]!;
+      const otra = x.a === i ? x.b : x.a;
+      if (dS[otra] !== -1) continue;
+      dS[otra] = dS[i]! + 1;
+      cola.push(otra);
+    }
+  }
+  const dM = new Int32Array(R).fill(-1);
+  return motores.map((m) => {
+    const vistas: number[] = [];
+    for (const r of n.motores[m]!.redes) {
+      if (r < 0 || dM[r] !== -1) continue;
+      dM[r] = 0;
+      vistas.push(r);
+    }
+    for (let q = 0; q < vistas.length; q++) {
+      const i = vistas[q]!;
+      if (dS[i]! <= 0) continue; // una fuente (0) o donde no llega ninguna (−1): no sigue
+      for (const c of pre.contactosEnRed[i]!) {
+        if (!calc.conducen[c]) continue;
+        const x = n.contactos[c]!;
+        const otra = x.a === i ? x.b : x.a;
+        if (dM[otra] !== -1) continue;
+        dM[otra] = dM[i]! + 1;
+        vistas.push(otra);
+      }
+    }
+    let mejor = -1;
+    let ks: number[] = [];
+    for (const i of vistas) {
+      if (dS[i]! <= 0) continue;
+      for (const c of pre.contactosEnRed[i]!) {
+        const k = polo[c]!;
+        if (k < 0 || !calc.conducen[c]) continue;
+        const x = n.contactos[c]!;
+        const otra = x.a === i ? x.b : x.a;
+        // Del lado del motor (i) al de la fuente (otra): se aleja del motor y se acerca a la fuente.
+        if (dM[otra]! <= dM[i]! || dS[otra]! < 0 || dS[otra]! >= dS[i]!) continue;
+        if (protecciones.has(n.protecciones[k]!.comp)) continue;
+        const d = dM[i]!;
+        if (mejor < 0 || d < mejor) {
+          mejor = d;
+          ks = [k];
+        } else if (d === mejor && !ks.includes(k)) ks.push(k);
+      }
+    }
+    for (const i of vistas) dM[i] = -1;
+    return ks.sort((a, b) => a - b);
+  });
+}
+
 /** Clave de un aviso para darlo una sola vez por entrada. */
 function claveAviso(a: AvisoSim): string {
   switch (a.tipo) {
@@ -1551,12 +1683,32 @@ function cerrar(c: Curso, sigue: boolean, pausada: boolean): Simulacion {
   const estados = n.motores.map((m) => estadoMotor(m, pre, calc));
   const giros = estados.map((e): Giro => (e === 1 ? 1 : e === -1 ? -1 : 0));
   let faltas = base.faltas;
+  // T60: la cuenta de la falta, como la del KT, solo en un estado estable: sin falta se borra; en falta, sin
+  // cuenta y con candidata, arranca; si ya había, sigue. Sin motores en falta, ni BFS ni arreglos.
+  let vencenFalta = base.vencenFalta;
+  if (estable && estados.length > 0) {
+    let copia: number[] | null = null;
+    let arrancan: number[] | null = null;
+    for (let i = 0; i < estados.length; i++) {
+      const v = base.vencenFalta[i]!;
+      if (estados[i] !== FALTA) {
+        if (v >= 0) (copia ??= base.vencenFalta.slice())[i] = -1;
+      } else if (v < 0) (arrancan ??= []).push(i);
+    }
+    if (arrancan !== null) {
+      const cand = candidatasFalta(n, pre, calc, c.protecciones, arrancan);
+      arrancan.forEach((i, j) => {
+        if (cand[j]!.length > 0) (copia ??= base.vencenFalta.slice())[i] = base.tiempo + MS_FALTA;
+      });
+    }
+    if (copia !== null) vencenFalta = copia;
+  }
   if (estable) {
     faltas = estados.map((e) => e === FALTA);
     faltas.forEach((f, i) => {
       if (!f || base.faltas[i]) return;
       const m = n.motores[i]!;
-      nuevos.push({ tipo: "falta_fase", comp: m.comp, etiqueta: m.etiqueta });
+      nuevos.push(vencenFalta[i]! >= 0 ? { tipo: "falta_fase", comp: m.comp, etiqueta: m.etiqueta, dispara: true } : { tipo: "falta_fase", comp: m.comp, etiqueta: m.etiqueta });
     });
   }
 
@@ -1643,6 +1795,8 @@ function cerrar(c: Curso, sigue: boolean, pausada: boolean): Simulacion {
     salidas: K > 0 ? c.salida : base.salidas,
     vencen,
     vencidos: SIN_NUMEROS,
+    vencenFalta,
+    faltasVencidas: SIN_NUMEROS,
     estadoFases,
     conducen: calc.conducen,
     encendidas: calc.encendidas,
@@ -1701,6 +1855,9 @@ export function iniciar(n: Netlist, opciones: OpcionesSimulacion = {}): Simulaci
     salidas: K > 0 ? new Array<boolean>(K).fill(false) : SIN_FASES,
     vencen: K > 0 ? new Array<number>(K).fill(-1) : SIN_NUMEROS,
     vencidos: SIN_NUMEROS,
+    // T60: sin cuentas de falta.
+    vencenFalta: n.motores.length > 0 ? new Array<number>(n.motores.length).fill(-1) : SIN_NUMEROS,
+    faltasVencidas: SIN_NUMEROS,
     protecciones: new Map(),
     fundidos: new Map(),
     forzado: preparar(n).ceros,
@@ -1716,7 +1873,7 @@ export function iniciar(n: Netlist, opciones: OpcionesSimulacion = {}): Simulaci
 
 /** Sin cambios: la misma simulación, sin avisos nuevos ni vencidos (T56). */
 function igual(sim: Simulacion): Simulacion {
-  return sim.nuevos.length === 0 && sim.vencidos.length === 0 ? sim : { ...sim, nuevos: [], vencidos: SIN_NUMEROS };
+  return sim.nuevos.length === 0 && sim.vencidos.length === 0 && sim.faltasVencidas.length === 0 ? sim : { ...sim, nuevos: [], vencidos: SIN_NUMEROS, faltasVencidas: SIN_NUMEROS };
 }
 
 /** Aprieta uno o varios pulsadores a la vez y recalcula. Detenida, o si nada cambia, no hace nada. */
@@ -1763,13 +1920,13 @@ export function soltar(sim: Simulacion, ...comps: string[]): Simulacion {
 /** Pasa a Pausa: lo que sigue se aplica y las bobinas esperan. Detenida, o ya en Pausa, no hace nada. */
 export function pausar(sim: Simulacion): Simulacion {
   if (sim.detenida || sim.pausada) return igual(sim);
-  return { ...sim, pausada: true, nuevos: [], vencidos: SIN_NUMEROS };
+  return { ...sim, pausada: true, nuevos: [], vencidos: SIN_NUMEROS, faltasVencidas: SIN_NUMEROS };
 }
 
 /** Sale de Pausa: da las vueltas que faltan, con el mismo recorrido de los pasos. Detenida, o sin Pausa, no hace nada. */
 export function reanudar(sim: Simulacion): Simulacion {
   if (sim.detenida || !sim.pausada) return igual(sim);
-  if (sim.enCurso === null) return { ...sim, pausada: false, nuevos: [], vencidos: SIN_NUMEROS };
+  if (sim.enCurso === null) return { ...sim, pausada: false, nuevos: [], vencidos: SIN_NUMEROS, faltasVencidas: SIN_NUMEROS };
   const c = retomar(sim, sim.enCurso);
   while (vuelta(c));
   return cerrar(c, false, false);
@@ -1797,21 +1954,25 @@ export function temporizadores(n: Netlist): readonly TemporizadorSim[] {
   return preparar(n).kts;
 }
 
-/** El próximo vencimiento (T56): el menor de `vencen`, en ms; null sin cuentas o detenida. */
+/** El próximo vencimiento (T56): el menor de `vencen` y, desde T60, de `vencenFalta`, en ms; null sin cuentas o detenida. */
 export function proximo(sim: Simulacion): number | null {
   if (sim.detenida) return null;
   let t = -1;
   for (const v of sim.vencen) if (v >= 0 && (t < 0 || v < t)) t = v;
+  for (const v of sim.vencenFalta) if (v >= 0 && (t < 0 || v < t)) t = v;
   return t < 0 ? null : t;
 }
 
 /**
  * Vencen los KT de `t`, juntos (ajuste 1: los del mismo ms, sin orden entre
  * ellos), y un solo recálculo, que es otro recorrido; en Pausa (Paso) solo
- * mira y lo que eso mueva espera.
+ * mira y lo que eso mueva espera. Desde T60, también las faltas de fase de
+ * `t`, en el mismo recálculo: disparan sus candidatas en el estado de antes.
  */
 function vencer(sim: Simulacion, t: number): Simulacion {
-  const kts = preparar(sim.netlist).kts;
+  const n = sim.netlist;
+  const pre = preparar(n);
+  const kts = pre.kts;
   const salidas = sim.salidas.slice();
   const vencen = sim.vencen.slice();
   const vencidos: number[] = [];
@@ -1821,14 +1982,56 @@ function vencer(sim: Simulacion, t: number): Simulacion {
     vencen[i] = -1;
     vencidos.push(i);
   }
-  return { ...resolver({ ...sim, tiempo: t, salidas, vencen }, sim.pulsados, estadoDe(sim)), vencidos };
+  // Faltas de fase (T60): la cuenta se gasta; si sigue en falta, `cerrar` arranca otra.
+  let vencenFalta = sim.vencenFalta;
+  const faltasVencidas: number[] = [];
+  for (let i = 0; i < vencenFalta.length; i++) {
+    if (vencenFalta[i] !== t) continue;
+    if (faltasVencidas.length === 0) vencenFalta = vencenFalta.slice();
+    (vencenFalta as number[])[i] = -1;
+    faltasVencidas.push(i);
+  }
+  let prot: Protecciones = sim;
+  const primeros: AvisoSim[] = [];
+  if (faltasVencidas.length > 0) {
+    const estado = estadoDe(sim);
+    const calc = calcular(n, pre, sim.pulsados, estado, sim.salidas, sim.forzado);
+    const cand = candidatasFalta(n, pre, calc, sim.protecciones, faltasVencidas);
+    // Cada protección una vez, con el motor que la nombra: el primero por etiqueta y después por id.
+    const quien = new Map<number, number>();
+    cand.forEach((ks, j) => {
+      const i = faltasVencidas[j]!;
+      for (const k of ks) {
+        const otro = quien.get(k);
+        if (otro === undefined || compararMotores(n, i, otro) < 0) quien.set(k, i);
+      }
+    });
+    if (quien.size > 0) {
+      const protecciones = new Map(sim.protecciones);
+      for (const k of [...quien.keys()].sort((a, b) => a - b)) {
+        const p = n.protecciones[k]!;
+        protecciones.set(p.comp, "disparada");
+        primeros.push({ tipo: "disparo_falta", comp: p.comp, etiqueta: p.etiqueta, clase: p.clase as ClaseFalta, motor: n.motores[quien.get(k)!]!.etiqueta });
+      }
+      prot = { protecciones, fundidos: sim.fundidos, forzado: armarForzado(n, pre, protecciones, sim.fundidos) };
+    }
+  }
+  return { ...resolver({ ...sim, tiempo: t, salidas, vencen, vencenFalta }, sim.pulsados, estadoDe(sim), prot, primeros), vencidos, faltasVencidas };
+}
+
+/** El orden de dos motores en un aviso (T60): por etiqueta, en orden natural, y después por id. */
+function compararMotores(n: Netlist, a: number, b: number): number {
+  const x = n.motores[a]!;
+  const y = n.motores[b]!;
+  return compararEtiquetas(x.etiqueta, y.etiqueta) || compararEtiquetas(x.comp, y.comp);
 }
 
 /**
  * Avanza el tiempo hasta `hasta` (T56; ms enteros, no antes de
  * `sim.tiempo`): cada momento con vencimientos, en orden, con su recálculo;
  * para si se detiene. En Pausa o detenida no hace nada (D-TM-1 A: Pausa
- * congela). `nuevos` y `vencidos` juntan los de todos los momentos.
+ * congela). `nuevos`, `vencidos` y `faltasVencidas` (T60) juntan los de todos
+ * los momentos.
  */
 export function avanzar(sim: Simulacion, hasta: number): Simulacion {
   if (!Number.isInteger(hasta) || hasta < sim.tiempo) throw new RangeError(`avanzar: ${hasta} no es un ms entero desde ${sim.tiempo}`);
@@ -1836,13 +2039,15 @@ export function avanzar(sim: Simulacion, hasta: number): Simulacion {
   let s = sim;
   const nuevos: AvisoSim[] = [];
   const vencidos: number[] = [];
+  const faltasVencidas: number[] = [];
   for (let t = proximo(s); t !== null && t <= hasta; t = proximo(s)) {
     s = vencer(s, t);
     nuevos.push(...s.nuevos);
     vencidos.push(...s.vencidos);
+    faltasVencidas.push(...s.faltasVencidas);
   }
   if (s === sim && hasta === sim.tiempo) return igual(sim);
-  return { ...s, tiempo: s.detenida ? s.tiempo : hasta, nuevos, vencidos };
+  return { ...s, tiempo: s.detenida ? s.tiempo : hasta, nuevos, vencidos, faltasVencidas };
 }
 
 /** Los pulsadores de la netlist (contactos a mano): los únicos que `pulsar` aprieta. */
@@ -2052,7 +2257,9 @@ export function textoAvisoSim(a: AvisoSim): string {
     case "dos_bobinas":
       return `${a.etiqueta || "Electroválvula sin etiqueta"} con las dos bobinas`;
     case "falta_fase":
-      return `Falta de fase en ${a.etiqueta || (a.trafo ? "un trafo sin etiqueta" : "un motor sin etiqueta")}`;
+      return `Falta de fase en ${a.etiqueta || (a.trafo ? "un trafo sin etiqueta" : "un motor sin etiqueta")}${a.dispara ? `: dispara en ${MS_FALTA / 1000} s` : ""}`;
+    case "disparo_falta":
+      return `${a.etiqueta || SIN_ETIQUETA[a.clase]} disparó: falta de fase en ${a.motor || "un motor sin etiqueta"}`;
     case "corriente":
       return `${a.etiqueta || "Una carga sin etiqueta"} es de ${a.acepta}: no anda con ${a.llega === "mixta" ? "alterna y continua" : a.llega}`;
     case "sin_alimentacion":

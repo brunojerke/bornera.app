@@ -51,6 +51,15 @@
 #                 D-T59-3 B) y cien (X de 200, 100 cuentas a 3600 s). cuenta decide:
 #                 <= 10 cuadros/s, <= 11 turnos/s y CPU sobre chica <= 30 ms/s (PC) o
 #                 100 (netbook); cien informa. Agrega a ...-reposo-t59.txt.
+#                 Desde T60 (docs/plan-T60.md §4), -T60: la falta de fase con retardo. A
+#                 y B (o A') como en -T59, chica, grande y clic (R12-0 y CPU, deciden);
+#                 las A además falta (FF de 1 celda): al preparar mide 3 tramos con el
+#                 contador de R12 (cuenta de 5 a 9,9 s: 0/0; vence; un disparo a mano
+#                 del mismo F1) y decide cuenta 0/0 y turnos de vence − mano <= 1. Sus
+#                 ventanas, después del disparo, informan. Agrega a ...-reposo-t60.txt.
+#                 Con -SinFalta, solo chica, grande y clic (la repetición de R12-0 que
+#                 pidió Bruno en T60); con -Etiqueta, otro .txt. R12-0 se informa
+#                 también por exe (A con la apertura cal, y B).
 # Tramos (desde P2b, en las tablas de detalle; ms desde la página):
 #   T1 página -> HTML terminado · T2 HTML -> 1.er pedido · T3 ola 1 · T4 fin de
 #   la ola 1 -> pedido de nodes/2 · T5 nodes/2 -> JS bajado · Config. = página ->
@@ -86,11 +95,13 @@ param(
   [string]$Carpeta = $PSScriptRoot,
   [int]$Puerto = 9377,
   [switch]$Cuenta,
-  [switch]$T59
+  [switch]$T59,
+  [switch]$T60,
+  [switch]$SinFalta
 )
 $ErrorActionPreference = 'Stop'
 $PerfilReal = Join-Path $env:LOCALAPPDATA 'com.bornera.app'
-$Salida = Join-Path $Carpeta "p2-$Equipo-$Caso$(if ($Cuenta) { '-cuenta' })$(if ($T59) { '-t59' })$(if ($Etiqueta) { "-$Etiqueta" }).txt"
+$Salida = Join-Path $Carpeta "p2-$Equipo-$Caso$(if ($Cuenta) { '-cuenta' })$(if ($T59) { '-t59' })$(if ($T60) { '-t60' })$(if ($Etiqueta) { "-$Etiqueta" }).txt"
 $Cultura = [Globalization.CultureInfo]::GetCultureInfo('es-AR')
 # Categorías de la traza de P2b: tareas de cada hilo (toplevel, con su tiempo de CPU),
 # carga, V8 y mensajes entre procesos.
@@ -493,10 +504,12 @@ function Abrir-Reposo([string]$Rotulo, [int]$N, [string]$Ruta = $Exe, [string[]]
       $prep = Js $url "borneraR12.preparar('$esc')" 120 | ConvertFrom-Json
       # T59: con cuentas corriendo, quieto es null (no se espera).
       if ($prep.quieto -eq $false) { Anotar "  $Rotulo $N $($esc): NO quedó quieto en $($prep.esperaS) s antes de las ventanas." }
+      # T60: los tres tramos de falta (cuadros/turnos).
+      if ($prep.falta) { Anotar "  $Rotulo $N falta: cuenta $($prep.falta.cuenta.cuadros)/$($prep.falta.cuenta.turnos) · vence $($prep.falta.vence.cuadros)/$($prep.falta.vence.turnos) · mano $($prep.falta.mano.cuadros)/$($prep.falta.mano.turnos) (cuadros/turnos)" }
       for ($v = 0; $v -le $Ventanas; $v++) {
         $intentos = 0
         do { $intentos++; $m = Ventana-Reposo $p $url } until ($m.valida -or $intentos -ge 3)
-        $m | Add-Member -NotePropertyMembers @{ rotulo = $Rotulo; n = $N; caso = $esc; v = $v; intentos = $intentos; simbolos = $prep.componentes }
+        $m | Add-Member -NotePropertyMembers @{ rotulo = $Rotulo; n = $N; caso = $esc; v = $v; intentos = $intentos; simbolos = $prep.componentes; falta = $(if ($v -eq 0) { $prep.falta } else { $null }) }
         $filas += $m
         $porTexto = ($m.por.GetEnumerator() | ForEach-Object { "$($_.Key) $($_.Value.ToString('0.00', $Cultura))" }) -join ' · '
         Anotar ('| {0} | {1} | {2} | {3} | {4} | {5} | {6} | {7} | {8} | {9} |' -f $Rotulo, $N, $esc, $(if ($v -eq 0) { 'cal.' } else { $v }), $m.cuadros, $m.turnos, ($m.cpu.ToString('0.00', $Cultura)), (Ms $m.ticks), $porTexto, $(if ($m.valida) { "sí$(if ($intentos -gt 1) { " (intento $intentos)" })" } else { "NO: $($m.motivos)" }))
@@ -541,6 +554,67 @@ if ($Caso -eq 'reposo') {
   # T54: R12 en reposo (docs/plan-T54.md). Condiciones que estorban (informan).
   $estorban = @(Get-Process -Name 'msedge', 'Taskmgr', 'SystemSettings' -ErrorAction SilentlyContinue | Group-Object Name | ForEach-Object { "$($_.Name) $($_.Count)" })
   Anotar "Abiertos que estorban: $(if ($estorban.Count) { $estorban -join ', ' } else { 'ninguno' })."
+  if ($T60) {
+    # T60 (docs/plan-T60.md §4): reglas fijadas antes de medir.
+    $conB = [bool]$ExeB
+    if ($conB -and -not (Test-Path -LiteralPath $ExeB)) { throw "No está -ExeB «$ExeB»." }
+    $sin = @('chica', 'grande', 'clic'); $con = @(if (-not $SinFalta) { 'falta' })
+    $orden = @('cal') + @(1..$Bloques | ForEach-Object { if ($conB) { 'A', 'B', 'B', 'A' } else { 'A', "A'", "A'", 'A' } })
+    $otro = if ($conB) { 'B' } else { "A'" }
+    Anotar "R12 de T60: A = $Exe$(if ($conB) { " · B = $ExeB" } else { " (A' = el mismo exe)" }). Aperturas: $($orden -join ' '). Todas: $($sin -join ', ')$(if ($con.Count) { '; las A además: falta' } else { ' (sin falta, -SinFalta)' }). Por caso, 1 ventana de calentamiento + $Ventanas de $SegundosReposo s. Sin mouse ni teclado."
+    Anotar "CPU en ms/s: ciclos / $MhzNominal MHz (nominal); ticks (de a 15,6 ms) informan. falta: tramos medidos al preparar (cuenta de 5 a 9,9 s, vence de 9,9 a 15 s, mano 5,1 s)."
+    Anotar '| Exe | Apertura | Caso | Ventana | Cuadros | Turnos | CPU ms/s | Ticks ms/s | Por proceso (ciclos) | Válida |'
+    Anotar '|---|---:|---|---|---:|---:|---:|---:|---|---|'
+    $todas = @()
+    for ($k = 0; $k -lt $orden.Count; $k++) {
+      $r = $orden[$k]
+      $todas += Abrir-Reposo $r $k $(if ($r -eq 'B') { $ExeB } else { $Exe }) $(if ($r -eq 'A') { $sin + $con } else { $sin })
+    }
+    $validas = @($todas | Where-Object { $_.valida })
+    $de = { param($r, $c) @($validas | Where-Object { $_.rotulo -eq $r -and $_.caso -eq $c -and $_.v -gt 0 }) }
+    Anotar ''
+    # R12-0 sin falta (decide): cada ventana válida de chica, grande y clic, 0 cuadros y 0 turnos.
+    $vs = @($validas | Where-Object { $_.caso -in $sin }); $malas = @($vs | Where-Object { $_.cuadros -ne 0 -or $_.turnos -ne 0 })
+    $r12 = $malas.Count -eq 0 -and $vs.Count -gt 0
+    Anotar "**R12-0 sin falta: $(if ($r12) { 'PASA' } else { 'NO PASA' })**: $($vs.Count) ventanas válidas, $($malas.Count) con cuadros o turnos$(if ($malas.Count) { " ($(($malas | ForEach-Object { "$($_.rotulo) $($_.n) $($_.caso) $($_.v): $($_.cuadros)/$($_.turnos)" }) -join '; '))" }); $(@($todas | Where-Object { -not $_.valida }).Count) sin validar tras 3 intentos."
+    # Por exe: A (con la apertura cal, que abre A) y B.
+    foreach ($par in @(@('A', @('cal', 'A')), @($otro, @($otro)))) {
+      $xs = @($vs | Where-Object { $_.rotulo -in $par[1] }); $m = @($xs | Where-Object { $_.cuadros -ne 0 -or $_.turnos -ne 0 })
+      Anotar "  R12-0 de $($par[0]): $(if ($xs.Count -and -not $m.Count) { 'pasa' } else { 'NO PASA' }), $($xs.Count) ventanas válidas, $($m.Count) con cuadros o turnos."
+    }
+    # CPU sin falta (decide): A <= B + máx(1 ms/s, 10 %); sin B, el AA de T54.
+    Anotar ''
+    Anotar "| Caso | A ms/s | $otro ms/s | Diferencia | Admitida | $(if ($conB) { 'A <= B' } else { 'AA' }) |"
+    Anotar '|---|---:|---:|---:|---:|---|'
+    $cpuPasa = $true
+    foreach ($c in $sin) {
+      $a = @(& $de 'A' $c | ForEach-Object { $_.cpu }); $b = @(& $de $otro $c | ForEach-Object { $_.cpu })
+      if (-not $a.Count -or -not $b.Count) { Anotar "| $c | - | - | - | - | sin datos |"; $cpuPasa = $false; continue }
+      $ma = Mediana $a; $mb = Mediana $b
+      if ($conB) { $dif = $ma - $mb; $adm = [Math]::Max(1, 0.1 * $mb) } else { $dif = [Math]::Abs($ma - $mb); $adm = [Math]::Max(1, 0.1 * [Math]::Min($ma, $mb)) }
+      $pasa = $dif -le $adm; if (-not $pasa) { $cpuPasa = $false }
+      Anotar ('| {0} | {1} (n = {2}) | {3} (n = {4}) | {5} | {6} | {7} |' -f $c, (M2 $ma), $a.Count, (M2 $mb), $b.Count, (M2 $dif), (M2 $adm), $(if ($pasa) { 'pasa' } else { '**NO PASA**' }))
+    }
+    Anotar ''
+    Anotar "**CPU sin falta: $(if ($cpuPasa) { 'PASA' } else { 'NO PASA' })**."
+    if (-not $con.Count) { Write-Host "Listo: $Salida"; return }
+    # falta (decide): por apertura de A, cuenta 0/0 y turnos de vence − mano <= 1.
+    Anotar ''
+    Anotar '| Apertura | Cuenta (c/t) | Vence (c/t) | Mano (c/t) | Turnos vence − mano | Juicio |'
+    Anotar '|---:|---|---|---|---:|---|'
+    $fs = @($todas | Where-Object { $_.caso -eq 'falta' -and $_.falta })
+    $faltaPasa = $fs.Count -gt 0
+    foreach ($x in $fs) {
+      $f = $x.falta; $dt = $f.vence.turnos - $f.mano.turnos
+      $pasa = $f.cuenta.cuadros -eq 0 -and $f.cuenta.turnos -eq 0 -and $dt -le 1; if (-not $pasa) { $faltaPasa = $false }
+      Anotar ('| {0} | {1}/{2} | {3}/{4} | {5}/{6} | {7} | {8} |' -f $x.n, $f.cuenta.cuadros, $f.cuenta.turnos, $f.vence.cuadros, $f.vence.turnos, $f.mano.cuadros, $f.mano.turnos, $dt, $(if ($pasa) { 'pasa' } else { '**NO PASA**' }))
+    }
+    $despues = @(& $de 'A' 'falta'); $conAlgo = @($despues | Where-Object { $_.cuadros -ne 0 -or $_.turnos -ne 0 })
+    Anotar ''
+    Anotar "**falta: $(if ($faltaPasa) { 'PASA' } else { 'NO PASA' })** ($($fs.Count) aperturas). Ventanas después del disparo (informan): $($despues.Count) válidas, $($conAlgo.Count) con cuadros o turnos; CPU mediana $(if ($despues.Count) { M2 (Mediana @($despues.cpu)) } else { '-' }) ms/s."
+    Write-Host "Listo: $Salida"
+    return
+  }
   if ($T59) {
     # T59 (docs/plan-T59.md §4): reglas fijadas antes de medir.
     $conB = [bool]$ExeB

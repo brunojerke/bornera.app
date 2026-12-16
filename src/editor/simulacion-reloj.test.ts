@@ -310,3 +310,64 @@ describe("reloj de Simular en la app (T57)", () => {
     expect(da.editor.simulacion!.sim.tiempo).toBe(5000);
   });
 });
+
+/** T60: trifásica sin L3 → Q1 (guardamotor) → M1; sin mando: en falta desde que entra. */
+function enFalta(): Hoja {
+  return armar(
+    [["t", "fuente.trifasica", ""], ["q", "proteccion.guardamotor", "Q1"], ["m", "motor.trifasico", "M1"]],
+    [["t:L1", "q:1"], ["t:L2", "q:3"], ["q:2", "m:U"], ["q:4", "m:V"], ["q:6", "m:W"]],
+  );
+}
+
+describe("falta de fase en la app (T60)", () => {
+  it("un turno a los 10 s: dispara Q1, avisa una vez y no pide otro", () => {
+    const reloj = new RelojAMano();
+    const s = entrar(enFalta(), reloj);
+    let avisos = 0;
+    s.alVencer = () => avisos++;
+    expect([s.textoNuevos(), reloj.pedidos, [...reloj.turnos.values()].map((t) => t.cuando)]).toEqual(["Falta de fase en M1: dispara en 10 s", 1, [10_000]]);
+    reloj.hora = 10_000;
+    reloj.correr();
+    expect([s.sim.protecciones.get("q"), avisos, s.textoNuevos(), reloj.pedidos, reloj.turnos.size]).toEqual(["disparada", 1, "Q1 disparó: falta de fase en M1", 1, 0]);
+  });
+
+  it("9 999 ms no; 10 000 sí, con el reloj de la ventana", () => {
+    const reloj = new RelojSimulado();
+    const s = entrar(enFalta(), reloj);
+    reloj.avanzar(9999);
+    expect([s.sim.protecciones.get("q"), reloj.pendientes]).toEqual([undefined, 1]);
+    reloj.avanzar(1);
+    expect([s.sim.protecciones.get("q"), s.sim.tiempo, reloj.pendientes]).toEqual(["disparada", 10_000, 0]);
+  });
+
+  it("Pausa congela la cuenta; Paso salta y dice qué disparó; rearmar vuelve a contar desde ahí", () => {
+    const reloj = new RelojSimulado();
+    const s = entrar(enFalta(), reloj);
+    reloj.avanzar(4000);
+    s.pausar();
+    reloj.avanzar(60_000);
+    expect([s.sim.tiempo, s.sim.protecciones.get("q"), reloj.pendientes]).toEqual([4000, undefined, 0]);
+    expect(s.paso()).toBe(true);
+    expect([s.sim.tiempo, s.sim.protecciones.get("q"), s.textoEstado()]).toEqual([10_000, "disparada", "Paso 1: disparó Q1 · Nada espera"]);
+    s.reanudar();
+    reloj.avanzar(2000);
+    expect(s.tocar("q", { disparo: false, polo: 0 })).toBe(true);
+    expect([s.sim.tiempo, [...s.sim.vencenFalta], s.textoNuevos(), reloj.pendientes]).toEqual([12_000, [22_000], "Falta de fase en M1: dispara en 10 s", 1]);
+  });
+
+  it("al vencer, el contorno de Q1 parpadea en el editor", () => {
+    const doc: Documento = documentoNuevo();
+    doc.hojas[0] = enFalta();
+    const ed = new Editor(doc);
+    const reloj = new RelojSimulado();
+    ed.relojParpadeo = { ahora: () => reloj.ahora(), programar: (f, ms) => reloj.programar(f, ms), cancelar: (t) => reloj.cancelar(t), sinAnimaciones: () => false };
+    ed.vista = { invalidarRegion: () => {}, invalidar: () => {} };
+    let cambios = 0;
+    ed.alCambiarSimulacion = () => cambios++;
+    expect(ed.entrarSimulacion()).toBeNull();
+    cambios = 0;
+    reloj.avanzar(10_000);
+    expect([ed.disparados, ed.parpadeando, cambios]).toEqual([["q"], true, 1]);
+    ed.desconectar();
+  });
+});

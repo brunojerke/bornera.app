@@ -23,7 +23,7 @@ export interface Armado {
   tope?: number;
 }
 
-export function generar(r: () => number, n: number, conPolos = false, conMando = false, conT40 = false, conT43 = false, conT45 = false, conT46 = false, conT49 = false, conT50 = false, conT51 = false, conT52 = false, conT53 = false, conT55 = false): Armado {
+export function generar(r: () => number, n: number, conPolos = false, conMando = false, conT40 = false, conT43 = false, conT45 = false, conT46 = false, conT49 = false, conT50 = false, conT51 = false, conT52 = false, conT53 = false, conT55 = false, conT60 = false): Armado {
   const entero = (a: number, b: number) => a + Math.floor(r() * (b - a + 1));
   const elegir = <T>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)]!;
   const componentes: Componente[] = [];
@@ -710,6 +710,80 @@ export function generar(r: () => number, n: number, conPolos = false, conMando =
         return nuevo({ comp: c, borne });
       };
       salidas.push(salida("16"), salida("18"));
+    }
+  }
+  // Solo en el lote de T60: falta de fase con retardo. Una trifásica propia, a veces sin una fase → 0 a 2 de 3
+  // polos en serie (guardamotor, 51, térmico, TM, seccionador o fusible; a veces dos en paralelo) → el principal
+  // de K60 → a veces el térmico F60 → 1 o 2 motores (a veces sin un cable) y a veces el de 6 en triángulo. Mando:
+  // L1 → a veces el 95-96 de F60 → S60 (a veces con la retención de K60) → K60 y a veces KT60 (5 o 10 s), con su
+  // 15-18 a una lámpara. Fuera del recorrido de arriba: los otros lotes no cambian.
+  if (conT60) {
+    type Nodo = { comp: string; borne: string }[];
+    const nuevo = (...bs: Nodo): Nodo => {
+      nodos.push(bs);
+      return bs;
+    };
+    const t = poner("fuente.trifasica", "");
+    const falta = r() < 0.5 ? entero(0, 2) : -1;
+    let linea: Nodo[] = [0, 1, 2].map((k) => nuevo(...(k === falta ? [] : [{ comp: t, borne: `L${k + 1}` }])));
+    const tres = ["proteccion.guardamotor", "proteccion.sobrecorriente", "proteccion.termico", "proteccion.termomagnetica_tripolar", "maniobra.seccionador", "proteccion.fusible_tripolar"];
+    /** Una de 3 polos (o dos en paralelo) entre `linea` y una nueva. */
+    const enSerie = (ids: string[]) => {
+      const nueva: Nodo[] = [nuevo(), nuevo(), nuevo()];
+      for (const id of ids)
+        ["1", "3", "5"].forEach((b, k) => {
+          linea[k]!.push({ comp: id, borne: b });
+          nueva[k]!.push({ comp: id, borne: String(Number(b) + 1) });
+        });
+      linea = nueva;
+    };
+    for (let i = entero(0, 2); i > 0; i--) enSerie([poner(elegir(tres), r() < 0.1 ? "" : `Q${60 + i}`)]);
+    if (r() < 0.25) {
+      const tipo = elegir(tres);
+      enSerie([poner(tipo, "Q66"), poner(tipo, "Q67")]);
+    }
+    enSerie([poner("contactor.principal", "K60")]);
+    const conF = r() < 0.6;
+    if (conF) enSerie([poner("proteccion.termico", "F60")]);
+    for (let i = entero(1, 2); i > 0; i--) {
+      const m = poner("motor.trifasico", r() < 0.1 ? "" : `M${60 + i}`);
+      linea.forEach((nodo, k) => {
+        if (r() >= 0.1) nodo.push({ comp: m, borne: "UVW"[k]! });
+      });
+    }
+    if (r() < 0.3) {
+      const m = poner("motor.estrella_triangulo", "M69");
+      ["U1", "V1", "W1"].forEach((b, k) => linea[k]!.push({ comp: m, borne: b }));
+      ["W2", "U2", "V2"].forEach((b, k) => linea[k]!.push({ comp: m, borne: b }));
+    }
+    const s = poner("pulsador.na", "S60");
+    pulsadores.push(s);
+    let desde = nodos[0]!;
+    if (conF && r() < 0.7) {
+      const c = poner("termico.contacto_nc", "F60");
+      desde.push({ comp: c, borne: "95" });
+      desde = nuevo({ comp: c, borne: "96" });
+    }
+    desde.push({ comp: s, borne: "13" });
+    const a1 = nuevo({ comp: s, borne: "14" });
+    const k = poner("contactor.bobina", "K60");
+    a1.push({ comp: k, borne: "A1" });
+    nodos[1]!.push({ comp: k, borne: "A2" });
+    if (r() < 0.5) {
+      const ret = poner("contactor.auxiliar_na", "K60");
+      desde.push({ comp: ret, borne: "13" });
+      a1.push({ comp: ret, borne: "14" });
+    }
+    if (r() < 0.4) {
+      const kt = poner("kt.bobina_conexion", "KT60");
+      componentes[componentes.length - 1]!.params = { tiempo: elegir(["10", "10", "5"]) };
+      a1.push({ comp: kt, borne: "A1" });
+      nodos[1]!.push({ comp: kt, borne: "A2" });
+      const c = poner("kt.conmutado_conexion", "KT60");
+      const h = poner("senalizacion.lampara", "H60");
+      nodos[0]!.push({ comp: c, borne: "15" });
+      nuevo({ comp: c, borne: "18" }, { comp: h, borne: "X1" });
+      nodos[1]!.push({ comp: h, borne: "X2" });
     }
   }
   const cables: Cable[] = [];

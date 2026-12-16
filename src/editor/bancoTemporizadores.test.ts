@@ -3,9 +3,9 @@ import { validarHoja } from "../core/model/cables";
 import { VERSION_FORMATO } from "../core/model/documento";
 import { validar } from "../core/model/validaciones";
 import type { Documento } from "../core/model/documento";
-import { avanzar, entrarSimulacion, pulsar, soltar } from "../core/sim/motor";
+import { avanzar, entrarSimulacion, proximo, pulsar, soltar, tocar } from "../core/sim/motor";
 import { buscarSimbolo } from "../core/symbols";
-import { CELDAS_X, escenaX, TIEMPO_X } from "./bancoTemporizadores";
+import { CELDAS_FF, CELDAS_X, escenaFF, escenaX, TIEMPO_X } from "./bancoTemporizadores";
 import fuente from "./bancoTemporizadores.ts?raw";
 import { Editor } from "./editor";
 
@@ -64,5 +64,32 @@ describe("escena X (T54; con KT desde T56)", () => {
 
   it("no importa nada al ejecutarse (va en el trozo de R12)", () => {
     expect([...fuente.matchAll(/^import (?!type\b)/gm)]).toEqual([]);
+  });
+});
+
+describe("escena FF (T60)", () => {
+  it("10 símbolos y 15 cables por celda; un S1 y un F por celda; cables rectos", () => {
+    const { doc, s1, f } = escenaFF();
+    const hoja = doc.hojas[0]!;
+    expect([hoja.componentes.length, hoja.cables.length, s1.length, f.length]).toEqual([10 * CELDAS_FF, 15 * CELDAS_FF, CELDAS_FF, CELDAS_FF]);
+    expect(doc.contadores).toEqual({ c: hoja.componentes.length + 1, w: hoja.cables.length + 1 });
+    expect(validarHoja(hoja)).toEqual([]);
+  });
+
+  it("se simula: con los S1, cada M en falta cuenta 10 s; al vencer disparan los F y caen los K; rearmar uno vuelve a contar", () => {
+    const { doc, s1, f } = escenaFF(3);
+    const e = entrarSimulacion(doc.hojas[0]!);
+    if (!e.ok) throw new Error(e.errores.map((a) => a.regla).join(", "));
+    expect([e.sim.detenida, [...e.sim.vencenFalta], e.sim.tension.filter(Boolean).length]).toEqual([null, [-1, -1, -1], 0]);
+    const conS1 = pulsar(e.sim, ...s1);
+    expect([[...conS1.vencenFalta], conS1.tension.filter(Boolean).length, conS1.giros]).toEqual([[10_000, 10_000, 10_000], 3, [0, 0, 0]]);
+    const vencida = avanzar(conS1, 10_000);
+    expect([[...vencida.faltasVencidas], f.map((id) => vencida.protecciones.get(id)), vencida.tension.filter(Boolean).length, proximo(vencida)]).toEqual([[0, 1, 2], ["disparada", "disparada", "disparada"], 0, null]);
+    const rearmada = tocar(vencida, f[0]!, { disparo: false, polo: 0 });
+    expect([[...rearmada.vencenFalta], rearmada.tension.filter(Boolean).length]).toEqual([[20_000, -1, -1], 1]);
+  });
+
+  it("entra a Simular en el Editor", () => {
+    expect(new Editor(escenaFF(2).doc).entrarSimulacion()).toBeNull();
   });
 });

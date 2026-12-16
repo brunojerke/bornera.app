@@ -40,6 +40,12 @@ const SEMILLA_T53 = 53;
  * su bloque: los otros trece no cambian. Desde T56, con su tiempo, `avanzar`, Pausa y Paso, y el reloj comparado.
  */
 const SEMILLA_T55 = 55;
+/**
+ * Lote con falta de fase con retardo (T60): una trifásica a veces sin una fase, protecciones en serie y en paralelo,
+ * el térmico F60 con su 95-96 en el mando o no, motores sin un cable y KT60 con S60; solo su bloque: los otros
+ * catorce no cambian. Con clics en protecciones, `avanzar`, Pausa y Paso, y el reloj comparado.
+ */
+const SEMILLA_T60 = 60;
 const CIRCUITOS = 200;
 const ACCIONES = 10;
 
@@ -245,7 +251,7 @@ describe("motor contra el cálculo lento, al azar, con mando y protecciones (T36
         if (!s.detenida && protecciones.some((i) => s.potencialDeRed[netlist.contactos[i]!.a] !== null)) casos.proteccionConTension++;
       }
       if (!s.detenida) casos.estable++;
-      for (const v of s.avisos) if (v.tipo !== "dos_bobinas" && v.tipo !== "falta_fase" && v.tipo !== "disparo" && v.tipo !== "fundido" && v.tipo !== "disparo_corto" && v.tipo !== "rele_fases" && v.tipo !== "corriente" && v.tipo !== "sin_alimentacion") casos[v.tipo]++;
+      for (const v of s.avisos) if (v.tipo !== "dos_bobinas" && v.tipo !== "falta_fase" && v.tipo !== "disparo" && v.tipo !== "fundido" && v.tipo !== "disparo_corto" && v.tipo !== "rele_fases" && v.tipo !== "corriente" && v.tipo !== "sin_alimentacion" && v.tipo !== "disparo_falta") casos[v.tipo]++;
     }
     for (const [caso, veces] of Object.entries(casos)) expect(veces, `el lote no cubre «${caso}»`).toBeGreaterThan(0);
   });
@@ -658,7 +664,7 @@ describe("motor contra el cálculo lento, al azar, con relés temporizadores y r
       // T56: además de la foto, el reloj: tiempo, salidas, cuentas, vencidos, el próximo y si hay bobinas esperando.
       const comparar = (donde: string) => {
         expect(foto(s), donde).toEqual(lenta.foto());
-        expect({ tiempo: s.tiempo, salidas: [...s.salidas], vencen: [...s.vencen], vencidos: [...s.vencidos], proximo: proximo(s), espera: s.enCurso !== null }, donde).toEqual({
+        expect({ tiempo: s.tiempo, salidas: [...s.salidas], vencen: [...s.vencen], vencidos: [...s.vencidos], vencenFalta: [...s.vencenFalta], faltasVencidas: [...s.faltasVencidas], proximo: proximo(s), espera: s.enCurso !== null }, donde).toEqual({
           ...lenta.reloj(),
           proximo: lenta.proximo(),
           espera: lenta.espera,
@@ -733,6 +739,101 @@ describe("motor contra el cálculo lento, al azar, con relés temporizadores y r
   });
 });
 
+describe("motor contra el cálculo lento, al azar, con falta de fase con retardo (T60)", () => {
+  it(`${CIRCUITOS} circuitos con una trifásica a veces sin una fase, protecciones en serie y en paralelo, el térmico con o sin su 95-96 en el mando, motores sin un cable y un KT, con pulsar, soltar, clics en protecciones, avanzar, Pausa y Paso, semilla ${SEMILLA_T60}: el mismo resultado y el mismo reloj en cada paso, y cubre cada caso`, () => {
+    const r = azar(SEMILLA_T60);
+    const entero = (a: number, b: number) => a + Math.floor(r() * (b - a + 1));
+    const casos = {
+      estable: 0,
+      cuenta: 0,
+      sinCandidata: 0,
+      dispara: 0,
+      termico: 0,
+      guardamotor: 0,
+      sobrecorriente: 0,
+      variasALaVez: 0,
+      dosMotores: 0,
+      conKT: 0,
+      siguiente: 0,
+      recuenta: 0,
+      borra: 0,
+      saltaPaso: 0,
+      quietoEnPausa: 0,
+    };
+    for (let n = 0; n < CIRCUITOS; n++) {
+      const { hoja, pulsadores, tope } = generar(r, n, false, false, false, false, false, false, false, false, false, false, false, false, true);
+      const netlist = armarNetlist(hoja);
+      const tocables = [...netlist.protecciones.map((p) => p.comp), ...netlist.protecciones.flatMap((p) => p.contactosTermico)];
+      let s = iniciar(netlist, tope === undefined ? {} : { tope });
+      const lenta = new SimulacionLenta(netlist, tope);
+      const comparar = (donde: string) => {
+        expect(foto(s), donde).toEqual(lenta.foto());
+        expect({ tiempo: s.tiempo, salidas: [...s.salidas], vencen: [...s.vencen], vencidos: [...s.vencidos], vencenFalta: [...s.vencenFalta], faltasVencidas: [...s.faltasVencidas], proximo: proximo(s), espera: s.enCurso !== null }, donde).toEqual({
+          ...lenta.reloj(),
+          proximo: lenta.proximo(),
+          espera: lenta.espera,
+        });
+      };
+      comparar(`circuito ${n}, al entrar`);
+      /** Por motor: cuántas veces disparó su falta en este circuito. */
+      const disparos = netlist.motores.map(() => 0);
+      for (let a = 0; a < 2 * ACCIONES; a++) {
+        const antes = s;
+        const d = r();
+        if (d < 0.25) {
+          const cuales = pulsadores.filter(() => r() < 0.5);
+          s = pulsar(s, ...cuales);
+          lenta.pulsar(...cuales);
+        } else if (d < 0.35) {
+          const cuales = pulsadores.filter(() => r() < 0.5);
+          s = soltar(s, ...cuales);
+          lenta.soltar(...cuales);
+        } else if (d < 0.5 && tocables.length > 0) {
+          const comp = tocables[Math.floor(r() * tocables.length)]!;
+          const toque = { disparo: r() < 0.4, polo: Math.floor(r() * 3) };
+          const rearma = accionDe(s, comp, toque) === "rearmar";
+          s = tocar(s, comp, toque);
+          lenta.tocar(comp, toque);
+          if (rearma && s.vencenFalta.some((v, i) => v >= 0 && antes.vencenFalta[i]! < 0)) casos.recuenta++;
+        } else if (d < 0.85) {
+          // Hasta: un rato sin vencer, justo al próximo, uno antes, un poco después o lejos (cruza varios).
+          const p = proximo(s);
+          const e = r();
+          const hasta = p === null || e < 0.1 ? s.tiempo + entero(0, 3000) : e < 0.5 ? p : e < 0.6 ? Math.max(s.tiempo, p - 1) : e < 0.85 ? p + entero(0, 1500) : s.tiempo + 30_000;
+          s = avanzar(s, hasta);
+          lenta.avanzar(hasta);
+          if (antes.pausada && p !== null && hasta >= p) casos.quietoEnPausa++;
+        } else if (d < 0.93) {
+          if (s.pausada) {
+            s = reanudar(s);
+            lenta.reanudar();
+          } else {
+            s = pausar(s);
+            lenta.pausar();
+          }
+        } else {
+          s = paso(s);
+          lenta.paso();
+          if (s.faltasVencidas.length > 0) casos.saltaPaso++;
+        }
+        comparar(`circuito ${n}, acción ${a}`);
+        if (s.vencenFalta.some((v, i) => v >= 0 && antes.vencenFalta[i]! < 0)) casos.cuenta++;
+        if (antes.vencenFalta.some((v, i) => v >= 0 && s.vencenFalta[i] === -1 && !s.faltasVencidas.includes(i))) casos.borra++;
+        if (!s.detenida && s.enCurso === null && s.faltas.some((f, i) => f && s.vencenFalta[i] === -1)) casos.sinCandidata++;
+        const disparadas = s.nuevos.filter((v) => v.tipo === "disparo_falta");
+        if (disparadas.length > 0) casos.dispara++;
+        for (const v of disparadas) if (v.tipo === "disparo_falta") casos[v.clase]++;
+        if (disparadas.length > 1) casos.variasALaVez++;
+        if (s.faltasVencidas.length > 1) casos.dosMotores++;
+        if (s.faltasVencidas.length > 0 && s.vencidos.length > 0) casos.conKT++;
+        for (const i of s.faltasVencidas) if (++disparos[i]! >= 2) casos.siguiente++;
+      }
+      if (!s.detenida) casos.estable++;
+    }
+    for (const [caso, veces] of Object.entries(casos)) expect(veces, `el lote no cubre «${caso}»`).toBeGreaterThan(0);
+  });
+});
+
 describe("motor contra el cálculo lento, al azar, con polos (T34)", () => {
   it(`${CIRCUITOS} circuitos con trifásica y principales, semilla ${SEMILLA_POLOS}: el mismo resultado en cada paso, y cubre cada caso`, () => {
     const r = azar(SEMILLA_POLOS);
@@ -758,7 +859,7 @@ describe("motor contra el cálculo lento, al azar, con polos (T34)", () => {
         if (!s.detenida && principales.some((i) => s.conducen[i])) casos.polosCerrados++;
       }
       if (!s.detenida) casos.estable++;
-      for (const v of s.avisos) if (v.tipo !== "dos_bobinas" && v.tipo !== "falta_fase" && v.tipo !== "disparo" && v.tipo !== "fundido" && v.tipo !== "disparo_corto" && v.tipo !== "rele_fases" && v.tipo !== "corriente" && v.tipo !== "sin_alimentacion") casos[v.tipo]++;
+      for (const v of s.avisos) if (v.tipo !== "dos_bobinas" && v.tipo !== "falta_fase" && v.tipo !== "disparo" && v.tipo !== "fundido" && v.tipo !== "disparo_corto" && v.tipo !== "rele_fases" && v.tipo !== "corriente" && v.tipo !== "sin_alimentacion" && v.tipo !== "disparo_falta") casos[v.tipo]++;
       const d = s.detenida;
       if (d?.tipo === "corto" && d.potenciales.filter((p) => /^L[123]$/.test(netlist.potenciales[p]!.nombre)).length >= 2) casos.cortoEntreFases++;
     }
@@ -789,7 +890,7 @@ describe("motor contra el cálculo lento, al azar (ajuste 7)", () => {
         if (s.encendidas.some((x) => x)) casos.encendida++;
       }
       if (!s.detenida) casos.estable++;
-      for (const v of s.avisos) if (v.tipo !== "dos_bobinas" && v.tipo !== "falta_fase" && v.tipo !== "disparo" && v.tipo !== "fundido" && v.tipo !== "disparo_corto" && v.tipo !== "rele_fases" && v.tipo !== "corriente" && v.tipo !== "sin_alimentacion") casos[v.tipo]++;
+      for (const v of s.avisos) if (v.tipo !== "dos_bobinas" && v.tipo !== "falta_fase" && v.tipo !== "disparo" && v.tipo !== "fundido" && v.tipo !== "disparo_corto" && v.tipo !== "rele_fases" && v.tipo !== "corriente" && v.tipo !== "sin_alimentacion" && v.tipo !== "disparo_falta") casos[v.tipo]++;
     }
     for (const [caso, veces] of Object.entries(casos)) expect(veces, `el lote no cubre «${caso}»`).toBeGreaterThan(0);
   });

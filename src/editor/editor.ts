@@ -986,7 +986,7 @@ export class Editor {
     this.parpadeo.conservar(disparados);
     // Solo lo de esta hoja (I4b): lo que dispara en otra no pide redibujos acá; al verla, queda fijo (D-I4b-5 A).
     const nuevos = s.nuevos.flatMap((a) =>
-      (a.tipo === "disparo" || a.tipo === "disparo_corto" || a.tipo === "fundido") && disparados.includes(a.comp) && this.escena.obtener(a.comp) ? [a.comp] : [],
+      (a.tipo === "disparo" || a.tipo === "disparo_corto" || a.tipo === "disparo_falta" || a.tipo === "fundido") && disparados.includes(a.comp) && this.escena.obtener(a.comp) ? [a.comp] : [],
     );
     if (nuevos.length > 0 && this.relojParpadeo) this.parpadeo.empezar(nuevos, this.relojParpadeo);
     this.vista?.invalidar();

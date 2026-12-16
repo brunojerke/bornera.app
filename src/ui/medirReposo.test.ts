@@ -63,6 +63,8 @@ describe("API de «Medir reposo (R12)»", () => {
     const ed: EditorReposo = {
       presionarPulsador: (id, mayus) => (hechos.push(`presionar ${id}${mayus ? " fijo" : ""}`), true),
       soltarSimulacion: () => (hechos.push("soltar"), true),
+      tocarProteccion: (id, toque) => (hechos.push(`tocar ${id}${toque?.disparo ? " disparo" : ""}`), true),
+      disparados: ["f"],
       get simulacion() {
         return simulando ? {} : null;
       },
@@ -109,6 +111,16 @@ describe("API de «Medir reposo (R12)»", () => {
     api.abrir();
     api.cerrar();
     expect(hechos).toEqual([]);
+  });
+
+  it("falta (T60): FF de 1 celda; S1 fijado, cuenta, vence, rearma y dispara F1 a mano; los tres tramos y queda quieto", async () => {
+    const { api, hechos } = armar();
+    const r = JSON.parse(await api.preparar("falta"));
+    expect(r).toMatchObject({ caso: "falta", componentes: 10, cables: 15, quieto: true });
+    expect(Object.keys(r.falta)).toEqual(["cuenta", "vence", "mano"]);
+    expect(r.falta.cuenta).toMatchObject({ cuadros: 0, turnos: 0 });
+    // S1 es c8 y el térmico F1, c4.
+    expect(hechos).toEqual(["documento", "reposo 10", "Play", "presionar c8 fijo", "tocar c4", "tocar c4 disparo"]);
   });
 
   it("la X grande tiene 200 celdas", async () => {
