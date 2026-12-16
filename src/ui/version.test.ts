@@ -15,6 +15,7 @@ describe("menú de desarrollo solo en desarrollo y prereleases (cierre 3b, etapa
     expect(mostrarMenuDesarrollo("0.1.3-alpha.11", false)).toBe(true);
     expect(mostrarMenuDesarrollo("0.2.0-beta.2", false)).toBe(true);
     expect(mostrarMenuDesarrollo("0.1.9-alpha.1", false)).toBe(true);
+    expect(mostrarMenuDesarrollo("0.1.10-alpha.1", false)).toBe(true);
   });
 
   it("en desarrollo lo muestra siempre", () => {
