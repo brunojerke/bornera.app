@@ -44,6 +44,13 @@
 #                 Desde T57, -Cuenta: solo el caso cuenta (X de 1 con KT1 de 60 s y S1
 #                 fijado, contando), 1 apertura y -Ventanas seguidas; informa en qué
 #                 ventana cayó el vencimiento (sin R12-0 ni AA). Agrega a ...-reposo-cuenta.txt.
+#                 Desde T59 (docs/plan-T59.md), -T59: la cuenta regresiva del KT. Con -ExeB
+#                 (PC): A B B A x -Bloques; sin él (netbook): A A' A' A, el AA de T54.
+#                 Todas las aperturas: chica, grande y clic (R12-0 y CPU, A contra B o
+#                 A'); las A además: cuenta (KT 3600 s; la cuenta en segundos, 1 Hz,
+#                 D-T59-3 B) y cien (X de 200, 100 cuentas a 3600 s). cuenta decide:
+#                 <= 10 cuadros/s, <= 11 turnos/s y CPU sobre chica <= 30 ms/s (PC) o
+#                 100 (netbook); cien informa. Agrega a ...-reposo-t59.txt.
 # Tramos (desde P2b, en las tablas de detalle; ms desde la página):
 #   T1 página -> HTML terminado · T2 HTML -> 1.er pedido · T3 ola 1 · T4 fin de
 #   la ola 1 -> pedido de nodes/2 · T5 nodes/2 -> JS bajado · Config. = página ->
@@ -78,11 +85,12 @@ param(
   [int]$SegundosReposo = 10,
   [string]$Carpeta = $PSScriptRoot,
   [int]$Puerto = 9377,
-  [switch]$Cuenta
+  [switch]$Cuenta,
+  [switch]$T59
 )
 $ErrorActionPreference = 'Stop'
 $PerfilReal = Join-Path $env:LOCALAPPDATA 'com.bornera.app'
-$Salida = Join-Path $Carpeta "p2-$Equipo-$Caso$(if ($Cuenta) { '-cuenta' })$(if ($Etiqueta) { "-$Etiqueta" }).txt"
+$Salida = Join-Path $Carpeta "p2-$Equipo-$Caso$(if ($Cuenta) { '-cuenta' })$(if ($T59) { '-t59' })$(if ($Etiqueta) { "-$Etiqueta" }).txt"
 $Cultura = [Globalization.CultureInfo]::GetCultureInfo('es-AR')
 # Categorías de la traza de P2b: tareas de cada hilo (toplevel, con su tiempo de CPU),
 # carga, V8 y mensajes entre procesos.
@@ -420,7 +428,7 @@ function Frente-Bien($p) {
 # Una ventana de R12: GC (2 veces + 1 s), heap, abrir, CPU, $SegundosReposo s sin
 # llamadas, CPU, cerrar, heap. Válida sin GC (el heap no baja), la página visible
 # y la ventana sin minimizar y al frente, al empezar y al terminar.
-function Ventana-Reposo($p, [string]$Url) {
+function Ventana-Reposo($p, [string]$Url, [int]$Segundos = $SegundosReposo) {
   if (-not (Frente-Bien $p)) { $null = [T54Reposo]::AlFrente($p.MainWindowHandle); Start-Sleep -Seconds 2 }
   $xs = Procesos-Reposo $p.Id
   $null = Cdp $Url 'HeapProfiler.collectGarbage'; $null = Cdp $Url 'HeapProfiler.collectGarbage'
@@ -429,7 +437,7 @@ function Ventana-Reposo($p, [string]$Url) {
   $frente0 = Frente-Bien $p
   $ab = Js $Url 'borneraR12.abrir()' | ConvertFrom-Json
   $c0 = Cpu-De $xs; $reloj = [Diagnostics.Stopwatch]::StartNew()
-  Start-Sleep -Seconds $SegundosReposo
+  Start-Sleep -Seconds $Segundos
   $c1 = Cpu-De $xs; $s = $reloj.Elapsed.TotalSeconds
   $frente1 = Frente-Bien $p
   $ce = Js $Url 'borneraR12.cerrar()' | ConvertFrom-Json
@@ -452,9 +460,9 @@ function Ventana-Reposo($p, [string]$Url) {
 }
 
 # Una apertura de R12: los tres casos, cada uno con 1 ventana de calentamiento y $Ventanas.
-function Abrir-Reposo([string]$Rotulo, [int]$N) {
+function Abrir-Reposo([string]$Rotulo, [int]$N, [string]$Ruta = $Exe, [string[]]$Casos = @()) {
   Revisar-Cerrada
-  $info = New-Object Diagnostics.ProcessStartInfo $Exe
+  $info = New-Object Diagnostics.ProcessStartInfo $Ruta
   $info.UseShellExecute = $false
   $info.EnvironmentVariables['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'] = "--remote-debugging-port=$Puerto"
   $p = [Diagnostics.Process]::Start($info)
@@ -481,9 +489,10 @@ function Abrir-Reposo([string]$Rotulo, [int]$N) {
   return !!globalThis.borneraR12; })()
 "@ 20
     if (-not $hay) { throw 'No está «Medir reposo (R12)» en el menú de desarrollo: hace falta un exe de prerelease (0.1.9-t54.0).' }
-    foreach ($esc in $(if ($Cuenta) { @('cuenta') } else { @('chica', 'grande', 'clic') })) {
+    foreach ($esc in $(if ($Casos.Count) { $Casos } elseif ($Cuenta) { @('cuenta') } else { @('chica', 'grande', 'clic') })) {
       $prep = Js $url "borneraR12.preparar('$esc')" 120 | ConvertFrom-Json
-      if (-not $prep.quieto) { Anotar "  $Rotulo $N $($esc): NO quedó quieto en $($prep.esperaS) s antes de las ventanas." }
+      # T59: con cuentas corriendo, quieto es null (no se espera).
+      if ($prep.quieto -eq $false) { Anotar "  $Rotulo $N $($esc): NO quedó quieto en $($prep.esperaS) s antes de las ventanas." }
       for ($v = 0; $v -le $Ventanas; $v++) {
         $intentos = 0
         do { $intentos++; $m = Ventana-Reposo $p $url } until ($m.valida -or $intentos -ge 3)
@@ -532,10 +541,77 @@ if ($Caso -eq 'reposo') {
   # T54: R12 en reposo (docs/plan-T54.md). Condiciones que estorban (informan).
   $estorban = @(Get-Process -Name 'msedge', 'Taskmgr', 'SystemSettings' -ErrorAction SilentlyContinue | Group-Object Name | ForEach-Object { "$($_.Name) $($_.Count)" })
   Anotar "Abiertos que estorban: $(if ($estorban.Count) { $estorban -join ', ' } else { 'ninguno' })."
+  if ($T59) {
+    # T59 (docs/plan-T59.md §4): reglas fijadas antes de medir.
+    $conB = [bool]$ExeB
+    if ($conB -and -not (Test-Path -LiteralPath $ExeB)) { throw "No está -ExeB «$ExeB»." }
+    $tope = if ($Equipo -eq 'netbook') { 100 } else { 30 }
+    $sin = @('chica', 'grande', 'clic'); $con = @('cuenta', 'cien')
+    $orden = @('cal') + @(1..$Bloques | ForEach-Object { if ($conB) { 'A', 'B', 'B', 'A' } else { 'A', "A'", "A'", 'A' } })
+    $otro = if ($conB) { 'B' } else { "A'" }
+    Anotar "R12 de T59: A = $Exe$(if ($conB) { " · B = $ExeB" } else { " (A' = el mismo exe)" }). Aperturas: $($orden -join ' '). Todas: $($sin -join ', '); las A además: $($con -join ', '). Por caso, 1 ventana de calentamiento + $Ventanas de $SegundosReposo s; la ventana abre sin tocar nada. Sin mouse ni teclado."
+    Anotar "CPU en ms/s: ciclos / $MhzNominal MHz (nominal); ticks (de a 15,6 ms) informan. Tope de la cuenta sobre chica: $tope ms/s ($Equipo)."
+    Anotar '| Exe | Apertura | Caso | Ventana | Cuadros | Turnos | CPU ms/s | Ticks ms/s | Por proceso (ciclos) | Válida |'
+    Anotar '|---|---:|---|---|---:|---:|---:|---:|---|---|'
+    $todas = @()
+    for ($k = 0; $k -lt $orden.Count; $k++) {
+      $r = $orden[$k]
+      $todas += Abrir-Reposo $r $k $(if ($r -eq 'B') { $ExeB } else { $Exe }) $(if ($r -eq 'A') { $sin + $con } else { $sin })
+    }
+    $validas = @($todas | Where-Object { $_.valida })
+    $de = { param($r, $c) @($validas | Where-Object { $_.rotulo -eq $r -and $_.caso -eq $c -and $_.v -gt 0 }) }
+    Anotar ''
+    # R12-0 sin cuenta (decide): cada ventana válida de chica, grande y clic, 0 cuadros y 0 turnos.
+    $vs = @($validas | Where-Object { $_.caso -in $sin }); $malas = @($vs | Where-Object { $_.cuadros -ne 0 -or $_.turnos -ne 0 })
+    $r12 = $malas.Count -eq 0 -and $vs.Count -gt 0
+    Anotar "**R12-0 sin cuenta: $(if ($r12) { 'PASA' } else { 'NO PASA' })**: $($vs.Count) ventanas válidas, $($malas.Count) con cuadros o turnos$(if ($malas.Count) { " ($(($malas | ForEach-Object { "$($_.rotulo) $($_.n) $($_.caso) $($_.v): $($_.cuadros)/$($_.turnos)" }) -join '; '))" }); $(@($todas | Where-Object { -not $_.valida }).Count) sin validar tras 3 intentos."
+    # CPU sin cuenta (decide): A <= B + máx(1 ms/s, 10 %); sin B, el AA de T54 (|A - A'| <= máx(1, 10 % del menor)) y el piso.
+    Anotar ''
+    Anotar "| Caso | A ms/s | $otro ms/s | Diferencia | Admitida | $(if ($conB) { 'A <= B' } else { 'AA' }) |"
+    Anotar '|---|---:|---:|---:|---:|---|'
+    $cpuPasa = $true; $piso = 0; $medianas = @{}
+    foreach ($c in $sin) {
+      $a = @(& $de 'A' $c | ForEach-Object { $_.cpu }); $b = @(& $de $otro $c | ForEach-Object { $_.cpu })
+      if (-not $a.Count -or -not $b.Count) { Anotar "| $c | - | - | - | - | sin datos |"; $cpuPasa = $false; continue }
+      $ma = Mediana $a; $mb = Mediana $b; $medianas[$c] = $ma
+      if ($conB) { $dif = $ma - $mb; $adm = [Math]::Max(1, 0.1 * $mb) } else { $dif = [Math]::Abs($ma - $mb); $adm = [Math]::Max(1, 0.1 * [Math]::Min($ma, $mb)); if ($dif -gt $piso) { $piso = $dif } }
+      $pasa = $dif -le $adm; if (-not $pasa) { $cpuPasa = $false }
+      Anotar ('| {0} | {1} (n = {2}) | {3} (n = {4}) | {5} | {6} | {7} |' -f $c, (M2 $ma), $a.Count, (M2 $mb), $b.Count, (M2 $dif), (M2 $adm), $(if ($pasa) { 'pasa' } else { '**NO PASA**' }))
+    }
+    Anotar ''
+    Anotar "**CPU sin cuenta: $(if ($cpuPasa) { 'PASA' } else { 'NO PASA' })**.$(if (-not $conB) { " Piso (mayor diferencia de medianas): **$(M2 $piso) ms/s**." })"
+    # Con cuentas, solo las A: medianas de cuadros/s, turnos/s y CPU; la CPU sobre la de su escena sin cuenta (chica o grande).
+    Anotar ''
+    Anotar '| Caso | Cuadros/s | Turnos/s | CPU ms/s | Sobre | CPU sobre | Juicio |'
+    Anotar '|---|---:|---:|---:|---|---:|---|'
+    $cuentaPasa = $true
+    foreach ($c in $con) {
+      $xs = @(& $de 'A' $c)
+      $base = if ($c -eq 'cuenta') { 'chica' } else { 'grande' }
+      if (-not $xs.Count -or -not $medianas.Contains($base)) { Anotar "| $c | - | - | - | $base | - | sin datos |"; if ($c -eq 'cuenta') { $cuentaPasa = $false }; continue }
+      $cs = Mediana @($xs | ForEach-Object { $_.cuadros / $_.s }); $ts = Mediana @($xs | ForEach-Object { $_.turnos / $_.s }); $cpu = Mediana @($xs | ForEach-Object { $_.cpu })
+      $sobre = $cpu - $medianas[$base]
+      if ($c -eq 'cuenta') {
+        $pasa = $cs -le 10 -and $ts -le 11 -and $sobre -le $tope; if (-not $pasa) { $cuentaPasa = $false }
+        $juicio = if ($pasa) { 'pasa' } else { '**NO PASA**' }
+      } else { $juicio = 'informa' }
+      Anotar ('| {0} (n = {1}) | {2} | {3} | {4} | {5} | {6} | {7} |' -f $c, $xs.Count, (M2 $cs), (M2 $ts), (M2 $cpu), $base, (M2 $sobre), $juicio)
+    }
+    Anotar ''
+    Anotar "**Con una cuenta: $(if ($cuentaPasa) { 'PASA' } else { 'NO PASA' })**."
+    foreach ($c in $sin + $con) {
+      $xs = @($validas | Where-Object { $_.rotulo -ne 'cal' -and $_.caso -eq $c -and $_.v -gt 0 })
+      if (-not $xs.Count) { continue }
+      $tipos = @($xs | ForEach-Object { $_.por.Keys } | Sort-Object -Unique)
+      Anotar "  $c, por proceso (mediana, ms/s): $(($tipos | ForEach-Object { $t = $_; "$t $(M2 (Mediana @($xs | ForEach-Object { if ($_.por.Contains($t)) { $_.por[$t] } else { 0 } })))" }) -join ' · ') · total $(M2 (Mediana @($xs.cpu)))"
+    }
+    Write-Host "Listo: $Salida"
+    return
+  }
   $orden = if ($Cuenta) { @('A') } else { @('cal') + @(1..$Bloques | ForEach-Object { 'A', "A'", "A'", 'A' }) }
   if ($Cuenta) {
     # T57 (ajuste 4, informa): una apertura, el caso cuenta y -Ventanas seguidas.
-    Anotar "R12 con una cuenta: $SegundosReposo s por ventana; 1 apertura; X de 1 celda con KT1 de 60 s y S1 fijado, contando desde que termina de preparar; 1 de calentamiento + $Ventanas ventanas. Sin mouse ni teclado."
+    Anotar "R12 con una cuenta: $SegundosReposo s por ventana; 1 apertura; X de 1 celda con KT1 de 3600 s (desde T59) y S1 fijado, contando desde que termina de preparar; 1 de calentamiento + $Ventanas ventanas. Sin mouse ni teclado."
     Anotar '| Exe | Apertura | Caso | Ventana | Cuadros | Turnos | CPU ms/s | Ticks ms/s | Por proceso (ciclos) | Válida |'
     Anotar '|---|---:|---|---|---:|---:|---:|---:|---|---|'
     $todas = @(Abrir-Reposo 'A' 1)

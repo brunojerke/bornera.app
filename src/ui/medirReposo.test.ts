@@ -77,8 +77,13 @@ describe("API de «Medir reposo (R12)»", () => {
     });
     vi.stubGlobal("document", { visibilityState: "visible", hasFocus: () => true, querySelector: (q: string) => boton(/"(\w+)"/.exec(q)![1]!) });
     vi.stubGlobal("requestAnimationFrame", (cb: () => void) => queueMicrotask(cb));
-    const control: ControlReposo = async (e, doc) => (hechos.push(doc ? `${e} ${doc.hojas[0]!.componentes.length}` : e), ed);
-    return { ...f, hechos, api: crearApiReposo(control, f.v) };
+    const tiempos: string[] = [];
+    const control: ControlReposo = async (e, doc) => {
+      hechos.push(doc ? `${e} ${doc.hojas[0]!.componentes.length}` : e);
+      if (doc) tiempos.push(...new Set(doc.hojas[0]!.componentes.filter((k) => k.tipo.startsWith("kt.bobina")).map((k) => k.params.tiempo!)));
+      return ed;
+    };
+    return { ...f, hechos, tiempos, api: crearApiReposo(control, f.v) };
   }
 
   it("tras un clic: X chica, Play, S1 y soltar; queda quieto", async () => {
@@ -88,10 +93,22 @@ describe("API de «Medir reposo (R12)»", () => {
     expect(hechos).toEqual(["documento", "reposo 14", "Play", "presionar c2", "soltar"]);
   });
 
-  it("con una cuenta (T57): X chica con KT1 de 60 s y S1 fijado", async () => {
-    const { api, hechos } = armar();
-    expect(JSON.parse(await api.preparar("cuenta"))).toMatchObject({ caso: "cuenta", componentes: 14, quieto: true });
+  it("con una cuenta (T57; T59: 3600 s): X chica y S1 fijado; corriendo, no se espera quieto", async () => {
+    const { api, hechos, tiempos } = armar();
+    expect(JSON.parse(await api.preparar("cuenta"))).toMatchObject({ caso: "cuenta", componentes: 14, quieto: null, esperaS: 5 });
     expect(hechos).toEqual(["documento", "reposo 14", "Play", "presionar c2 fijo"]);
+    expect(tiempos).toEqual(["3600"]);
+  });
+
+  it("cien (T59): X de 200 con KT de 3600 s y los 200 S1 fijados; abrir no toca nada", async () => {
+    const { api, hechos, tiempos } = armar();
+    expect(JSON.parse(await api.preparar("cien"))).toMatchObject({ caso: "cien", componentes: 2800, quieto: null });
+    expect(hechos.filter((h) => h.startsWith("presionar")).length).toBe(200);
+    expect(tiempos).toEqual(["3600"]);
+    hechos.length = 0;
+    api.abrir();
+    api.cerrar();
+    expect(hechos).toEqual([]);
   });
 
   it("la X grande tiene 200 celdas", async () => {

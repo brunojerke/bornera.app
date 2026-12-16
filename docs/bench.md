@@ -21,6 +21,51 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - **Escena oficial nueva desde `codosBanco` (2026-11-22).** La escena con cables (2000 + 3030) se tiende entera como W: 0 conexiones aparentes (antes 10 250) y ningún cable entra por el cuerpo (antes 1670). La usan B1–B14, B16, F1–F3 y S5, `npm run bench` (escenarios con cables), F1 de T23 y los `*-node.mjs`. **Un ABBA de un commit desde este contra uno anterior no compara la misma escena: se juzga con el criterio J-A** (`docs/plan-codosBanco.md`): B15 y S1–S4 con la regla de siempre (son el control); las filas con la escena, solo por su tope en A, y A − B informa.
 - **Desde T48 (2026-12-07), la carga previa va igualada por defecto en `probar-webview2.mjs`.** La 1.ª corrida (la fría) corre el ítem de B en los dos exes, y antes de cada corrida se fuerza la GC (2× `HeapProfiler.collectGarbage` y 1 s de espera). Se informa el heap usado antes de cada corrida. Un ABBA igualado no se compara con las filas de antes de T48: para eso hace falta `--sin-igualar`, que repite lo de antes. Con el mismo ítem en A y en B solo agrega la GC. Las filas mantienen nombre y sentido (`docs/plan-T48.md`).
 
+## Cuenta regresiva del KT (Temporizadores, T59) — 2026-12-16
+
+**Criterio escrito antes de medir** (`docs/plan-T59.md` §4): `simular-node --base=<worktree de 87fc520>`, ABBAAB 3×15 (+5), S6n–W2 y X1–X4 con mediana A ≤ B + máx(1 ms, 10 %). R12 en WebView2 (`p2-arranque.ps1 -Caso reposo -T59`): sin cuenta, R12-0 y CPU A ≤ B + máx(1 ms/s, 10 %); `cuenta` ≤ 10 cuadros/s, ≤ 11 turnos/s y CPU sobre chica ≤ 30 ms/s (PC) o 100 (netbook); `cien` informa (hasta D-T59-3 B también `decimas`, que decidía, y `decimas200`). JS estable: aviso sobre +1,5 KB. Salida completa en `bornera-exes/t59/`.
+
+**Resultado: pasa en la PC y en la netbook con la cuenta en segundos (D-T59-3 B).** ABBA enchufada, los 12; R12-0, CPU sin cuenta y `cuenta` pasan. Con décimas (D-T59-3 A), `decimas` no pasaba: +44,4 ms/s (abajo, primera medición).
+
+**ABBA (`abba-simular-node.txt`): X2 no pasa por 0,11 ms; los otros 11 pasan.** `src/core` no cambió y X1–X4 llaman directo al motor: A y B corren el mismo código en X2. El proceso 2 de A dio 15,20 (los otros 9,88 y 11,22; B 10,02 a 10,26): ruido.
+
+| Ítem | A (por proceso) | B (por proceso) | Tope | |
+|---|---:|---:|---:|---|
+| S6n | 6,06 (6,32 \| 5,84 \| 6,10) | 6,06 (6,13 \| 5,86 \| 5,85) | 7,06 | pasa |
+| S8n | 8,42 (8,37 \| 8,25 \| 8,54) | 8,38 (8,05 \| 8,07 \| 8,50) | 9,38 | pasa |
+| Y1 | 8,95 (9,12 \| 8,95 \| 8,92) | 8,78 (8,58 \| 8,78 \| 9,01) | 9,78 | pasa |
+| Y2 | 8,88 (8,71 \| 8,89 \| 9,06) | 8,81 (9,19 \| 8,60 \| 8,98) | 9,81 | pasa |
+| Z1 | 11,75 (11,50 \| 11,74 \| 12,02) | 11,63 (11,36 \| 11,92 \| 12,26) | 12,79 | pasa |
+| Z2 | 16,30 (16,05 \| 17,36 \| 15,19) | 15,70 (15,72 \| 15,70 \| 15,49) | 17,27 | pasa |
+| W1 | 3,43 (3,32 \| 3,58 \| 3,41) | 3,35 (3,52 \| 3,28 \| 3,30) | 4,35 | pasa |
+| W2 | 6,20 (6,20 \| 6,28 \| 6,19) | 6,06 (6,11 \| 6,05 \| 5,96) | 7,06 | pasa |
+| X1 entrar | 5,80 (5,56 \| 6,26 \| 5,80) | 5,41 (5,39 \| 5,34 \| 5,48) | 6,41 | pasa |
+| X2 apretar los 200 S1 | 11,34 (9,88 \| 15,20 \| 11,22) | 10,21 (10,02 \| 10,26 \| 10,21) | 11,23 | **no pasa** |
+| X3 vencer 100 a la vez | 3,02 (3,02 \| 3,11 \| 2,99) | 3,01 (2,97 \| 3,05 \| 3,01) | 4,01 | pasa |
+| X4 soltar y vencer los otros 100 | 12,78 (12,26 \| 19,51 \| 12,59) | 12,39 (12,27 \| 12,42 \| 12,41) | 13,63 | pasa |
+
+- **Repetición (informa, `abba-simular-node-2.txt`): pasan los 12**, X2 A 16,85 contra B 16,75. Todo ~60 % más lento: la PC estaba a batería, fuera de las condiciones de banco.
+- **Enchufada (Bruno lo pidió, `abba-simular-node-3.txt`): pasan los 12.** S6n 6,01/5,86 · S8n 8,42/8,45 · Y1 9,38/9,12 · Y2 8,59/8,91 · Z1 11,44/11,71 · Z2 15,75/15,56 · W1 3,43/3,42 · W2 5,99/6,14 · X1 5,52/5,38 · X2 10,06/10,03 · X3 3,00/3,01 · X4 12,51/12,54 (A/B, ms).
+- **Tamaño (en segundos, D-T59-3 B):** JS del build 686 804 → 690 033 bytes (+3229; gzip nivel 9 por archivo, 223 265 → 224 192, +927). Estable: el trozo del editor +3017 (cuenta, refresco y dibujo). El trozo de R12 (desarrollo, aparte) +209, de 3805 a 4014. El JS de arranque no cambia (86 108 → 86 112, la versión). **Aviso: lo estable pasa el +1,5 KB por 1517 B.** La fase suma ~+15,5 KB desde T55: se revisa en C1. (Con décimas era +4077, estable +3154.)
+- **R12 en la PC, en segundos** (`p2-pc-reposo-t59.txt`, 10:23–11:00, enchufada, «Equilibrado» con modo Mejor rendimiento, `SystemSettings` abierto; A recompilado). Aperturas: cal, A B B A × 2. La ventana abre sin tocar nada.
+  - **R12-0 sin cuenta: pasa**, 108 ventanas válidas, 0/0. **CPU sin cuenta: pasa** (A/B ms/s): chica 0,24/0,15, grande 0,43/0,41, clic 0,32/0,30.
+  - **`cuenta`: pasa**, 1,00 cuadros/s, 1,00 turnos/s, 5,43 ms/s, **+5,20 sobre chica** (tope 30). `cien` (informa): 2,00 cuadros/s y turnos/s, 9,43 ms/s, +9,00 sobre grande (las 100 cuentas caen en 2 ranuras de 100 ms). Casi todo en el proceso GPU y el renderer (cuenta 3,25 + 1,96).
+- **R12 en la PC con décimas, D-T59-3 A** (`p2-pc-reposo-t59-decimas.txt`, 09:17–10:05, enchufada, «Equilibrado» con modo Mejor rendimiento, `SystemSettings` abierto). A = `bornera-t59.exe` (`0.1.9-t59.0` solo en el build), B = `bornera-b-87fc520.exe`. Aperturas: cal, A B B A × 2.
+  - **R12-0 sin cuenta: pasa**, 108 ventanas válidas, 0/0. **CPU sin cuenta: pasa** (A/B ms/s): chica 0,19/0,16, grande 0,41/0,42, clic 0,30/0,31.
+  - Con cuentas (solo A, n = 12; cuadros/s, turnos/s, CPU ms/s y sobre su escena sin cuenta):
+
+| Caso | Cuadros/s | Turnos/s | CPU | Sobre | Juicio |
+|---|---:|---:|---:|---:|---|
+| cuenta (1 Hz) | 1,00 | 1,00 | 5,52 | +5,33 (chica) | pasa |
+| decimas (10 Hz) | 10,12 | 9,99 | 44,64 | +44,44 (chica) | **no pasa** |
+| cien | 2,00 | 2,00 | 9,80 | +9,39 (grande) | informa |
+| decimas200 | 10,36 | 9,99 | 48,03 | +47,62 (grande) | informa |
+
+  - **decimas: CPU +44,4 sobre el tope de +30 ms/s**, casi todo en el proceso GPU (26,8) y el renderer (17,8): ~4,4 ms por cuadro, porque cada cuadro recompone el lienzo entero (la estimación de 33 por S10 se quedó corta). Los 10,12 cuadros/s son 81 en 8 s: 80 del refresco más el de Play, que cae dentro de la ventana (fallo del diseño de la medición, no del refresco: 9,99 turnos/s).
+- **Netbook (Celeron N4020): pasa** (`p2-netbook-reposo-t59.txt`, 11:06–11:39, enchufada, «Equilibrado» con modo Mejor rendimiento; **msedge abierto, 7 procesos**). AA: cal A A' A' A A A' A' A, 3 ventanas de 10 s por caso. `t59-netbook.ps1` con `-Exe` a mano: con `-File`, la raíz del script llegaba vacía al `param` (arreglado).
+  - **R12-0 sin cuenta: pasa**, 108 ventanas válidas, 0/0. **CPU sin cuenta: pasa** (A/A' ms/s): chica 4,40/3,46, grande 0,21/0,30, clic 0,19/0,25; piso 0,95 ms/s. Chica, la primera tras abrir, carga la cola del arranque (browser 1,50, crashpad 0,40).
+  - **`cuenta`: pasa**, 1,00 cuadros/s, 1,00 turnos/s, 7,60 ms/s, **+3,19 sobre chica** (tope 100); contra grande o clic, ≈ +7,4. Casi todo GPU 4,13 + renderer 3,15. `cien` (informa): 4,00 cuadros/s y turnos/s, 31,38 ms/s, **+31,17 sobre grande** (las 100 cuentas caen en 4 ranuras: los 200 S1 se fijan más despacio).
+
 ## Tiempo del KT en Propiedades (Temporizadores, T58) — 2026-12-16
 
 **Criterio escrito antes de medir** (`docs/plan-T58.md`, §6; el mismo de T57): `node tests/bench/simular-node.mjs --base=<worktree de 1e5e5d1>`, 3 procesos por lado en orden ABBAAB, 15 vueltas medidas (+5 sin medir), misma sesión. Por ítem (S6n–W2 y X1–X4), mediana de A ≤ B + máx(1 ms, 10 %); si uno no pasa, frena. JS estable: freno +1,5 KB. PC. Salida completa en `bornera-exes/t58/`.

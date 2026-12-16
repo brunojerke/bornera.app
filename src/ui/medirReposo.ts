@@ -3,12 +3,15 @@
 // reposo` (por el puerto de depuración) y el humo `t54-reposo.mjs`. La escena
 // X va en la ventana real, en Simular con Play, como el botón.
 //
-//   await borneraR12.preparar("chica" | "grande" | "clic" | "cuenta")  escena, Play y quieto
+//   await borneraR12.preparar("chica" | "grande" | "clic" | "cuenta" | "cien")  escena, Play y quieto
 //   borneraR12.abrir()    empieza la ventana (sin nada que corra del medidor)
 //   borneraR12.cerrar()   la termina: cuadros y turnos que corrieron
 //   await borneraR12.salir()  vuelve a Editar y al documento; repone la ventana
 //
-// «cuenta» (T57, informa): X chica con KT1 de 60 s y S1 fijado, contando.
+// «cuenta» (T57; desde T59, KT1 de 3600 s): X chica con S1 fijado, contando
+// (la cuenta se ve a 1 Hz). T59 suma «cien»: X de 200 con KT de 3600 s y los
+// 200 S1 fijados, 100 cuentas a la conexión. Con cuentas corriendo no se espera
+// quieto, y la ventana abre sin tocar nada (lo que corre es de las cuentas).
 //
 // Entre `abrir` y `cerrar` el medidor no corre nada: quien mide espera afuera.
 // Se baja con `import()`: no está en el JS de arranque, y por eso solo importa
@@ -18,7 +21,10 @@ import type { Documento } from "../core/model/documento";
 import { escenaX } from "../editor/bancoTemporizadores";
 import { contar, cuadros, restar, turnos, type Contador, type Corridas, type VentanaContable } from "./contadoresReposo";
 
-export type CasoReposo = "chica" | "grande" | "clic" | "cuenta";
+export type CasoReposo = "chica" | "grande" | "clic" | "cuenta" | "cien";
+
+/** El tiempo de los KT por caso (T59; s, como lo escribe Bruno); sin entrada, el de la escena X. */
+const TIEMPO_CASO: Partial<Record<CasoReposo, string>> = { cuenta: "3600", cien: "3600" };
 
 /**
  * Lo que da la ventana (Ventana.svelte), lo mínimo para no agrandar el JS de
@@ -71,23 +77,32 @@ export function crearApiReposo(control: ControlReposo, ventana: VentanaContable)
     async preparar(caso) {
       const c = cont();
       tocar("Detener");
-      const x = escenaX(caso === "grande" ? undefined : 1);
-      // T57: KT1 de 60 s; S1 fijado lo deja contando.
-      if (caso === "cuenta") for (const k of x.doc.hojas[0]!.componentes) if (k.tipo.startsWith("kt.bobina")) k.params = { ...k.params, tiempo: "60" };
+      const x = escenaX(caso === "grande" || caso === "cien" ? undefined : 1);
+      // T57 y T59: el tiempo de los KT del caso; S1 fijado los deja contando.
+      const tiempo = TIEMPO_CASO[caso];
+      if (tiempo) for (const k of x.doc.hojas[0]!.componentes) if (k.tipo.startsWith("kt.bobina")) k.params = { ...k.params, tiempo };
       const ed = await mostrar(control, x.doc);
       tocar("Play");
       if (!ed?.simulacion) throw new Error("R12: la escena X no entra a Simular.");
-      if (caso === "clic") {
+      const corriendo = caso === "cuenta" || caso === "cien";
+      if (caso === "cien") {
+        for (const id of x.s1) if (!ed.presionarPulsador(id, true)) throw new Error("R12: S1 no hizo nada.");
+      } else if (caso === "clic") {
         // S1 da tensión a KT1 (a la conexión: cuenta); al soltar cae y cancela.
         if (!ed.presionarPulsador(x.s1[0]!)) throw new Error("R12: S1 no hizo nada.");
         await c.esperar(300);
         if (!ed.soltarSimulacion()) throw new Error("R12: soltar S1 no hizo nada.");
       } else if (caso === "cuenta" && !ed.presionarPulsador(x.s1[0]!, true)) throw new Error("R12: S1 no hizo nada.");
       while (ed.avisos.enReposoR11) await c.esperar(50);
-      // Quieto: QUIETO_MS seguidos sin que corra nada (zoom, avisos, R11…).
-      let quieto = false;
+      // Quieto: QUIETO_MS seguidos sin que corra nada (zoom, avisos, R11…). Con cuentas corriendo (T59) nunca lo
+      // está: se espera QUIETO_MS y queda null.
+      let quieto: boolean | null = corriendo ? null : false;
       let esperas = 0;
-      while (!quieto && esperas < ESPERAS_QUIETO) {
+      if (corriendo) {
+        await c.esperar(QUIETO_MS);
+        esperas = 1;
+      }
+      while (quieto === false && esperas < ESPERAS_QUIETO) {
         const antes = c.leer();
         await c.esperar(QUIETO_MS);
         esperas++;

@@ -65,6 +65,14 @@ import {
   type Toque,
 } from "../core/sim/motor";
 
+/** La cuenta de un KT (T59): su bobina y los ms que le faltan según la hora. */
+export interface CuentaSesion {
+  readonly comp: string;
+  readonly restante: number;
+}
+
+const SIN_CUENTAS: readonly CuentaSesion[] = [];
+
 /** Una bobina (o relé de fases, o sensor: T52) que espera el Paso (I1b): `entra` o cae. */
 export interface Pendiente {
   readonly etiqueta: string;
@@ -330,6 +338,33 @@ export class SesionSimulacion {
   /** En Pausa (I1a): los clics se aplican y las bobinas esperan. */
   get pausada(): boolean {
     return this._sim.pausada;
+  }
+
+  /** Las cuentas corren (T59): hay reloj y no está en Pausa ni detenida. */
+  get corre(): boolean {
+    return this.inicio !== null && this.reloj !== null;
+  }
+
+  /** El tiempo de la simulación según la hora (T59, ms); congelado, el de la simulación. Solo lee. */
+  get tiempoAhora(): number {
+    return this.tiempoReloj();
+  }
+
+  /**
+   * Las cuentas de los KT (T59): id de la bobina y ms restantes según la hora
+   * (congelados en Pausa); vacío sin cuentas o detenida. Solo lee: no vence nada.
+   */
+  cuentas(): readonly CuentaSesion[] {
+    const s = this._sim;
+    if (s.detenida || s.vencen.length === 0) return SIN_CUENTAS;
+    const kts = temporizadores(s.netlist);
+    const t = this.tiempoReloj();
+    const r: CuentaSesion[] = [];
+    for (let i = 0; i < s.vencen.length; i++) {
+      const v = s.vencen[i]!;
+      if (v >= 0) r.push({ comp: kts[i]!.comp, restante: v - t });
+    }
+    return r;
   }
 
   /** En Pausa un Paso movería algo: bobinas esperando (I1a) o, sin ellas, una cuenta (T57). */

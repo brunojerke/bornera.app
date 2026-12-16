@@ -130,6 +130,7 @@ import { anotarTramos, EscenaEditable, type CableEscena } from "../render/escena
 import type { Renderer } from "../render/renderer";
 import { dibujarCablesArrastre, dibujarCableEnCurso, dibujarCruces, dibujarMarcasCable, type DibujoCableEnCurso } from "../render/cableEnCurso";
 import { dibujarAnillos, dibujarDisparos, dibujarRectangulo, dibujarSeleccion } from "../render/resaltado";
+import { dibujarCuentas } from "../render/cuentas";
 import { dibujarMarcasBornes, dibujarSimbolo } from "../render/simbolo";
 import { esDePortapapeles, type Accion, type AccionPortapapeles } from "./atajos";
 import { armarDibujoPegado, dibujarPegado, type DibujoPegado } from "./dibujoPegar";
@@ -152,6 +153,7 @@ import { estadoDe, indiceEstado, type EstadoComponente, type IndiceEstado } from
 import type { FilaReferencia, Ubicacion } from "../core/model/referencias";
 import type { ReferenciasDocumento } from "../core/model/referenciasDocumento";
 import { Parpadeo, type RelojParpadeo } from "./parpadeo";
+import { RefrescoCuenta, textoCuenta, type FuenteCuenta } from "./cuentaKT";
 import { objetivoEn, radioBorne, type Objetivo } from "./objetivo";
 import type { Herramienta, Resultado } from "./herramientas/tipos";
 
@@ -533,11 +535,34 @@ export class Editor {
   /** Las protecciones con el contorno de lo disparado (I2); en Editar, ninguna. */
   private _disparados: readonly string[] = SIN_DISPAROS;
   private readonly parpadeo = new Parpadeo(() => this.vista?.invalidar());
+  private _relojParpadeo: RelojParpadeo | null = null;
   /** El reloj del parpadeo (I2) y, desde T57, el del tiempo de Simular; sin él (los bancos), el contorno queda fijo y el tiempo no corre. */
-  relojParpadeo: RelojParpadeo | null = null;
+  get relojParpadeo(): RelojParpadeo | null {
+    return this._relojParpadeo;
+  }
+  /** T59: al cambiar de hoja la sesión llega antes que el reloj; con él, la cuenta de esta hoja empieza a refrescarse. */
+  set relojParpadeo(r: RelojParpadeo | null) {
+    this._relojParpadeo = r;
+    if (this._simulacion) this.refrescoCuenta.conectar(r, this.fuenteCuenta);
+  }
   /** Se avisa cuando cambia la simulación: entrar, salir, pulsar o soltar (para la barra de estado). */
   alCambiarSimulacion: (() => void) | null = null;
   private readonly ocultaParpadeo = (id: string) => this.parpadeo.oculta(id);
+  /** La ventana está oculta (T59): la cuenta no pide cuadros. En Node (tests y bancos), nunca. */
+  ventanaOculta: () => boolean = () => typeof document !== "undefined" && document.visibilityState === "hidden";
+  /** Las cuentas de los KT que corren en esta hoja, para el refresco (T59, ajuste 1: las de otra hoja no piden cuadros). */
+  private readonly fuenteCuenta: FuenteCuenta = {
+    restantes: () => {
+      const s = this._simulacion;
+      if (!s || !s.corre || this.ventanaOculta()) return [];
+      const r: number[] = [];
+      for (const c of s.cuentas()) if (this.escena.obtener(c.comp)) r.push(c.restante);
+      return r;
+    },
+    tiempo: () => this._simulacion?.tiempoAhora ?? 0,
+  };
+  /** Un turno para todas las cuentas a la vista (T59): pide un cuadro cuando cambia un texto. */
+  private readonly refrescoCuenta = new RefrescoCuenta(() => this.vista?.invalidar());
   /** Anillos de la selección única (R7, R8 y R11): x, y seguidos, y de qué cambio y selección son. */
   private anillos: { clave: string; puntos: number[] } = { clave: "", puntos: [] };
   /** La nota del último renombrado, con el id del componente; se borra con el próximo cambio o selección. */
@@ -852,9 +877,27 @@ export class Editor {
     this.alCambiarSimulacion?.();
   }
 
-  /** La ventana vuelve a verse (T57, D-T57-1 A): la sesión procesa lo atrasado ya. */
+  /** La ventana vuelve a verse (T57, D-T57-1 A): la sesión procesa lo atrasado ya; la cuenta (T59), al día. */
   despertarSimulacion(): void {
-    this._simulacion?.despertar();
+    const s = this._simulacion;
+    if (!s) return;
+    s.despertar();
+    this.refrescoCuenta.actualizar();
+    if (s.sim.vencen.length > 0) this.vista?.invalidar();
+  }
+
+  /** Las cuentas de esta hoja con su texto (T59), congeladas en Pausa; vacío fuera de Simular. */
+  textosCuenta(): { comp: string; texto: string }[] {
+    const s = this._simulacion;
+    if (!s) return [];
+    const r: { comp: string; texto: string }[] = [];
+    for (const c of s.cuentas()) if (this.escena.obtener(c.comp)) r.push({ comp: c.comp, texto: textoCuenta(c.restante) });
+    return r;
+  }
+
+  /** Hay un turno de refresco de la cuenta programado (T59). */
+  get refrescandoCuenta(): boolean {
+    return this.refrescoCuenta.programado;
   }
 
   /** Toma `sesion` y la dibuja en la escena entera (T33, I-A); `parpadea`: lo que disparó en ella parpadea. */
@@ -866,6 +909,7 @@ export class Editor {
     this.dibujoSim = d;
     this.escena.simulando = true;
     this.invalidarEscenaEntera();
+    this.refrescoCuenta.conectar(this.relojParpadeo, this.fuenteCuenta);
     if (parpadea) this.anotarDisparos(sesion, d.disparados);
     else if (d.disparados.length > 0) {
       this._disparados = d.disparados;
@@ -884,6 +928,7 @@ export class Editor {
     if (!s) return;
     if (sigue) s.alVencer = null;
     else s.terminar();
+    this.refrescoCuenta.cortar();
     this._simulacion = null;
     this.indiceSim = null;
     this.parpadeo.cortar();
@@ -970,6 +1015,11 @@ export class Editor {
     this.dibujoSim = d;
     this.invalidarEstado(cajas);
     this.anotarDisparos(s, d.disparados);
+    // T59: con KT, la cuenta pudo arrancar, cortarse o vencer: el texto cambia en este mismo cuadro.
+    if (s.sim.vencen.length > 0) {
+      this.vista?.invalidar();
+      this.refrescoCuenta.actualizar();
+    }
   }
 
   /**
@@ -2011,6 +2061,8 @@ export class Editor {
    */
   readonly dibujarDinamico = (r: Renderer, info: InfoDinamico): void => {
     if (this._disparados.length > 0 && nivelDetalle(info.escala).bornes) dibujarDisparos(r, info, this.escena, this._disparados, this.ocultaParpadeo);
+    // T59: la cuenta de los KT, como las etiquetas (sin textos con zoom muy alejado).
+    if (this._simulacion && this._simulacion.sim.vencen.length > 0 && nivelDetalle(info.escala).textos) dibujarCuentas(r, info, this.escena, this.textosCuenta());
     const ae = this.arrastre;
     const a = ae && this.seleccionar.arrastre;
     const rc = this.reconexion;

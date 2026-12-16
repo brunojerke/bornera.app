@@ -185,6 +185,10 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
 - **Qué:** B10 da 118–139 ms en la netbook, ×6,2 contra la PC (C4, fase 4). Es informativa, no juzga. Va junto con la entrada de arriba: las dos son el costo de `referencias.reflejar`.
 - **Cuándo:** sin fecha; antes si en la fase 5 se nota al rehacer.
 
+## Recortar el cuadro a la zona que cambia (`capas.ts`)
+- **Qué** (Bruno, 2026-12-16, T59): recortar el cuadro a la zona que cambia. Hoy cada cuadro recompone todo: ~4,4 ms en la PC, así que a 10 Hz son +44 ms/s (R12 de T59, casi todo en el proceso GPU y el renderer). Por eso la cuenta del KT quedó en segundos (D-T59-3 B).
+- **Cuándo:** hace falta antes de las animaciones (neumática, décimas del KT).
+
 ## `tests/bench/correr.mjs` espera 10 min si Vite falla
 - **Qué:** cuando Vite falla al transformar la página del banco, `correr.mjs` espera el límite de 10 min en vez de cortar con el primer error. En un worktree nuevo hace falta `npx svelte-kit sync` antes de medir (T27).
 - **Cuándo:** tarea chica, sin fecha.
