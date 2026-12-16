@@ -28,3 +28,4 @@ Base `f037522`. **Aprobado por Bruno (2026-12-16):** D-C1-1 A, D-C1-2 B, D-C1-3 
 
 ## 5. Avance
 - **Pasos 1 a 3 (2026-12-16):** hechos. Tests 3853, check, `cargo test` y humo 2042/2042. `--brn` contra `f22a8cb`: los 14 iguales. A mano (Bruno): b y d pasan.
+- **Pasos 5 y 6 (2026-12-16):** Node 1.ª: S6n no pasa (6,57/5,42); desglose sin diferencia; repetición (una, OK de Bruno): pasan los 8, ruido con dato en `ideas.md`. Puente X contra `e3a3ac6`, WebView2 y R12 (`-T60` y `-T59`) pasan. Datos y JS por módulo en `bench.md`.

@@ -66,6 +66,12 @@ Lista única (C1 de la fase Temporizadores, 2026-12-16): estas letras son las qu
 - **Causa:** sin investigar; puede ser ruido (los rangos se pisan: B 17,5–20,3, A 18,1–21,6). También cambió `src/editor/dibujoSimulacion.ts`.
 - **Cuándo:** sin fecha (Bruno, 2026-12-14).
 
+## S6n en C1 de Temporizadores: ruido con dato
+- **Qué** (C1, 2026-12-16): en el ABBA de `simular-node` contra `f22a8cb`, la 1.ª corrida dio S6n A 6,57 contra B 5,42 (tope 6,42; +1,15 ms, los 3 procesos de A sobre los 3 de B). La suma de A − B de T55 a T60 era +1,23.
+- **Desglose** (Bruno, B acotado; `bornera-exes/c1-temporizadores/desglose-s6n*.txt`): `entrarSimulacion` con la escena de S6, 3×15 ABBAAB, en partes (R2/R4, netlist, preparar, iteración, cerrar). A − B del total: −0,13 (sola), −0,53 (intercalada con Y, Z y W, B 6,51) y −0,07 (sin marcas). La netlist, la parte más grande, da 0,3 a 0,4 ms menos en A; R2/R4, −0,01 a +0,13. Causa no hallada; sin recorte barato.
+- **Repetición** (una, autorizada por Bruno): pasan los 8; S6n A 6,30 contra B 6,97 (tope 7,97). El 3.º proceso de B, lento en todo (S6n 9,44, Y2 13,29). Queda como ruido con dato.
+- **Corre aunque no haya KT ni motor en falta:** `validaciones.ts:329-340` y `:375` (`claseDe`, `conmutadosKT`, `r2Bobina`); `netlist.ts:546` (`ktDeCarga`); `motor.ts:564-570` (`kts`, `ktDe` en `preparar`), `:1834` y `:1859` (`vencenFalta` por motor); `motor.ts:1689-1704` (la vuelta por los motores en cada estado estable). Medido, menos de 0,15 ms en total.
+
 ## S8: un pico aislado en la netbook (C2 de la 6c)
 - **Qué:** en la caliente 2, S8 dio un máx. de 71,8 ms (tope 50, admitido 55). Las otras dos, 32,4 y 32,0, y las frías, 33,0 / 34,3 / 34,2. Las medianas de 20 clics son iguales en las tres (28,3 / 28,7 / 29,4): un solo clic lento. Datos en `docs/bench.md` (C2 de la 6c).
 - **Causa:** sin investigar. Uno aislado se informa; si vuelve a aparecer en otra medición, investigarlo.
