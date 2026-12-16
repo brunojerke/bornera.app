@@ -160,6 +160,14 @@ export function textoContacto(f: FilaReferencia, desde: number = f.ubicacion.hoj
 /** Un contacto sin bobina con su etiqueta en ninguna hoja, o sin etiqueta (I4b2). */
 export const SIN_BOBINA = "Sin bobina";
 
+/** Bajo el tiempo de un 15-16-18 (T58, D-T58-1 A): el tiempo es de la bobina. */
+export const NOTA_TIEMPO_CONTACTO = "Se cambia en la bobina.";
+
+/** El tiempo de un KT como se ve (T58): con coma decimal («2.5» → «2,5»); sin una única bobina KT, «—». */
+export function textoTiempoVisible(texto: string | null): string {
+  return texto === null ? "—" : texto.replace(".", ",");
+}
+
 /**
  * Dónde está la bobina de un contacto (I4b2, D-I4b-3 A), como en las
  * referencias: «(10, 11)» en la misma hoja, «(2: 10, 11)» en otra.

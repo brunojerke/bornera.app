@@ -783,6 +783,37 @@ export class CambiarEtiqueta implements Comando {
 }
 
 /**
+ * Cambia un parámetro de un componente (T58: el tiempo del KT). El valor
+ * llega ya validado por quien lo arma. Los `params` se reemplazan por un
+ * objeto nuevo (el componente es dueño de los suyos) y deshacer devuelve el
+ * anterior tal cual, con la clave ausente si no estaba.
+ */
+export class CambiarParametro implements Comando {
+  private anterior: Record<string, string> | null = null;
+
+  constructor(
+    private readonly id: string,
+    private readonly clave: string,
+    private readonly valor: string,
+  ) {}
+
+  aplicar(doc: Documento): Cambio {
+    const c = buscarComponente(doc, this.id);
+    if (!c) throw new Error(`No existe el componente "${this.id}".`);
+    this.anterior = c.params;
+    c.params = { ...c.params, [this.clave]: this.valor };
+    return soloComponentes([this.id]);
+  }
+
+  deshacer(doc: Documento): Cambio {
+    const c = buscarComponente(doc, this.id);
+    if (this.anterior === null || !c) throw new Error("No se puede deshacer un comando que no se aplicó.");
+    c.params = this.anterior;
+    return soloComponentes([this.id]);
+  }
+}
+
+/**
  * Cambia varias etiquetas de una vez (T17): "Etiquetar los vacíos" y el
  * renombrado de una bobina con sus contactos. Un solo paso de deshacer y una
  * sola pasada por el documento en cada `aplicar` y `deshacer`: un `Grupo` de

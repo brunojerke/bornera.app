@@ -21,6 +21,30 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - **Escena oficial nueva desde `codosBanco` (2026-11-22).** La escena con cables (2000 + 3030) se tiende entera como W: 0 conexiones aparentes (antes 10 250) y ningún cable entra por el cuerpo (antes 1670). La usan B1–B14, B16, F1–F3 y S5, `npm run bench` (escenarios con cables), F1 de T23 y los `*-node.mjs`. **Un ABBA de un commit desde este contra uno anterior no compara la misma escena: se juzga con el criterio J-A** (`docs/plan-codosBanco.md`): B15 y S1–S4 con la regla de siempre (son el control); las filas con la escena, solo por su tope en A, y A − B informa.
 - **Desde T48 (2026-12-07), la carga previa va igualada por defecto en `probar-webview2.mjs`.** La 1.ª corrida (la fría) corre el ítem de B en los dos exes, y antes de cada corrida se fuerza la GC (2× `HeapProfiler.collectGarbage` y 1 s de espera). Se informa el heap usado antes de cada corrida. Un ABBA igualado no se compara con las filas de antes de T48: para eso hace falta `--sin-igualar`, que repite lo de antes. Con el mismo ítem en A y en B solo agrega la GC. Las filas mantienen nombre y sentido (`docs/plan-T48.md`).
 
+## Tiempo del KT en Propiedades (Temporizadores, T58) — 2026-12-16
+
+**Criterio escrito antes de medir** (`docs/plan-T58.md`, §6; el mismo de T57): `node tests/bench/simular-node.mjs --base=<worktree de 1e5e5d1>`, 3 procesos por lado en orden ABBAAB, 15 vueltas medidas (+5 sin medir), misma sesión. Por ítem (S6n–W2 y X1–X4), mediana de A ≤ B + máx(1 ms, 10 %); si uno no pasa, frena. JS estable: freno +1,5 KB. PC. Salida completa en `bornera-exes/t58/`.
+
+**Resultado: pasan los 12.** `src/core` suma solo `CambiarParametro` y `textoTiempo`: el motor no cambió. El script juzga S6n–W2; X1–X4 los informa y la regla se aplica a mano, como en T57.
+
+| Ítem | A (por proceso) | B (por proceso) | Tope | |
+|---|---:|---:|---:|---|
+| S6n | 5,93 (5,93 \| 5,93 \| 5,78) | 6,27 (6,34 \| 7,01 \| 5,91) | 7,27 | pasa |
+| S8n | 8,39 (8,56 \| 8,18 \| 8,72) | 8,40 (8,24 \| 8,50 \| 8,40) | 9,40 | pasa |
+| Y1 | 8,90 (9,08 \| 8,90 \| 8,83) | 8,51 (8,43 \| 8,51 \| 9,16) | 9,51 | pasa |
+| Y2 | 8,99 (9,08 \| 8,54 \| 8,89) | 8,65 (8,80 \| 8,68 \| 8,58) | 9,65 | pasa |
+| Z1 | 11,16 (11,53 \| 11,11 \| 11,16) | 11,38 (11,22 \| 11,65 \| 11,38) | 12,52 | pasa |
+| Z2 | 15,81 (16,12 \| 15,40 \| 16,03) | 15,34 (15,52 \| 14,67 \| 15,34) | 16,87 | pasa |
+| W1 | 3,60 (3,82 \| 3,38 \| 3,60) | 3,23 (3,18 \| 3,23 \| 3,28) | 4,23 | pasa |
+| W2 | 6,08 (6,08 \| 5,93 \| 6,08) | 6,04 (6,02 \| 6,14 \| 6,04) | 7,04 | pasa |
+| X1 entrar | 5,40 (5,53 \| 5,50 \| 5,24) | 5,82 (5,89 \| 5,97 \| 5,47) | 6,82 | pasa |
+| X2 apretar los 200 S1 | 10,07 (10,17 \| 9,98 \| 9,89) | 10,07 (10,08 \| 9,86 \| 10,07) | 11,07 | pasa |
+| X3 vencer 100 a la vez | 3,09 (3,65 \| 3,01 \| 2,99) | 3,00 (3,00 \| 2,98 \| 3,00) | 4,00 | pasa |
+| X4 soltar y vencer los otros 100 | 12,50 (13,14 \| 12,42 \| 12,43) | 12,43 (12,62 \| 12,42 \| 12,38) | 13,67 | pasa |
+
+- **Tamaño (estable):** JS del build 683 236 → 686 797 bytes (+3561; gzip por archivo, nivel 9: 222 873 → 223 792, +919). `nodes/2` (Ventana, con el panel) +2373 y el trozo del editor +1192. El JS de arranque no cambia (86 112 → 86 108). **Freno +1,5 KB superado por 2061 B, aceptado por Bruno (2026-12-16, opción A).** La fase suma ~+12,5 KB desde T55 (+3301, +2317, +3335, +3561): revisar en C1.
+- **Cronómetro a mano** (Bruno, `tauri dev`, KT de 2 s): 2,2 / 2,1 / 2,04 s, dentro de ±0,3 s.
+
 ## Reloj en la app (Temporizadores, T57) — 2026-12-15
 
 **Criterio escrito antes de medir** (`docs/plan-T57.md`, §4): `node tests/bench/simular-node.mjs --base=<worktree de e3a3ac6>`, 3 procesos por lado en orden ABBAAB, 15 vueltas medidas (+5 sin medir), misma sesión. Por ítem (S6n–W2 y, desde T57, X1–X4), mediana de A ≤ B + máx(1 ms, 10 %); si uno no pasa, frena. R12-0 en la PC decide; el caso con una cuenta informa. PC. Salida completa en `bornera-exes/t57/`.
@@ -46,7 +70,7 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - **R12 con una cuenta** (`-Cuenta -Ventanas 6`, ajuste 4, informa): X de 1 con KT1 de 60 s y S1 fijado. 7 ventanas de 10 s: **1 cuadro y 1 turno**, los dos en la ventana 4 (la del vencimiento; 8,02 ms/s); el resto 0/0.
 - **Peor caso de ponerse al día** (ajuste 1, Node, PC, reloj real con un salto): intermitente de 2 KT a 0,1 s. Con 10 min de atraso (6000 vencimientos): 1 turno de 14–26 ms (todo junto con `avanzar`, 12–21 ms), mismo estado, un aviso. Con 1 h (36 000): 2–3 turnos, máx. 50,1 ms, 80–109 ms en total (todo junto 73–79). Netbook ~5,5× (K de C4, sin medir): 10 min ≈ 2 turnos.
 - **Humos del reloj, tolerancia de la cuenta** (Bruno, 2026-12-16): `t55-kt` y `t57-reloj`, exacta (`vencen = tiempo + T`): la cuenta empieza al apretar y el estado se lee antes de otra operación (en `t57`, entre el apretar y el soltar). `t56-reloj`, ±2 ms: la cuenta empieza al soltar y el aviso de soltar de la captura del puntero (`lostpointercapture`), que es otra operación, corre el tiempo después (1 ms en las corridas). El estado y el contacto dibujado se leen en una sola llamada: con dos, un vencimiento podía caer en el medio (falló así en una vuelta en frío). 5 vueltas seguidas de los tres: 51 de 51.
-- **Tamaño (estable):** JS del build 679 897 → 683 232 bytes (+3335; gzip por archivo, nivel 9: 221 955 → 222 870, +915). Trozo del editor y el motor +2938, `nodes/2` (Ventana) +176 y «Medir reposo (R12)» +221 (caso cuenta). **Aviso de +2 KB superado por 1335 B.**
+- **Tamaño (estable):** JS del build 679 897 → 683 232 bytes (+3335; gzip por archivo, nivel 9: 221 955 → 222 870, +915). Trozo del editor y el motor +2938, `nodes/2` (Ventana) +176 y «Medir reposo (R12)» +221 (caso cuenta). **Aviso de +2 KB superado por 1335 B; aceptado por Bruno (2026-12-16).**
 
 ## Reloj en el motor, en Node (Temporizadores, T56) — 2026-12-15
 

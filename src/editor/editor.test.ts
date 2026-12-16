@@ -406,6 +406,8 @@ describe("Editor: selección", () => {
         // No es un contacto (I4b2): sin bobina que mostrar.
         bobinas: null,
         hoja: 0,
+        // No es un KT (T58): sin tiempo.
+        tiempo: null,
       },
       varios: null,
     });

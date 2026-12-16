@@ -34,6 +34,11 @@
   // bobina»; dos si está repetida) y Estado en Simular
   // (solo lectura; lo calcula el lienzo una vez por cuadro y solo con el
   // panel desplegado). Parámetros, para la 6c, queda oculta (D-I3-1 A).
+  //
+  // Tiempo del KT (T58, docs/plan-T58.md): en la bobina, un campo «Tiempo (s)»
+  // con su propio borrador (coma o punto; fuera de 0,1 a 3600 s no se aplica:
+  // Enter avisa y sigue, salir vuelve); en el 15-16-18, el de su bobina, solo
+  // para ver. Se muestra con coma; el `.brn` lo guarda con punto.
   import PanelRightClose from "@lucide/svelte/icons/panel-right-close";
   import PanelRightOpen from "@lucide/svelte/icons/panel-right-open";
   import MousePointer2 from "@lucide/svelte/icons/mouse-pointer-2";
@@ -44,7 +49,7 @@
   import { SIN_SELECCION, type Editor, type ResumenSeleccion } from "../editor/editor";
   import type { Accion } from "../editor/atajos";
   import { normalizarEtiqueta } from "../core/model/etiquetas";
-  import { EdicionEtiqueta } from "./edicionEtiqueta";
+  import { EdicionCampo, EdicionEtiqueta, REGLAS_TIEMPO } from "./edicionEtiqueta";
   import {
     ETIQUETAR_VACIOS,
     NOTA_RED,
@@ -61,6 +66,8 @@
     SIN_CONTACTOS,
     SIN_BOBINA,
     textoBobina,
+    textoTiempoVisible,
+    NOTA_TIEMPO_CONTACTO,
   } from "./propiedades";
   import type { EstadoComponente } from "../editor/estadoComponente";
   import type { Aviso } from "../core/model/validaciones";
@@ -107,6 +114,83 @@
     return edicion.activa && u !== null && normalizarEtiqueta(texto) !== normalizarEtiqueta(u.etiqueta);
   });
 
+  // Tiempo del KT (T58).
+  const edicionTiempo = new EdicionCampo(REGLAS_TIEMPO);
+  let campoTiempo = $state<HTMLInputElement | null>(null);
+  let textoTiempo = $state("");
+  let versionTiempo = $state(0);
+  const errorTiempo = $derived.by(() => {
+    void versionTiempo;
+    return edicionTiempo.error;
+  });
+  /** Lo que muestra el campo sin editar: el tiempo confirmado, con coma. */
+  const tiempoBase = () => textoTiempoVisible(seleccion.unico?.tiempo?.texto ?? null);
+
+  function confirmarTiempo() {
+    if (edicionTiempo.activa) {
+      edicionTiempo.confirmar("salir");
+      versionTiempo++;
+      textoTiempo = tiempoBase();
+    }
+    if (campoTiempo && document.activeElement === campoTiempo) campoTiempo.blur();
+  }
+
+  $effect(() => {
+    const u = seleccion.unico;
+    untrack(() => {
+      const base = tiempoBase();
+      if (edicionTiempo.activa && u?.id === edicionTiempo.id) {
+        edicionTiempo.actualizarBase(u.id, base);
+        textoTiempo = edicionTiempo.texto ?? "";
+      } else {
+        if (edicionTiempo.activa) edicionTiempo.confirmar("salir");
+        textoTiempo = base;
+        // El campo sigue con el foco en otro KT (como la etiqueta): se edita ese.
+        if (u?.tiempo?.enBobina && campoTiempo && document.activeElement === campoTiempo && !soloLectura && editor) {
+          edicionTiempo.empezar(editor, u.id, base);
+        }
+      }
+      versionTiempo++;
+    });
+  });
+
+  function alEnfocarTiempo() {
+    const u = seleccion.unico;
+    if (!u?.tiempo?.enBobina || !editor || soloLectura) return;
+    textoTiempo = tiempoBase();
+    edicionTiempo.empezar(editor, u.id, textoTiempo);
+    versionTiempo++;
+  }
+
+  function alEscribirTiempo(e: Event & { currentTarget: HTMLInputElement }) {
+    textoTiempo = e.currentTarget.value;
+    edicionTiempo.escribir(textoTiempo);
+    versionTiempo++;
+  }
+
+  function alTeclaTiempo(e: KeyboardEvent & { currentTarget: HTMLInputElement }) {
+    if (e.key !== "Enter" && e.key !== "Escape") return;
+    e.preventDefault();
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      edicionTiempo.cancelar();
+    } else if (edicionTiempo.confirmar("enter") === "error") {
+      versionTiempo++;
+      return; // con error se sigue editando
+    }
+    versionTiempo++;
+    textoTiempo = tiempoBase();
+    e.currentTarget.value = textoTiempo;
+    e.currentTarget.blur();
+  }
+
+  function alSalirTiempo() {
+    if (!edicionTiempo.activa) return;
+    edicionTiempo.confirmar("salir");
+    versionTiempo++;
+    textoTiempo = tiempoBase();
+  }
+
   function alternar(valor: boolean) {
     confirmar();
     abierto = valor;
@@ -119,6 +203,7 @@
    * de modo o de escena. Se puede llamar de más: confirma una sola vez.
    */
   export function confirmar() {
+    confirmarTiempo();
     if (edicion.activa) {
       edicion.confirmar("salir");
       version++;
@@ -313,6 +398,35 @@
           <span class="valor">{c.espejado ? "Sí" : "No"}</span>
           {@render botonEspejar()}
         </div>
+        {#if c.tiempo?.enBobina}
+          <label class="rotulo" for="prop-tiempo">Tiempo (s)</label>
+          <input
+            id="prop-tiempo"
+            bind:this={campoTiempo}
+            class="campo"
+            class:invalido={errorTiempo}
+            type="text"
+            inputmode="decimal"
+            value={textoTiempo}
+            disabled={soloLectura}
+            aria-invalid={errorTiempo ? "true" : "false"}
+            autocomplete="off"
+            spellcheck="false"
+            onfocus={alEnfocarTiempo}
+            oninput={alEscribirTiempo}
+            onkeydown={alTeclaTiempo}
+            onblur={alSalirTiempo}
+          />
+          {#if errorTiempo}
+            <p class="error" role="alert">{errorTiempo}</p>
+          {/if}
+        {:else if c.tiempo}
+          <div class="fila">
+            <span class="rotulo">Tiempo (s)</span>
+            <span class="valor" id="prop-tiempo-contacto">{textoTiempoVisible(c.tiempo.texto)}</span>
+          </div>
+          <p class="nota">{NOTA_TIEMPO_CONTACTO}</p>
+        {/if}
         {#if soloLectura}
           <p class="nota">Solo lectura en Simular</p>
         {/if}

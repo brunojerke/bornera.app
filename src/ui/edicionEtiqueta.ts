@@ -10,14 +10,49 @@
 //   después blur, Esc y después blur) no hace nada. Un paso como mucho.
 // - Si el texto es igual al de base, no se normaliza, no se valida y no hay
 //   paso: un "k1" de un .brn queda tal cual por enfocar y salir.
+// - Desde T58, el mismo borrador edita el tiempo del KT (`EdicionCampo` con
+//   `REGLAS_TIEMPO`): cambian la validación, la forma guardada y a qué se aplica.
 
 import { normalizarEtiqueta, validarEtiqueta } from "../core/model/etiquetas";
+import { leerTiempo, textoTiempo } from "../core/symbols";
 
 /** A quién se le aplica la etiqueta confirmada (el Editor). */
 export interface DestinoEtiqueta {
   /** Devuelve true si hubo un paso nuevo. */
   cambiarEtiqueta(id: string, etiqueta: string): boolean;
 }
+
+/** A quién se le aplica un parámetro confirmado (el Editor, T58). */
+export interface DestinoParametro {
+  /** Devuelve true si hubo un paso nuevo. */
+  cambiarParametro(id: string, clave: string, valor: string): boolean;
+}
+
+/** Lo que cambia de un campo a otro (T58). */
+export interface ReglasCampo<D> {
+  /** El error de lo escrito, o null si vale. */
+  validar(texto: string, esFuente: boolean): string | null;
+  /** Lo escrito (válido) como se guarda. */
+  normalizar(texto: string): string;
+  /** Lo aplica; true si hubo un paso nuevo. */
+  aplicar(destino: D, id: string, valor: string): boolean;
+}
+
+export const REGLAS_ETIQUETA: ReglasCampo<DestinoEtiqueta> = {
+  validar: validarEtiqueta,
+  normalizar: normalizarEtiqueta,
+  aplicar: (d, id, v) => d.cambiarEtiqueta(id, v),
+};
+
+/** El error de un tiempo fuera de 0,1 a 3600 s o que no se lee (D-T58-2 A). */
+export const ERROR_TIEMPO = "Va de 0,1 a 3600 s.";
+
+/** El tiempo del KT (T58): coma o punto, se guarda con punto en ms enteros (`leerTiempo`). */
+export const REGLAS_TIEMPO: ReglasCampo<DestinoParametro> = {
+  validar: (t) => (leerTiempo(t) === null ? ERROR_TIEMPO : null),
+  normalizar: (t) => textoTiempo(leerTiempo(t)!),
+  aplicar: (d, id, v) => d.cambiarParametro(id, "tiempo", v),
+};
 
 /**
  * Cómo terminó `confirmar`:
@@ -32,19 +67,21 @@ export type FinEdicion = "nada" | "aplicado" | "sinCambios" | "error" | "reverti
 /** Cómo se confirma: Enter deja seguir editando si hay error; salir (blur, clic en el lienzo, F5, escena) no. */
 export type ModoConfirmar = "enter" | "salir";
 
-interface Sesion {
-  destino: DestinoEtiqueta;
+interface Sesion<D> {
+  destino: D;
   id: string;
   base: string;
   texto: string;
   esFuente: boolean;
 }
 
-export class EdicionEtiqueta {
-  private sesion: Sesion | null = null;
+export class EdicionCampo<D> {
+  private sesion: Sesion<D> | null = null;
+
+  constructor(private readonly reglas: ReglasCampo<D>) {}
 
   /** Empieza a editar (el campo tomó el foco). Si había otra edición, se descarta. */
-  empezar(destino: DestinoEtiqueta, id: string, base: string, esFuente: boolean): void {
+  empezar(destino: D, id: string, base: string, esFuente = false): void {
     this.sesion = { destino, id, base, texto: base, esFuente };
   }
 
@@ -57,7 +94,7 @@ export class EdicionEtiqueta {
     return this.sesion?.id ?? null;
   }
 
-  get destino(): DestinoEtiqueta | null {
+  get destino(): D | null {
     return this.sesion?.destino ?? null;
   }
 
@@ -86,7 +123,7 @@ export class EdicionEtiqueta {
   get error(): string | null {
     const s = this.sesion;
     if (!s || s.texto === s.base) return null;
-    return validarEtiqueta(s.texto, s.esFuente);
+    return this.reglas.validar(s.texto, s.esFuente);
   }
 
   /**
@@ -120,15 +157,15 @@ export class EdicionEtiqueta {
       this.sesion = null;
       return "sinCambios";
     }
-    if (validarEtiqueta(s.texto, s.esFuente)) {
+    if (this.reglas.validar(s.texto, s.esFuente)) {
       if (modo === "enter") return "error";
       this.sesion = null;
       return "revertido";
     }
     this.sesion = null;
-    const etiqueta = normalizarEtiqueta(s.texto);
-    if (etiqueta === s.base) return "sinCambios";
-    return s.destino.cambiarEtiqueta(s.id, etiqueta) ? "aplicado" : "sinCambios";
+    const valor = this.reglas.normalizar(s.texto);
+    if (valor === s.base) return "sinCambios";
+    return this.reglas.aplicar(s.destino, s.id, valor) ? "aplicado" : "sinCambios";
   }
 
   /** Esc: descarta lo escrito sin paso. Devuelve true si había una edición. */
@@ -136,5 +173,12 @@ export class EdicionEtiqueta {
     const habia = this.sesion !== null;
     this.sesion = null;
     return habia;
+  }
+}
+
+/** El borrador de la etiqueta. */
+export class EdicionEtiqueta extends EdicionCampo<DestinoEtiqueta> {
+  constructor() {
+    super(REGLAS_ETIQUETA);
   }
 }

@@ -391,6 +391,11 @@ export function leerTiempo(texto: string): number | null {
   return ms >= TIEMPO_MIN_MS && ms <= TIEMPO_MAX_MS ? ms : null;
 }
 
+/** Cómo se guarda en el `.brn` un tiempo de `leerTiempo` (T58): segundos con punto, sin ceros de más (1235 → «1.235»). */
+export function textoTiempo(ms: number): string {
+  return String(ms / 1000);
+}
+
 /** El tiempo de colocar en ms (5000): el del KT sin `tiempo` o con uno que no vale (T56, D-T56-1 A). */
 export const TIEMPO_INICIAL_MS = 5000;
 

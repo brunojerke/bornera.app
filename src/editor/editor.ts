@@ -88,7 +88,7 @@
 // la capa dinámica y no invalida mosaicos.
 
 import { hayCablesEn, indexarHoja, puntoSobreRecorrido, recorridoCable, type IndiceHoja } from "../core/model/cables";
-import { Borrar, CambiarExtremo, Espejar, Grupo, Mover, RenumerarTodo, Rotar, type Cambio, type Comando } from "../core/model/comandos";
+import { Borrar, CambiarExtremo, CambiarParametro, Espejar, Grupo, Mover, RenumerarTodo, Rotar, type Cambio, type Comando } from "../core/model/comandos";
 import { planearReconexion, type DestinoExtremo, type LadoCable, type ResultadoReconexion } from "../core/model/reconectar";
 import {
   enMinuscula,
@@ -120,7 +120,7 @@ import { normalizarEtiqueta } from "../core/model/etiquetas";
 import type { MotivoSinArrastre } from "../core/model/etiquetado";
 import { Historial, type MarcaGuardado, type OpcionesHistorial } from "../core/model/historial";
 import { problemasPegado, recortar, recorteVacio, type Recorte } from "../core/model/portapapeles";
-import { bornesColocados, buscarSimbolo, esBobina, nombraRed, sigueABobina, zonaDeClic, type DefinicionSimbolo } from "../core/symbols";
+import { bornesColocados, buscarSimbolo, esBobina, nombraRed, sigueABobina, TIEMPO_INICIAL, zonaDeClic, type DefinicionSimbolo } from "../core/symbols";
 import type { Toque } from "../core/sim/motor";
 import type { Caja } from "../render/camara";
 import type { InfoDinamico } from "../render/capas";
@@ -245,12 +245,22 @@ export interface ResumenSeleccion {
     bobinas: readonly Ubicacion[] | null;
     /** El índice de la hoja del editor (desde 0): las ubicaciones de otra hoja llevan su número. */
     hoja: number;
+    /** En una bobina KT o su 15-16-18 (T58), el tiempo; en lo demás, null. */
+    tiempo: ResumenTiempo | null;
   } | null;
   /**
    * Con varios: la etiqueta y la rotación de los componentes, si todos tienen
    * la misma; null si son distintas o no hay componentes.
    */
   varios: { etiqueta: string | null; rot: number | null } | null;
+}
+
+/** El tiempo de un KT para el panel (T58). */
+export interface ResumenTiempo {
+  /** Como está en el `.brn` («2.5»); null en un contacto sin una única bobina KT. */
+  texto: string | null;
+  /** Se edita acá (la bobina); en el contacto, solo se muestra (D-T58-1 A). */
+  enBobina: boolean;
 }
 
 /**
@@ -757,6 +767,7 @@ export class Editor {
         contactos: esBobina(def) ? (this.referencias.filas(c.id) ?? SIN_FILAS) : null,
         bobinas: sigueABobina(def) ? this.referencias.bobinasDe(c.etiqueta) : null,
         hoja: this.referencias.indice,
+        tiempo: this.tiempoResumen(c, def),
       },
     };
   }
@@ -1108,6 +1119,46 @@ export class Editor {
       this.notaPendiente = null;
     }
     return true;
+  }
+
+  /**
+   * Cambia un parámetro de un componente de la hoja con un `CambiarParametro`
+   * (T58: el tiempo del KT), un paso de deshacer. El valor llega validado.
+   * No hace nada (y devuelve false) en Simular, en medio de un gesto, si el
+   * componente ya no está en la hoja o si el valor es el mismo.
+   */
+  cambiarParametro(id: string, clave: string, valor: string): boolean {
+    if (this.enGesto || this._simulacion) return false;
+    const c = this.componentesHoja().find((k) => k.id === id);
+    if (!c || c.params[clave] === valor) return false;
+    this.ejecutar(new CambiarParametro(id, clave, valor));
+    return true;
+  }
+
+  /**
+   * El tiempo que muestra el panel (T58, D-T58-1 A): en una bobina KT, el
+   * suyo; en un contacto que sigue a una bobina, el de la única bobina KT con
+   * su etiqueta, en cualquier hoja (sin ella, repetida o de otro tipo: null).
+   * Sin `tiempo` escrito, el de colocar, que es con el que simula.
+   */
+  private tiempoResumen(c: Componente, def: DefinicionSimbolo): ResumenTiempo | null {
+    if (esBobina(def)) return def.temporizador === undefined ? null : { texto: c.params["tiempo"] ?? TIEMPO_INICIAL, enBobina: true };
+    if (!sigueABobina(def) || def.temporizador === undefined) return null;
+    const e = normalizarEtiqueta(c.etiqueta);
+    let bobina: Componente | null = null;
+    let n = 0;
+    if (e !== "") {
+      for (const hoja of this.documento.hojas) {
+        for (const k of hoja.componentes) {
+          if (normalizarEtiqueta(k.etiqueta) !== e) continue;
+          const d = buscarSimbolo(k.tipo);
+          if (!esBobina(d)) continue;
+          n++;
+          bobina = d!.temporizador === undefined ? null : k;
+        }
+      }
+    }
+    return { texto: n === 1 && bobina ? (bobina.params["tiempo"] ?? TIEMPO_INICIAL) : null, enBobina: false };
   }
 
   /**

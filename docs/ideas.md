@@ -144,6 +144,7 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
 - **No son eléctricos:** no tienen bornes, no unen redes ni entran en la netlist ni en la simulación.
 - **Formato:** cambia el `.brn` (elementos nuevos en la hoja); se planea la versión del formato y qué hace una versión vieja al abrirlo.
 - **Cuándo:** después de Temporizadores y antes de Fluídica.
+- **Suma (Bruno, 2026-12-16, T58, D-T58-3 A):** mostrar el tiempo junto al KT en el lienzo («5 s»). En T58 el tiempo se ve y se cambia solo en Propiedades.
 
 ## Fluídica (fase propia)
 - **Qué** (Bruno, 2026-12-03): neumática y electroneumática. Tubos como dominio aparte de los cables (aire sí o no por vía). Símbolos ISO 1219: cilindro de simple y doble efecto, válvulas 3/2 y 5/2, fuente de aire, escape, regulador. El vástago tarda en moverse, así que necesita el reloj de Temporizadores. Acople con lo que ya existe: la bobina de la EV mueve la válvula y el vástago acciona el final de carrera (ver «Finales de carrera»).

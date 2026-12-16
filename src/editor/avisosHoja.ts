@@ -117,19 +117,21 @@ export interface OpcionesR11 {
 
 /**
  * Lo que cuenta de un componente para las reglas de etiqueta: tipo y
- * etiqueta. Con lo que sale de ellos (el símbolo y la etiqueta normalizada),
- * que se calcula solo cuando cambian.
+ * etiqueta, y desde T58 el tiempo del KT (R2 de un tiempo que no vale). Con lo
+ * que sale de ellos (el símbolo y la etiqueta normalizada), que se calcula
+ * solo cuando cambian.
  */
 interface DatosComp {
   tipo: string;
   etiqueta: string;
+  tiempo: string | undefined;
   def: DefinicionSimbolo | undefined;
   /** Etiqueta normalizada. */
   e: string;
 }
 
 function datosComp(c: Componente): DatosComp {
-  return { tipo: c.tipo, etiqueta: c.etiqueta, def: buscarSimbolo(c.tipo), e: normalizarEtiqueta(c.etiqueta) };
+  return { tipo: c.tipo, etiqueta: c.etiqueta, tiempo: c.params["tiempo"], def: buscarSimbolo(c.tipo), e: normalizarEtiqueta(c.etiqueta) };
 }
 
 /**
@@ -662,6 +664,7 @@ export class AvisosHoja {
           n.etiqueta = c.etiqueta;
           n.e = normalizarEtiqueta(c.etiqueta);
         }
+        n.tiempo = c.params["tiempo"];
       }
       this.ponerEnGrupo(id, n);
       this.ponerFase(id, n);
@@ -788,9 +791,9 @@ export class AvisosHoja {
     return resolverHoja(this.doc, this.hoja);
   }
 
-  /** Mismo tipo y misma etiqueta que en el último cálculo. */
+  /** Mismo tipo, etiqueta y tiempo (T58) que en el último cálculo. */
   private mismoComponente(g: DatosComp, c: Componente): boolean {
-    return g.tipo === c.tipo && g.etiqueta === c.etiqueta;
+    return g.tipo === c.tipo && g.etiqueta === c.etiqueta && g.tiempo === c.params["tiempo"];
   }
 
   /** Los dos extremos llegan a lo mismo que en el último cálculo. */
