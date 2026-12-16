@@ -49,9 +49,10 @@ export default async function (p, comprobar) {
     p.evaluar(`(async () => { const { Borrar } = await import("/src/core/model/comandos.ts"); const h = bornera.editor.documento.hojas[0];
       const ids = [...h.componentes.map((c) => c.id), ...h.cables.map((w) => w.id)];
       if (ids.length > 0) bornera.editor.ejecutar(new Borrar(ids)); })()`);
-  const estadoSim = () =>
-    p.evaluar(`(() => { const s = bornera.simulacion()?.sim; if (!s) return null;
-      return { detenida: s.detenida?.tipo ?? null, avisos: s.avisos.length, pulsados: [...s.pulsados],
+  /** El estado de la simulación y, con `contacto`, si se dibuja accionado: en la misma llamada (sin carrera con un vencimiento). */
+  const estadoSim = (contacto = null) =>
+    p.evaluar(`(() => { const s = bornera.simulacion()?.sim; if (!s) return null; const contacto = ${JSON.stringify(contacto)};
+      return { contacto: contacto ? bornera.editor.escena.obtener(contacto)?.accionado === true : null, detenida: s.detenida?.tipo ?? null, avisos: s.avisos.length, pulsados: [...s.pulsados],
         tension: s.netlist.bobinas.filter((_, g) => s.tension[g]).map((b) => b.etiqueta),
         encendidas: s.netlist.cargas.flatMap((k, i) => (s.encendidas[i] ? [k.comp] : [])), tiempo: s.tiempo, vencen: [...s.vencen] }; })()`);
   const accionado = (id) => p.evaluar(`bornera.editor.escena.obtener("${id}")?.accionado === true`);
@@ -125,15 +126,16 @@ export default async function (p, comprobar) {
     await p.mouse("mousePressed", q.x, q.y);
     await esperar(40);
     await reposo();
-    const e3 = await estadoSim();
-    comprobar("mantenido: KT1 con tensión y contando 0,5 s, H1 sigue encendida y H2 apagada", e3?.tension.includes("KT1") && e3.encendidas.includes(ids.h1) && !e3.encendidas.includes(ids.h2) && e3.avisos === 0 && e3.vencen[0] > e3.tiempo && e3.vencen[0] <= e3.tiempo + 500, JSON.stringify(e3));
-    comprobar("el 15-16-18 sin accionar mientras cuenta", !(await accionado(ids.c)));
+    const e3 = await estadoSim(ids.c);
+    // Exacto: la cuenta empezó al apretar y desde ahí no corrió ninguna operación.
+    comprobar("mantenido: KT1 con tensión y contando 0,5 s (exacto), H1 sigue encendida y H2 apagada", e3?.tension.includes("KT1") && e3.encendidas.includes(ids.h1) && !e3.encendidas.includes(ids.h2) && e3.avisos === 0 && e3.vencen[0] === e3.tiempo + 500, JSON.stringify(e3));
+    comprobar("el 15-16-18 sin accionar mientras cuenta (en la misma lectura)", e3?.contacto === false, JSON.stringify(e3));
     await p.captura("t55-contando");
     await esperar(700);
     await reposo();
-    const e3b = await estadoSim();
+    const e3b = await estadoSim(ids.c);
     comprobar("0,7 s después venció (T57): H2 encendida, H1 apagada, sin cuenta", e3b?.tension.includes("KT1") && e3b.encendidas.includes(ids.h2) && !e3b.encendidas.includes(ids.h1) && JSON.stringify(e3b.vencen) === "[-1]" && e3b.tiempo >= 500, JSON.stringify(e3b));
-    comprobar("el 15-16-18 accionado al vencer", await accionado(ids.c));
+    comprobar("el 15-16-18 accionado al vencer (en la misma lectura)", e3b?.contacto === true, JSON.stringify(e3b));
 
     // ── 4. Soltar: vuelve ──
     await p.mouse("mouseReleased", q.x, q.y);

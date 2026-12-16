@@ -50,9 +50,10 @@ export default async function (p, comprobar) {
     p.evaluar(`(async () => { const { Borrar } = await import("/src/core/model/comandos.ts"); const h = bornera.editor.documento.hojas[0];
       const ids = [...h.componentes.map((c) => c.id), ...h.cables.map((w) => w.id)];
       if (ids.length > 0) bornera.editor.ejecutar(new Borrar(ids)); })()`);
-  const estadoSim = () =>
-    p.evaluar(`(() => { const s = bornera.simulacion()?.sim; if (!s) return null;
-      return { detenida: s.detenida?.tipo ?? null, avisos: s.avisos.length, pulsados: [...s.pulsados],
+  /** El estado de la simulación y, con `contacto`, si se dibuja accionado: en la misma llamada (sin carrera con un vencimiento). */
+  const estadoSim = (contacto = null) =>
+    p.evaluar(`(() => { const s = bornera.simulacion()?.sim; if (!s) return null; const contacto = ${JSON.stringify(contacto)};
+      return { contacto: contacto ? bornera.editor.escena.obtener(contacto)?.accionado === true : null, detenida: s.detenida?.tipo ?? null, avisos: s.avisos.length, pulsados: [...s.pulsados],
         tension: s.netlist.bobinas.filter((_, g) => s.tension[g]).map((b) => b.etiqueta),
         encendidas: s.netlist.cargas.flatMap((k, i) => (s.encendidas[i] ? [k.comp] : [])),
         tiempo: s.tiempo, salidas: [...s.salidas], vencen: [...s.vencen] }; })()`);
@@ -95,15 +96,15 @@ export default async function (p, comprobar) {
     await p.mouse("mouseReleased", q.x, q.y);
     await esperar(40);
     await reposo();
-    const e3 = await estadoSim();
-    comprobar("al soltar: KT1 sin tensión y sigue en 15-18 (H2 encendida), cuenta 500 ms desde que soltó (el soltar de la captura ya corrió el tiempo)", e3?.tension.length === 0 && e3.encendidas.includes(ids.h2) && !e3.encendidas.includes(ids.h1) && e3.vencen.length === 1 && e3.vencen[0] > e3.tiempo && e3.vencen[0] <= e3.tiempo + 500, JSON.stringify(e3));
-    comprobar("el 15-16-18 sigue accionado", await accionado(ids.c));
+    const e3 = await estadoSim(ids.c);
+    comprobar("al soltar: KT1 sin tensión y sigue en 15-18 (H2 encendida), cuenta 500 ms desde que soltó (±2 ms: el soltar de la captura ya corrió el tiempo)", e3?.tension.length === 0 && e3.encendidas.includes(ids.h2) && !e3.encendidas.includes(ids.h1) && e3.vencen.length === 1 && e3.vencen[0] >= e3.tiempo + 498 && e3.vencen[0] <= e3.tiempo + 500, JSON.stringify(e3));
+    comprobar("el 15-16-18 sigue accionado (en la misma lectura)", e3?.contacto === true, JSON.stringify(e3));
     await p.captura("t56-contando");
     await esperar(700);
     await reposo();
-    const e3b = await estadoSim();
+    const e3b = await estadoSim(ids.c);
     comprobar("0,7 s reales después vuelve a 15-16 (T57): H1 encendida, H2 apagada, sin cuenta", e3b?.encendidas.includes(ids.h1) && !e3b.encendidas.includes(ids.h2) && JSON.stringify(e3b.vencen) === "[-1]" && e3b.tiempo >= e3.tiempo + 500, JSON.stringify(e3b));
-    comprobar("el 15-16-18 vuelve sin accionar", !(await accionado(ids.c)));
+    comprobar("el 15-16-18 vuelve sin accionar (en la misma lectura)", e3b?.contacto === false, JSON.stringify(e3b));
   }
 
   // ── 4. Salir y volver: el reloj no queda en el documento y empieza de cero ──

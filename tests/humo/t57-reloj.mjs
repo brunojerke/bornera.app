@@ -69,19 +69,23 @@ export default async function (p, comprobar) {
   comprobar("hay un punto sobre S1", s1 !== null);
   if (!s1) return;
   const q = await p.punto(s1.x, s1.y);
+  /** F5 y Mayús+clic en S1 (lo fija y KT1 cuenta). Devuelve el estado leído entre el apretar y el soltar: ahí no corrió ninguna otra operación. */
   const entrarYFijar = async () => {
     await tecla(F5);
     await esperar(80);
     await reposo();
-    await p.clic(q, MAYUS);
+    await p.mouse("mouseMoved", q.x, q.y, { mods: MAYUS });
+    await p.mouse("mousePressed", q.x, q.y, { mods: MAYUS });
+    const e = await estadoSim();
+    await p.mouse("mouseReleased", q.x, q.y, { mods: MAYUS });
     await esperar(40);
+    return e;
   };
 
   // ── 1. Entrar y fijar S1: cuenta 1 s ──
-  await entrarYFijar();
+  const e1 = await entrarYFijar();
   comprobar("F5 entra a Simular", (await modo()) === "simular");
-  const e1 = await estadoSim();
-  comprobar("S1 fijado: KT1 cuenta 1 s desde el clic (el soltar ya corrió el tiempo), H2 apagada", e1 !== null && e1.vencen[0] > e1.tiempo && e1.vencen[0] <= e1.tiempo + 1000 && !e1.encendidas.includes(ids.h2), JSON.stringify(e1));
+  comprobar("S1 fijado: KT1 cuenta 1 s exacto desde el clic, H2 apagada", e1 !== null && e1.vencen[0] === e1.tiempo + 1000 && !e1.encendidas.includes(ids.h2), JSON.stringify(e1));
 
   // ── 2. Pausa congela ──
   await esperar(300);
@@ -110,11 +114,10 @@ export default async function (p, comprobar) {
   await tecla(F5);
   await esperar(80);
   comprobar("F5 vuelve a Editar", (await modo()) === "editar");
-  await entrarYFijar();
-  const e4 = await estadoSim();
+  const e4 = await entrarYFijar();
   await tecla(F6);
   await esperar(60);
-  comprobar("al volver a entrar, el tiempo arranca de 0", e4 !== null && e4.tiempo < 1000 && e4.vencen[0] > e4.tiempo && e4.vencen[0] <= e4.tiempo + 1000, JSON.stringify(e4));
+  comprobar("al volver a entrar, el tiempo arranca de 0", e4 !== null && e4.tiempo < 1000 && e4.vencen[0] === e4.tiempo + 1000, JSON.stringify(e4));
   await tecla(F8);
   await esperar(60);
   await reposo();
