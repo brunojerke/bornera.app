@@ -27,6 +27,9 @@
 //   vencer los 200 (disparan los F y caen los K) y rearmar un F (vuelve a
 //   contar). Después de X; informan. FF3 y FF4 solo donde el motor tiene la
 //   falta con retardo (no en una base anterior a T60).
+// - Una base sin KT (anterior a T55, como `f22a8cb` en C1 de la fase
+//   Temporizadores) no arma X ni FF: se saltean en B y sus filas quedan solo
+//   en A (sin tope); la salida lo dice.
 //
 // Las tres escenas están en `src/editor/bancoSistemas.ts` desde C2 de la fase
 // 6c (también las mide «Probar la fase Interfaz», con los mismos nombres).
@@ -194,6 +197,15 @@ async function medirProceso(raiz, calentamiento, vueltas) {
     tiempos.S8n = r8.s8;
     escena.candidatasS8 = r8.candidatas;
 
+    // C1 de la fase Temporizadores (docs/plan-C1-temporizadores.md §2): una base sin KT (anterior a T55,
+    // como `f22a8cb`) no arma X ni FF. Se saltean: sus filas quedan solo en A, que informa.
+    const { buscarSimbolo } = await servidor.ssrLoadModule("/src/core/symbols/index.ts");
+    escena.conKT = buscarSimbolo("kt.bobina_conexion") !== undefined;
+    if (!escena.conKT) {
+      if (suma === 0) throw new Error("Ningún paso devolvió nada.");
+      return { escena, tiempos };
+    }
+
     // Escena X (T56, docs/plan-T56.md §6): en su propio bucle, después de todo lo de arriba, así lo que
     // decide corre como antes. Informa. X3 y X4 solo si el motor tiene reloj (`avanzar`).
     const { escenaX } = await servidor.ssrLoadModule(`/@fs/${ESCENA_X}`);
@@ -317,8 +329,9 @@ async function brnProceso(raiz) {
         salida[archivo] = { errores: e.errores.map((a) => a.regla) };
         continue;
       }
-      // T60 (ajuste 5): también 30 s después, con el mismo `avanzar` en A y en B.
-      const a30 = (s) => resumen(motor.avanzar(s, 30_000));
+      // T60 (ajuste 5): también 30 s después, con el mismo `avanzar` en A y en B. Una base sin reloj
+      // (anterior a T56, como `f22a8cb` en C1 de Temporizadores) no cambia con el tiempo: el estado de ahora.
+      const a30 = (s) => resumen(typeof motor.avanzar === "function" ? motor.avanzar(s, 30_000) : s);
       const pulsados = {};
       const pulsados30 = {};
       for (const id of [...motor.pulsables(e.sim.netlist)].sort()) {
@@ -427,6 +440,7 @@ async function principal() {
       console.log(`  ${item.padEnd(4)} A ${e(med("A", item))} ms (${porProceso("A", item)})${enB ? `  B ${e(b)} ms (${porProceso("B", item)})  tope ${e(tope)}  ${med("A", item) <= tope ? "pasa" : "NO PASA"}` : ""}`);
     }
   };
+  if (base && res.B.some((r) => r.escena.conKT === false)) console.log("  B no conoce los KT (anterior a T55): X y FF se saltean en B; solo A, sin tope.");
   informar(ITEMS_X);
   const ff = escena.ff;
   console.log(`FF (informa): ${ff.componentes} + ${ff.cables}, bobinas ${ff.bobinas}${ff.conFalta ? `, cuentan ${ff.cuentan}, disparan ${ff.disparan}, tras rearmar uno cuenta ${ff.cuentanFF4}` : ""}`);

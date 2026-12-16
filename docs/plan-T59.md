@@ -29,4 +29,4 @@ Reloj inyectado: KT 2 s «2 s» → «1 s» → nada; borde «10 s» → «9 s»
 - **D-T59-3 B** (Bruno, tras R12): solo segundos, 1 Hz. Descartada A (décimas a 10 Hz): +44,4 ms/s en la PC, tope 30. El recorte a la zona que cambia, en `ideas.md`.
 
 ## 6. Estado (2026-12-16)
-Tests, check, humo 2010/2010. ABBA enchufada: pasan los 12. JS estable +3017 B (aviso). R12 PC: `cuenta` +5,2 ms/s. Netbook: pasa, `cuenta` +3,2 ms/s sobre chica (≈ +7,4 contra grande), `cien` +31 (informa). Falta la prueba a mano.
+Tests, check, humo 2010/2010. ABBA enchufada: pasan los 12. JS estable +3017 B (aviso). R12 PC: `cuenta` +5,2 ms/s. Netbook: pasa, `cuenta` +3,2 ms/s sobre chica (≈ +7,4 contra grande), `cien` +31 (informa). Prueba a mano (Bruno): hecha antes del commit `b1ec589`.

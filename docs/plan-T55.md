@@ -30,4 +30,4 @@ Bornes A1/A2 y 15/16/18, 15 en dos polos; reposo 15-16, con tensión 15-18, nunc
 Reloj, Propiedades del tiempo, cuenta, falta de fase, 25-26-28.
 
 ## 7. Cierre (2026-12-15)
-Hecho según §1–§4. ABBA: pasan los 8 a la 1.ª; `--brn`: 14 iguales (`docs/bench.md`). JS +3301 B (gzip +703; arranque igual): freno +3 KB superado por 301 B, aceptado por Bruno (estable, en trozos diferidos). Snapshot de relés y de corta: sin cambios (los 4 nuevos quedan fuera; ninguna definición vieja cambió). Falta: abrir en 0.1.9 real y el dibujo contra la norma, en C1.
+Hecho según §1–§4. ABBA: pasan los 8 a la 1.ª; `--brn`: 14 iguales (`docs/bench.md`). JS +3301 B (gzip +703; arranque igual): freno +3 KB superado por 301 B, aceptado por Bruno (estable, en trozos diferidos). Snapshot de relés y de corta: sin cambios (los 4 nuevos quedan fuera; ninguna definición vieja cambió). Falta: abrir en 0.1.9 real, en C1. Dibujo contra la norma: verificado a mano por Bruno (`tauri dev`, 2026-12-15), correcto.

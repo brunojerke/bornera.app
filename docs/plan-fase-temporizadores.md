@@ -5,7 +5,7 @@
 ## 0. Alcance
 - **Entra:** reloj; KT a la conexión y a la desconexión con tiempo en Propiedades y conmutado 15-16-18; falta de fase con retardo; reposo sin cuadros.
 - **Fuera:** 51 por corriente, relé de fases con N, estrella-triángulo propio, multifunción, 25-26-28, KT a la desconexión con contacto de mando (`ideas.md`), vástago.
-- **Pasa cuando:** a mano, un estrella-triángulo con KT1 pasa a triángulo a los 5 s y KT2 a la desconexión apaga H1 5 s después de soltar S1 (±0,3 s con cronómetro); Pausa congela y Paso salta al vencimiento; M1 sin una fase dispara F1 a los 10 s; quieto sin cuenta, 0 cuadros. `npm run circuito` con base nueva.
+- **Pasa cuando:** a mano, un estrella-triángulo con KT1 pasa a triángulo a los 5 s y KT2 a la desconexión apaga H1 5 s después de S0 (D-C1-1 A) (±0,3 s con cronómetro); Pausa congela y Paso salta al vencimiento; M1 sin una fase dispara F1 a los 10 s; quieto sin cuenta, 0 cuadros. `npm run circuito` con base nueva.
 
 ## 1. Estado en `f22a8cb`
 **Verificado:**
@@ -16,7 +16,7 @@
 - Falta de fase: avisa; las protecciones solo se disparan por clic (T44) o corto (T45).
 - Hojas de datos de fabricantes: A1-A2 alimentación, 15-16-18 primer conmutado temporizado, 25-26-28 el segundo.
 
-**Supuesto:** 15 común, 16 NC, 18 NA (cifras 5-6-8; anexo M de IEC 60947-5-1 no leído, es pago); dibujo IEC 60617 (T55); sin KT el estado nuevo no cuesta (rama aparte, como `conOtros`); en segundo plano un turno se demora ~1 s.
+**Supuesto:** 15 común, 16 NC, 18 NA (cifras 5-6-8; anexo M de IEC 60947-5-1 no leído, es pago); dibujo IEC 60617 (T55; verificado a mano por Bruno el 2026-12-15); sin KT el estado nuevo no cuesta (rama aparte, como `conOtros`); en segundo plano un turno se demora ~1 s.
 
 ## 2. Modelo
 - **Reloj (D-TM-1):** `Simulacion.tiempo` (ms). El núcleo da `proximo(sim)` y `avanzar(sim, hasta)`: vence en orden, cada uno con su recálculo; nunca lee la hora. La sesión recibe `RelojSim`: en Play, un turno al próximo vencimiento; un clic avanza antes. Pausa y detenida congelan; un turno tarde (GC) da el mismo estado.
@@ -25,7 +25,7 @@
 - **Paso (D-TM-2):** mueve las que esperan; sin ninguna y con cuenta, salta al vencimiento: «Paso 3: venció KT1 · Esperan K2».
 - **Falta de fase (D-TM-4):** un motor en falta estable cuenta 10 s fijos; al vencer dispara solo la protección de su camino más cercana al motor (el térmico antes que el guardamotor) y avisa «F1 disparó: falta de fase en M1». Sin ninguna: solo el aviso de hoy. Se congela en Pausa; se borra si sale de la falta y al Detener.
 - **Tiempo (T58):** acepta «2,5» o «2.5» y guarda con punto; fuera de 0,1–3600 s no se aplica y avisa. Con Simular en marcha, bloqueado como el resto de la edición.
-- **Ver (D-TM-5):** cuenta junto al KT (capa dinámica) mientras cuenta: décimas bajo 10 s (10 Hz), después segundos (1 Hz). Sin cuenta, ningún turno ni cuadro (test: `pendientes === 0`).
+- **Ver (D-TM-5):** cuenta junto al KT (capa dinámica) mientras cuenta: solo segundos, a 1 Hz (D-T59-3 B; las décimas a 10 Hz no pasaron R12). Sin cuenta, ningún turno ni cuadro (test: `pendientes === 0`).
 
 ## 3. Tareas
 Una por sesión; cierran con `bornera-cierre`, humo, oráculo y azar; detalle en `plan-TNN.md`.
@@ -51,7 +51,7 @@ Una por sesión; cierran con `bornera-cierre`, humo, oráculo y azar; detalle en
 ## 5. Formato y release
 - Formato sigue en 1: `params.tiempo` en segundos con punto («5», «2.5»); 4 tipos nuevos. Sin KT, el `.brn` abre igual en 0.1.9.
 - **En 0.1.9:** KT o contactos temporizados cableados, no abre; sueltos, «?» con aviso.
-- **Notas 0.1.10:** (a) «Relés temporizadores a la conexión y a la desconexión (A1-A2, 15-16-18; el de desconexión, sin alimentación auxiliar), tiempo en Propiedades; Pausa congela la cuenta y Paso salta al vencimiento. Con KT cableados no abre en 0.1.9; sin cables, "?"». (b) «Un motor en falta de fase dispara su térmico (o su guardamotor) a los 10 s: simula distinto que en 0.1.9».
+- **Notas 0.1.10:** lista única en `docs/ideas.md`, «Notas para la release 0.1.10» (a y b, C1).
 
 ## 6. Decisiones (Bruno, 2026-12-15)
 | # | Elegida | Descartada |

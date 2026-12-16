@@ -35,6 +35,12 @@ Lista única (C1 de la fase 6c, 2026-12-14): estas letras son las que valen; `do
 - (e) Sensor alimentado (T52): «el sensor PNP conmuta solo alimentado: BN en el + y BU en el − de una fuente con tensión (de continua). Accionado sin alimentación queda abierto, con contorno a rayas, y avisa "B1 no conmuta: sin alimentación" (en alterna, el aviso de (d))». Revisada contra el código en C1. Un `.brn` con un PNP sin BU, al revés o en alterna simula distinto que en 0.1.8; en `biblioteca2`, el clic en B1 ya no enciende K1, Y1 ni M1.
 - (f) Corrige la nota (c) de 0.1.7 (T49): «un motor o un relé de fases con fases de fuentes distintas ya no gira: avisa "Falta de fase"».
 
+## Notas para la release 0.1.10
+Lista única (C1 de la fase Temporizadores, 2026-12-16): estas letras son las que valen; `docs/plan-fase-temporizadores.md` §5 las cita.
+
+- (a) Relés temporizadores (T55–T59): «relés temporizadores KT a la conexión y a la desconexión (bobina A1-A2 y contacto conmutado 15-16-18; el de desconexión, sin alimentación auxiliar). El tiempo se cambia en Propiedades, de 0,1 a 3600 s. En Simular, la cuenta regresiva se ve junto al KT, en segundos; Pausa la congela y Paso salta al vencimiento ("Paso 1: venció KT1"). Un .brn con KT o sus contactos cableados no abre en 0.1.9 ("no está en la biblioteca y tiene cables en sus bornes"); sin cables abre con "?"». Lo de 0.1.9, verificado con la instalada (Bruno, C1, paso d).
+- (b) Falta de fase con retardo (T60): «un motor en falta de fase dispara a los 10 s la protección de su camino más cercana al motor (el térmico antes que el guardamotor) y avisa "F1 disparó: falta de fase en M1"; en 0.1.9 solo avisaba. Pausa congela la cuenta». Ningún `.brn` del repo simula distinto que en 0.1.9 (`--brn` contra `f22a8cb` en C1: los 14 iguales); uno con un motor en falta y un térmico o guardamotor en su camino, sí.
+
 ## Ocios cortos de la copia por partes en WebView2
 - **Qué:** en T40, en WebView2, las copias por partes tardaron unos 5 s cada una: los ratos de ocio eran cortos (de 0 a 7 ms, pantalla de 144 Hz). Averiguar la causa y si la copia por partes necesita un plazo propio (la de una vez ya tiene el de 1 s, `8ad3886`).
 - **Cuándo:** antes de la `0.1.7` (Bruno, 2026-11-28).
