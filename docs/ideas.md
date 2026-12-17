@@ -139,6 +139,7 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
 ## Temporizadores (fase propia)
 - **Qué:** temporizadores en la simulación. El motor de simulación necesita un reloj (`docs/plan-fase6.md` §8: el motor no lee reloj; antes se citaba «D3-A», que es otra decisión).
 - **Plan aprobado** (Bruno, 2026-12-15): `docs/plan-fase-temporizadores.md` (T54–T60, C1–C3; D-TM-1 a D-TM-6 A, 6 ajustes); sale como `0.1.10`.
+- **Tamaño de la fase:** el JS estable suma ≈ +19 KB (19 410 B del build, T54–T60, `docs/bench.md` C1); aceptado por Bruno en C3 (2026-12-17).
 - **Fuera de la fase** (ajuste 6, Bruno 2026-12-15, sin fecha): KT a la desconexión con alimentación auxiliar y contacto de mando. En la fase, el de desconexión es solo A1-A2, sin alimentación auxiliar.
 - **Suma (Bruno, 2026-11-28):** disparo por falta de fase con retardo. En 6b el guardamotor y el térmico no se disparan solos por falta de fase (necesitan corriente y tiempo). **Hecho en T60** (2026-12-16, `docs/plan-T60.md`): 10 s fijos; dispara el térmico, guardamotor o 51 más cercano al motor.
 - **Cuándo:** después de 6c (desde el 2026-11-28; antes, después de 6b).
@@ -153,6 +154,7 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
 - **Qué** (Bruno, 2026-12-15): arreglar la causa de P2b (`docs/netbook-p2b.md`): la página espera a que WebView2 abra el almacenamiento (`sessionStorage` de SvelteKit; después, `localStorage` de la app) y, en T1, al servicio de red. Opciones A / B / C allí.
 - **Primer paso:** medir E4 = E3 + `localStorage` en memoria (solo para medir) en la netbook, con la regla de P2b: sirve si baja **página a configuración** ≥ 87 ms contra E0 (medianas, 3 bloques de ida y vuelta, `p2b-netbook.ps1`).
 - **Cuándo:** después de Temporizadores.
+- **Suma (C2 de Temporizadores, 2026-12-17, `docs/bench.md`):** P2 en la netbook con la 0.1.10-alpha.1: la 1.ª apertura, justo después de instalar y de encender Windows, dio **2223,8 ms** (las otras, 782,5 y 628,2); causa sin medir. Defender también va acá (D-C2T-2 B): no se midió con la 0.1.10-alpha.1 (estaba activo).
 
 ## Dibujo y documentación (fase propia)
 - **Qué** (Bruno, 2026-12-05): elementos de dibujo en la hoja: líneas, rectángulos, texto libre, rótulo o cajetín (ver «Rótulo o cajetín del plano») y quizás cotas.

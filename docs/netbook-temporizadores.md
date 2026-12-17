@@ -92,13 +92,15 @@ Abrir `temporizadores.brn` y **F5**.
 
 | Pasa si | Medido (s) | ☐ |
 |---|---|---|
-| **A los 10 s**, aviso «F1 disparó: falta de fase en M1», KM1 cae; Q1 no dispara | ______ | ☐ |
+| **A los 10 s**, aviso «F1 disparó: falta de fase en M1», KM1 cae; Q1 no dispara | 10,1 | ☑ |
 
 **(ii) Al pasar a triángulo — decide.** **F5**, KT1 › Tiempo **5**, **F5**, clic en S1 y cronómetro desde S1. Hacerlo **3 veces** (entre una y otra, F5 y F5).
 
 | Pasa si | 1.ª (s) | 2.ª (s) | 3.ª (s) | ☐ |
 |---|---|---|---|---|
-| A los 5 s entra KM2 y cae KM3; **F1 dispara a los 10 s desde S1, no a los 15** (la cuenta sigue al cambiar a triángulo); Q1 no | ____ | ____ | ____ | ☐ |
+| A los 5 s entra KM2 y cae KM3; **F1 dispara a los 10 s desde S1, no a los 15** (la cuenta sigue al cambiar a triángulo); Q1 no | 10,0 | 9,9 | 10,2 | ☑ |
+
+Resultado (Bruno, 2026-12-17): filas 3 y 4 pasan, todas dentro de ±0,3 s. La fila 3 no lleva tiempos anotados; los de la fila 4 son los de arriba (en (ii), F1 desde S1).
 
 Al terminar, cerrar **sin guardar**.
 

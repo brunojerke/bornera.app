@@ -42,6 +42,7 @@ Una por sesión; cierran con `bornera-cierre`, humo, oráculo y azar; detalle en
 | C1 | Circuito a mano, base `temporizadores`; ABBA contra `f22a8cb`; 0.1.9 y el `.brn`; R12 en PC | alto | sí |
 | C2 | `0.1.10-alpha.1` sin publicar, hoja; netbook con calentamiento. **2026-12-16:** versión (`aa0c025`) y hoja `netbook-temporizadores.md`; X y FF solo en Node (D-C2T-1 B: en «Probar», +162 B al arranque). Push y tag `v0.1.10-alpha.1` (borrador sin publicar). **2026-12-17: netbook y PC pasan todo** (`bench.md`). **C2 cerrada; sigue C3** | alto | sí |
 | C3 | `0.1.10` con notas y docs | alto | no |
+| Cierre **2026-12-17** | **Fase Temporizadores cerrada, sale en 0.1.10.** README al día, versión 0.1.10 (WiX 0.1.10.0); tiempos de las filas 3 y 4 en `netbook-temporizadores.md`; tag y publicación aparte, con autorización; el borrador de la alpha.1 queda (Bruno) | — | — |
 
 ## 4. Banco (fijado antes de medir)
 - ABBA contra el commit anterior, misma sesión; piso ≤ 1 ms (lentos ±1). J-A: B15 y S1–S4 control; el resto, tope en A; A − B informa. En la PC, B1 2.º, B4 2.º y B11 máx. informan. Sin topes absolutos con GC. Netbook con calentamiento.

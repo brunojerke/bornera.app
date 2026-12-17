@@ -27,7 +27,7 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 
 **Cómo se midió (Bruno):** el `.msi` del borrador `v0.1.10-alpha.1`, encima de la 0.1.9, en las dos máquinas. «Probar»: netbook 7:14–7:26, PC 7:11–7:18 (Edge 159, «con disco»). R12 en la netbook: `-T59` desde 7:35 y `-T60` desde 8:11; enchufada, «Mejor rendimiento», Defender activo. Textos en `bornera-exes/c2-temporizadores/netbook` y `/pc` (nombres `frioN`/`calienteN`, no los de la hoja).
 
-**Resultado: pasa todo.** Las filas 0 a 4 pasan; ningún máx. pasa el admitido. Las filas 3 y 4 (cronómetro, incluida la falta de fase al pasar a triángulo): pasan dentro de ±0,3 s según Bruno; los tiempos no se anotaron.
+**Resultado: pasa todo.** Las filas 0 a 4 pasan; ningún máx. pasa el admitido. Las filas 3 y 4 (cronómetro, incluida la falta de fase al pasar a triángulo): pasan dentro de ±0,3 s según Bruno. Fila 4 (pasados en C3): (i) F1 a 10,1 s; (ii) F1 desde S1 a 10,0 / 9,9 / 10,2 s. La fila 3 no tiene tiempos anotados.
 
 Fila 1, en ms; por corrida, el valor que juzga el texto (el máx. donde el tope es «máx.»):
 
