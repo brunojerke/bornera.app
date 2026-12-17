@@ -7,7 +7,7 @@ Ideas anotadas por Bruno. No son tareas ni tienen plan: cuando una entra en una 
 - **Orden nuevo** (Bruno, 2026-11-28 y 2026-12-03): 6b (cerrada, C4 2026-12-03) → fase Interfaz → 6c → temporizadores → Fluídica → Automatización industrial → instrumentos y analógicos. Las fases 7 (Exportación) y 8 (Distribución) siguen sin ubicar.
 - **Suma** (Bruno, 2026-12-05): «Dibujo y documentación» va entre temporizadores y Fluídica.
 - **6c** (Bruno, 2026-12-07): plan aprobado, `docs/plan-fase6c.md` (T48–T53, C1–C3); sale como `0.1.9` (D-6c-5 A). **Cerrada el 2026-12-14**; sigue la tarea P2 (abajo) y después temporizadores.
-- **Temporizadores** (Bruno, 2026-12-15): plan aprobado, `docs/plan-fase-temporizadores.md` (T54–T60, C1–C3); sale como `0.1.10`.
+- **Temporizadores** (Bruno, 2026-12-15): plan aprobado, `docs/plan-fase-temporizadores.md` (T54–T60, C1–C3); sale como `0.1.10`. **Cerrada el 2026-12-17** (0.1.10 publicada); sigue la tarea «Arreglo arranque» (abajo) y después «Dibujo y documentación».
 - Las fases 7 (Exportación) y 8 (Distribución) quedan sin ubicar.
 - Versiones (D12 de `docs/plan-fase6.md`, cambiada el 2026-11-27): `0.1.6` estable sale al cerrar 6a y 6b sale como `0.1.7`.
 
@@ -138,7 +138,7 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
 
 ## Temporizadores (fase propia)
 - **Qué:** temporizadores en la simulación. El motor de simulación necesita un reloj (`docs/plan-fase6.md` §8: el motor no lee reloj; antes se citaba «D3-A», que es otra decisión).
-- **Plan aprobado** (Bruno, 2026-12-15): `docs/plan-fase-temporizadores.md` (T54–T60, C1–C3; D-TM-1 a D-TM-6 A, 6 ajustes); sale como `0.1.10`.
+- **Plan aprobado** (Bruno, 2026-12-15): `docs/plan-fase-temporizadores.md` (T54–T60, C1–C3; D-TM-1 a D-TM-6 A, 6 ajustes); sale como `0.1.10`. **Cerrada; 0.1.10 publicada (2026-12-17).**
 - **Tamaño de la fase:** el JS estable suma ≈ +19 KB (19 410 B del build, T54–T60, `docs/bench.md` C1); aceptado por Bruno en C3 (2026-12-17).
 - **Fuera de la fase** (ajuste 6, Bruno 2026-12-15, sin fecha): KT a la desconexión con alimentación auxiliar y contacto de mando. En la fase, el de desconexión es solo A1-A2, sin alimentación auxiliar.
 - **Suma (Bruno, 2026-11-28):** disparo por falta de fase con retardo. En 6b el guardamotor y el térmico no se disparan solos por falta de fase (necesitan corriente y tiempo). **Hecho en T60** (2026-12-16, `docs/plan-T60.md`): 10 s fijos; dispara el térmico, guardamotor o 51 más cercano al motor.
@@ -153,7 +153,7 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
 ## Arreglo arranque (tarea)
 - **Qué** (Bruno, 2026-12-15): arreglar la causa de P2b (`docs/netbook-p2b.md`): la página espera a que WebView2 abra el almacenamiento (`sessionStorage` de SvelteKit; después, `localStorage` de la app) y, en T1, al servicio de red. Opciones A / B / C allí.
 - **Primer paso:** medir E4 = E3 + `localStorage` en memoria (solo para medir) en la netbook, con la regla de P2b: sirve si baja **página a configuración** ≥ 87 ms contra E0 (medianas, 3 bloques de ida y vuelta, `p2b-netbook.ps1`).
-- **Cuándo:** después de Temporizadores.
+- **Cuándo:** después de Temporizadores. **Sigue ahora** (2026-12-17): la fase Temporizadores cerró y la 0.1.10 se publicó.
 - **Suma (C2 de Temporizadores, 2026-12-17, `docs/bench.md`):** P2 en la netbook con la 0.1.10-alpha.1: la 1.ª apertura, justo después de instalar y de encender Windows, dio **2223,8 ms** (las otras, 782,5 y 628,2); causa sin medir. Defender también va acá (D-C2T-2 B): no se midió con la 0.1.10-alpha.1 (estaba activo).
 
 ## Dibujo y documentación (fase propia)
