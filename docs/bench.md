@@ -21,6 +21,53 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - **Escena oficial nueva desde `codosBanco` (2026-11-22).** La escena con cables (2000 + 3030) se tiende entera como W: 0 conexiones aparentes (antes 10 250) y ningún cable entra por el cuerpo (antes 1670). La usan B1–B14, B16, F1–F3 y S5, `npm run bench` (escenarios con cables), F1 de T23 y los `*-node.mjs`. **Un ABBA de un commit desde este contra uno anterior no compara la misma escena: se juzga con el criterio J-A** (`docs/plan-codosBanco.md`): B15 y S1–S4 con la regla de siempre (son el control); las filas con la escena, solo por su tope en A, y A − B informa.
 - **Desde T48 (2026-12-07), la carga previa va igualada por defecto en `probar-webview2.mjs`.** La 1.ª corrida (la fría) corre el ítem de B en los dos exes, y antes de cada corrida se fuerza la GC (2× `HeapProfiler.collectGarbage` y 1 s de espera). Se informa el heap usado antes de cada corrida. Un ABBA igualado no se compara con las filas de antes de T48: para eso hace falta `--sin-igualar`, que repite lo de antes. Con el mismo ítem en A y en B solo agrega la GC. Las filas mantienen nombre y sentido (`docs/plan-T48.md`).
 
+## Netbook de la fase Temporizadores (C2): 0.1.10-alpha.1 — 2026-12-17
+
+**Criterio escrito antes de medir** (`docs/netbook-temporizadores.md`): fila 1, mediana de las 3 calientes ≤ tope y el máx. ≤ admitido aparte (uno aislado se informa; dos, no pasa); B10, S1, P2 e Y1–W2 informan, y las frías también. Fila 2: R12-0 (0/0), CPU (AA), `cuenta` y `falta` deciden; `cien` informa. Filas 3 y 4, a mano, ±0,3 s.
+
+**Cómo se midió (Bruno):** el `.msi` del borrador `v0.1.10-alpha.1`, encima de la 0.1.9, en las dos máquinas. «Probar»: netbook 7:14–7:26, PC 7:11–7:18 (Edge 159, «con disco»). R12 en la netbook: `-T59` desde 7:35 y `-T60` desde 8:11; enchufada, «Mejor rendimiento», Defender activo. Textos en `bornera-exes/c2-temporizadores/netbook` y `/pc` (nombres `frioN`/`calienteN`, no los de la hoja).
+
+**Resultado: pasa todo.** Las filas 0 a 4 pasan; ningún máx. pasa el admitido. Las filas 3 y 4 (cronómetro, incluida la falta de fase al pasar a triángulo): pasan dentro de ±0,3 s según Bruno; los tiempos no se anotaron.
+
+Fila 1, en ms; por corrida, el valor que juzga el texto (el máx. donde el tope es «máx.»):
+
+| # | Netbook cal. 1 / 2 / 3 | Mediana | Tope (máx.) | PC, mediana | N/PC |
+|---|---|---|---|---|---|
+| S6 | 81,9 / 79,4 / 82,9 | **81,9** | 300 (330) | 17,2 | 4,8 |
+| P1 | 1,4 / 1,6 / 1,7 | **1,6** | 50 (55) | 0,5 | |
+| S7 mediana / máx. | 0,5/0,7 · 0,5/1,0 · 0,6/0,7 | **0,5 / 0,7** | 5 / 16 | 0,3 / 0,3 | |
+| S8 | 35,8 / 33,9 / 34,4 | **34,4** | 50 (55) | 8,8 | 3,9 |
+| S9 cuadro / gesto | 7,0/20,4 · 6,9/20,1 · 7,5/22,7 | **7,0 / 20,4** | 33 / 100 | 3,3 / 3,5 | |
+| S10 | 3,4 / 3,2 / 3,5 | **3,4** | 33 (36,3) | 1,6 | |
+| S11a | 265,6 / 192,7 / 208,1 | **208,1** | 1000 (1100) | 52,2 | 4,0 |
+| S11b | 114,9 / 115,7 / 124,1 | **115,7** | 300 (330) | 25,5 | 4,5 |
+| S12 | 58,6 / 58,0 / 59,3 | **58,6** | 300 (330) | 12,7 | 4,6 |
+| S13 mediana (máx. informa) | 0,20 (1,3) / 0,20 (1,3) / 0,20 (2,4) | **0,20** | 5,5 | 0,10 | |
+| S14 | 1 / 1 / 1 | **1** | ≤ 1 | 1 | |
+| S1 (informa) | 96,2 / 104,9 / 98,0 | 98,0 | 300 | 18,2 | 5,4 |
+
+- **S2–S5, F y B (menos B10) pasan** en las 3 calientes; las frías, todo menos **B11 de la fría 1** (máx. 32,4; 3 de 157 cuadros > 16,7 ms), que informa. **B10 informa:** calientes 116,8 / 119,8 / 116,2; frías 133,8 / 111,6 / 113,5 (PC 21,6–23,4).
+- **La PC pasa todo:** 34 de 34 en las seis corridas.
+- **P2 (informa):** netbook 2223,8 / 782,5 / 628,2; PC 130,2 / 114,6 / 105,6. La 1.ª de la netbook fue la primera apertura después de instalar y de encender Windows; causa sin medir (va a «Arreglo arranque», con Defender, D-C2T-2 B).
+
+**Y, Z y W (informan; mediana de las medianas de las 3 calientes, ms):**
+
+| Fila | Netbook | PC | N/PC | Netbook 6c |
+|---|---:|---:|---:|---:|
+| Y1 | 17,0 | 6,0 | 2,8 | 18,0 |
+| Y2 | 29,2 | 8,2 | 3,6 | 31,7 |
+| Z1 | 19,9 | 6,4 | 3,1 | 21,8 |
+| Z2 | 49,9 | 14,1 | 3,5 | 52,9 |
+| W1 | 6,7 | 2,2 | 3,0 | 7,0 |
+| W2 | 20,5 | 5,4 | 3,8 | 21,6 |
+
+Ninguna sube contra la netbook de 6c (0.1.9-alpha.1): el motor con temporizadores no cuesta en las escenas sin KT. X y FF no se midieron en la netbook (D-C2T-1 B).
+
+**Fila 2, R12 en la netbook:**
+- **`-T59` (`p2-netbook-reposo-t59.txt`): pasa.** R12-0 sin cuenta: 108 ventanas válidas, 0/0. CPU (A/A' ms/s): chica 2,23/2,36 · grande 0,24/0,21 · clic 0,21/0,27; piso 0,13. `cuenta`: 1,00 cuadros/s y 1,00 turnos/s, CPU 7,50 ms/s (sobre chica 5,26; tope 100). `cien` informa: 4,00/4,00, 27,80 ms/s (GPU 15,7, página 11,7). PC en C1: `cuenta` 5,58 y `cien` 9,58.
+- **`-T60` (`p2-netbook-reposo-t60.txt`): pasa.** R12-0 sin falta: 108 válidas, 0/0 (A 60, A' 48). CPU: chica 2,18/2,39 · grande 0,23/0,68 · clic 0,28/0,28. `falta`, las 4 aperturas igual que en la PC: contando 0/0, vence 7/8, a mano 7/7, diferencia 1 turno; después del disparo, 12 ventanas en 0/0 y 0,24 ms/s.
+- La chica gasta ~2 ms/s en la netbook (PC 0,16): `browser` y `crashpad-handler` de WebView2, igual en A y A'; no es Bornera (`bornera` ≤ 0,07).
+
 ## C2 de la fase Temporizadores: X y FF fuera de la netbook — 2026-12-16
 
 - **X1–X4 y FF1–FF4 quedan solo en Node (`simular-node`), D-C2T-1 B:** sumarlos a «Probar» agregaba **+162 B al JS de arranque** (`nodes/2` 260 064 → 260 217 y el trozo del núcleo 309 171 → 309 180, que pasa a exportar `avanzar`, `soltar` y `tocar` para `probarInterfaz.ts`); importar el motor desde el trozo de «Probar» (estático o con `import()`) partía el núcleo en dos. El ajuste 3 de C2 pide el arranque idéntico. Sin esos cambios, el build da los mismos bytes que `b9934a3` en los 14 archivos (4 cambian de nombre en cada build: uno lleva la hora del build).

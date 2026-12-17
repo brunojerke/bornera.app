@@ -27,3 +27,5 @@ D-C2T-1 B (X y FF solo en Node; A, en «Probar», daba +162 B al arranque); D-C2
 
 ## 6. Avance
 - **2026-12-16:** X y FF fuera (arranque idéntico); versión `aa0c025`; hoja. Tests, check, `cargo test` y humo: 3853 tests, check 0 errores, `cargo test` 7 y humo 2042/2042 (salidas en `bornera-exes\c2-temporizadores`). **Sigue:** push (A) y tag (B) con autorización, después la netbook y la PC con la hoja.
+- **2026-12-16:** push de `main` (tests.yml en verde) y tag `v0.1.10-alpha.1` sobre `aa0c025`; borrador con el `.msi`, sin publicar.
+- **2026-12-17, netbook y PC: pasa todo** (`bench.md`): S6 81,9, S8 34,4, S12 58,6; R12 `-T59` y `-T60` pasan; filas 3 y 4 en ±0,3 s (Bruno, sin tiempos); PC 34/34. **C2 cerrada; sigue C3.**
