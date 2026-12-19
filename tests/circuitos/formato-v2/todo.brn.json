@@ -1,0 +1,39 @@
+{"formato":"bornera","version":2,
+"meta":{"titulo":"Todos los dibujos","autor":"","fecha":"2026-12-19","cliente":"","numero":"","revision":""},
+"contadores":{"d":13},
+"hojas":[
+{"nombre":"Hoja 1",
+"componentes":[],
+"cables":[],
+"plano":null,
+"dibujos":[
+{"id":"d1","tipo":"linea","x1":0,"y1":0,"x2":12,"y2":-7,"trazo":"continuo"},
+{"id":"d2","tipo":"rectangulo","x":-20,"y":5,"ancho":1,"alto":30,"trazo":"continuo"},
+{"id":"d3","tipo":"linea","x1":0,"y1":0,"x2":12,"y2":0,"trazo":"rayas"},
+{"id":"d4","tipo":"rectangulo","x":-20,"y":5,"ancho":1,"alto":30,"trazo":"rayas"},
+{"id":"d5","tipo":"texto","x":4,"y":9,"texto":"Letra chico","tamano":"chico"},
+{"id":"d6","tipo":"texto","x":4,"y":9,"texto":"Letra medio","tamano":"medio"},
+{"id":"d7","tipo":"texto","x":4,"y":9,"texto":"Letra grande","tamano":"grande"},
+{"id":"d8","tipo":"texto","x":0,"y":20,"texto":"Dijo \"hola\" \\ fin\nlínea\ttab ñandú é\u0001 🔌","tamano":"chico"},
+{"id":"d9","tipo":"texto","x":0,"y":30,"texto":"a\na\na\na\na\na\na\na\na\nbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","tamano":"chico"},
+{"id":"d10","tipo":"linea","x1":-10000,"y1":-10000,"x2":10000,"y2":10000,"trazo":"continuo"},
+{"id":"d11","tipo":"rectangulo","x":-10000,"y":-10000,"ancho":20000,"alto":20000,"trazo":"rayas"}
+]},
+{"nombre":"Solo plano",
+"componentes":[],
+"cables":[],
+"plano":{"tamano":"a3","orientacion":"vertical","x":0,"y":0},
+"dibujos":[]},
+{"nombre":"Vacía",
+"componentes":[],
+"cables":[],
+"plano":null,
+"dibujos":[]},
+{"nombre":"Solo un texto",
+"componentes":[],
+"cables":[],
+"plano":null,
+"dibujos":[
+{"id":"d12","tipo":"texto","x":0,"y":0,"texto":"Notas","tamano":"grande"}
+]}
+]}

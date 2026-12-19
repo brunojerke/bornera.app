@@ -13,11 +13,11 @@
 // de `deserializar`. Nunca tira: si una migración tira o devuelve otra cosa,
 // queda un error.
 //
-// Hoy no hay ninguna: el formato está en la versión 1. Al subir
-// `VERSION_FORMATO` a 2 se agrega acá la de 1 a 2, y el corpus congelado
-// (tests/circuitos/formato-v1/) tiene que seguir abriendo.
+// Hoy hay una, de 1 a 2 (T61): agrega vacías las claves nuevas. Al subir
+// `VERSION_FORMATO` se agrega acá la que sigue, y los corpus congelados
+// (tests/circuitos/formato-v1/ y formato-v2/) tienen que seguir abriendo.
 
-import { VERSION_FORMATO } from "../model/documento";
+import { VERSION_FORMATO, versionParaGuardar, type Documento } from "../model/documento";
 
 type Objeto = { readonly [clave: string]: unknown };
 
@@ -31,19 +31,57 @@ export type Migracion = (datos: Objeto) => unknown;
 export interface FormatoLectura {
   readonly version: number;
   readonly migraciones: readonly Migracion[];
+  /**
+   * Con qué versión se guardaría el documento ya leído (por defecto,
+   * `version`). Solo si es mayor que la del archivo, abrir avisa que al
+   * guardarlo cambia de formato.
+   */
+  readonly alGuardar?: (doc: Documento) => number;
 }
-
-/** Las migraciones del formato, en orden. Hoy ninguna. */
-export const MIGRACIONES: readonly Migracion[] = [];
-
-/** El formato que lee la app. */
-export const FORMATO_ACTUAL: FormatoLectura = { version: VERSION_FORMATO, migraciones: MIGRACIONES };
-
-export type ResultadoMigrar = { ok: true; datos: Objeto } | { ok: false; mensaje: string };
 
 function esObjeto(v: unknown): v is Objeto {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
+
+/** Lo que suma el formato 2 (T61), vacío: en `meta` y en cada hoja. */
+const META_FORMATO_2 = { cliente: "", numero: "", revision: "" } as const;
+const HOJA_FORMATO_2 = { plano: null, dibujos: [] } as const;
+
+/** 1 → 2: agrega vacías las claves nuevas. No copia los componentes ni los cables. */
+const aFormato2: Migracion = (d) => {
+  const { meta, hojas } = d;
+  return {
+    ...d,
+    version: 2,
+    ...(esObjeto(meta) ? { meta: { ...meta, ...META_FORMATO_2 } } : {}),
+    ...(Array.isArray(hojas) ? { hojas: hojas.map((h: unknown) => (esObjeto(h) ? { ...h, ...HOJA_FORMATO_2 } : h)) } : {}),
+  };
+};
+
+/**
+ * Las rutas de las claves del formato 2 que ya trae un archivo que dice ser
+ * del 1. `aFormato2` las pisaría: `deserializar` las informa y lo rechaza.
+ */
+export function clavesAdelantadas(datos: Objeto, version: number): string[] {
+  if (version !== 1) return [];
+  const { meta, hojas } = datos;
+  const rutas: string[] = [];
+  const mirar = (o: unknown, ruta: string, claves: object): void => {
+    if (!esObjeto(o)) return;
+    for (const clave of Object.keys(claves)) if (Object.hasOwn(o, clave)) rutas.push(`${ruta}.${clave}`);
+  };
+  mirar(meta, "meta", META_FORMATO_2);
+  if (Array.isArray(hojas)) hojas.forEach((h: unknown, i) => mirar(h, `hojas[${i}]`, HOJA_FORMATO_2));
+  return rutas;
+}
+
+/** Las migraciones del formato, en orden. */
+export const MIGRACIONES: readonly Migracion[] = [aFormato2];
+
+/** El formato que lee la app. */
+export const FORMATO_ACTUAL: FormatoLectura = { version: VERSION_FORMATO, migraciones: MIGRACIONES, alGuardar: versionParaGuardar };
+
+export type ResultadoMigrar = { ok: true; datos: Objeto } | { ok: false; mensaje: string };
 
 /** El texto de lo que tiró una migración, recortado. */
 function textoError(e: unknown): string {

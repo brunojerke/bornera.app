@@ -177,6 +177,7 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
   - Plantillas de rótulo editables (D-DD-2 C).
   - Zonas del marco (columnas 1, 2, 3… y filas A, B, C…) y, con ellas, la ubicación de las referencias cruzadas por columna y fila en lugar de coordenadas (`textoUbicacion`; `arquitectura.md` lo prevé para cuando haya marco).
   - El PDF «con rótulo y marco» sigue en la fase 7 (Exportación).
+- **Pendiente de T61 (Bruno, 2026-12-19):** `tests/circuitos/avisos-fase5.brn` es texto plano con un salto de línea final, que se pierde al volver a guardarlo (ya pasaba en 0.1.10). No se arregla en T61: «byte a byte» es contra lo que escribe `a8af81e`, no contra el archivo del disco.
 
 ## Fluídica (fase propia)
 - **Qué** (Bruno, 2026-12-03): neumática y electroneumática. Tubos como dominio aparte de los cables (aire sí o no por vía). Símbolos ISO 1219: cilindro de simple y doble efecto, válvulas 3/2 y 5/2, fuente de aire, escape, regulador. El vástago tarda en moverse, así que necesita el reloj de Temporizadores. Acople con lo que ya existe: la bobina de la EV mueve la válvula y el vástago acciona el final de carrera (ver «Finales de carrera»).

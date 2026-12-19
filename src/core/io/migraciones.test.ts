@@ -1,11 +1,12 @@
-// Migraciones del formato (T22, D3-A de docs/plan-fase4.md). El formato real
-// sigue en la versión 1, sin migraciones: estos tests inyectan migraciones de
-// prueba con `deserializarCon`. El corpus congelado pasa por una 1 → 2 en
+// Migraciones del formato (T22, D3-A de docs/plan-fase4.md). La real de 1 a 2
+// (T61) agrega vacías las claves nuevas; el mecanismo se prueba con
+// migraciones inyectadas con `deserializarCon`, que hacen lo mismo que la real
+// y algo más. El corpus congelado pasa por la 1 → 2 en
 // tests/circuitos/formato-v1.test.ts.
 import { describe, expect, it } from "vitest";
-import { VERSION_FORMATO, type Documento } from "../model/documento";
+import { VERSION_FORMATO, versionParaGuardar, type Documento } from "../model/documento";
 import { deserializar, deserializarCon, type ResultadoAbrir } from "./deserializar";
-import { FORMATO_ACTUAL, MIGRACIONES, migrar, revisarFormato, type FormatoLectura, type Migracion } from "./migraciones";
+import { clavesAdelantadas, FORMATO_ACTUAL, MIGRACIONES, migrar, revisarFormato, type FormatoLectura, type Migracion } from "./migraciones";
 import { docCables, docTextos, documentosDePrueba } from "./prueba-documentos";
 import { serializar } from "./serializar";
 
@@ -15,8 +16,12 @@ function esObjeto(v: unknown): v is Objeto {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-/** 1 → 2 de prueba: `meta.fecha` de dd/mm/aaaa a aaaa-mm-dd. Si no tiene esa forma, la deja. */
-const fechaIso: Migracion = (d) => {
+/** La migración real de 1 a 2. */
+const aFormato2 = (d: Objeto): Objeto => MIGRACIONES[0]!(d) as Objeto;
+
+/** 1 → 2 de prueba: la real, y `meta.fecha` de dd/mm/aaaa a aaaa-mm-dd. Si no tiene esa forma, la deja. */
+const fechaIso: Migracion = (v1) => {
+  const d = aFormato2(v1);
   const meta = d["meta"];
   if (!esObjeto(meta) || typeof meta["fecha"] !== "string") return { ...d, version: 2 };
   const f = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(meta["fecha"]);
@@ -25,19 +30,19 @@ const fechaIso: Migracion = (d) => {
 
 const F2: FormatoLectura = { version: 2, migraciones: [fechaIso] };
 
-/** Una migración que hace `cambiar` sobre una copia del JSON y deja la versión siguiente. */
+/** Una migración que hace `cambiar` sobre una copia del JSON (a 2, después de la real) y deja la versión siguiente. */
 function migracion(version: number, cambiar: (d: Record<string, unknown>) => void = () => {}): Migracion {
   return (d) => {
-    const copia = JSON.parse(JSON.stringify(d)) as Record<string, unknown>;
+    const copia = JSON.parse(JSON.stringify(version === 2 ? aFormato2(d) : d)) as Record<string, unknown>;
     cambiar(copia);
     copia["version"] = version;
     return copia;
   };
 }
 
-/** El texto .brn de un documento con otra versión. */
+/** El texto .brn de un documento sin dibujos, con la estructura del formato 2 y la versión dada. */
 function textoVersion(doc: Documento, version: number): string {
-  return serializar({ ...doc, version });
+  return JSON.stringify({ ...aFormato2(JSON.parse(serializar(doc)) as Objeto), version });
 }
 
 function avisoFormato(desde: number, hasta: number) {
@@ -60,11 +65,44 @@ function congelar<T>(v: T): T {
 }
 
 describe("las migraciones reales (T22)", () => {
-  it("hoy no hay ninguna: hacen falta VERSION_FORMATO − 1", () => {
-    expect(VERSION_FORMATO).toBe(1);
+  it("hoy hay una, la de 1 a 2 (T61): hacen falta VERSION_FORMATO − 1", () => {
+    expect(VERSION_FORMATO).toBe(2);
     expect(MIGRACIONES).toHaveLength(VERSION_FORMATO - 1);
-    expect(FORMATO_ACTUAL).toEqual({ version: VERSION_FORMATO, migraciones: MIGRACIONES });
+    expect(FORMATO_ACTUAL).toEqual({ version: VERSION_FORMATO, migraciones: MIGRACIONES, alGuardar: versionParaGuardar });
     expect(revisarFormato(FORMATO_ACTUAL)).toBeNull();
+  });
+
+  it("la de 1 a 2 agrega vacías las claves nuevas, al final, y no cambia ni copia lo demás", () => {
+    const doc = docCables();
+    doc.hojas.push({ nombre: "Hoja 2", componentes: [], cables: [] });
+    const v1 = congelar(JSON.parse(serializar(doc)) as Objeto);
+    const v2 = aFormato2(v1);
+    const hojas = v1["hojas"] as Objeto[];
+    expect(v2).toEqual({
+      ...v1,
+      version: 2,
+      meta: { ...(v1["meta"] as Objeto), cliente: "", numero: "", revision: "" },
+      hojas: hojas.map((h) => ({ ...h, plano: null, dibujos: [] })),
+    });
+    expect((v2["hojas"] as Objeto[])[0]!["cables"]).toBe(hojas[0]!["cables"]);
+  });
+
+  it("la de 1 a 2 deja como está lo que no tiene la forma que espera", () => {
+    expect(aFormato2({ formato: "bornera", version: 1, meta: 3, hojas: "x" })).toEqual({ formato: "bornera", version: 2, meta: 3, hojas: "x" });
+    expect(aFormato2({ formato: "bornera", version: 1, hojas: [null, 4] })).toEqual({ formato: "bornera", version: 2, hojas: [null, 4] });
+  });
+
+  it("un archivo del 1 que ya trae claves del 2 se rechaza y dice cuáles", () => {
+    const d = JSON.parse(serializar(docCables())) as { meta: Record<string, unknown>; hojas: Record<string, unknown>[] };
+    d.meta["revision"] = "A";
+    d.hojas[0]!["dibujos"] = [];
+    d.hojas[0]!["plano"] = null;
+    const mensaje = "sobra: esta clave es del formato 2 y el archivo dice ser del 1";
+    expect(deserializar(JSON.stringify(d))).toEqual({
+      ok: false,
+      errores: ["meta.revision", "hojas[0].plano", "hojas[0].dibujos"].map((donde) => ({ donde, mensaje })),
+    });
+    expect(clavesAdelantadas(d, 2)).toEqual([]);
   });
 
   it.each(documentosDePrueba())("%s: deserializar es deserializarCon con el formato actual, sin aviso de formato", (_nombre, doc) => {
@@ -85,8 +123,7 @@ describe("una migración 1 → 2 inyectada", () => {
     expect(r.avisos).toEqual([avisoFormato(1, 2)]);
     expect(r.documento).toEqual({ ...doc, version: 2, meta: { ...doc.meta, fecha: "2026-11-12" } });
 
-    const guardado = serializar(r.documento);
-    expect(JSON.parse(guardado).version).toBe(2);
+    const guardado = textoVersion(r.documento, 2);
     expect(deserializarCon(guardado, F2)).toEqual({ ok: true, documento: r.documento, avisos: [] });
   });
 
@@ -157,7 +194,7 @@ describe("una cadena 1 → 2 → 3", () => {
   it("un archivo del formato 3 no pasa por ninguna", () => {
     const { formato, recibidos } = cadena();
     const doc = { ...docCables(), version: 3 };
-    expect(deserializarCon(serializar(doc), formato)).toEqual({ ok: true, documento: doc, avisos: [] });
+    expect(deserializarCon(textoVersion(doc, 3), formato)).toEqual({ ok: true, documento: doc, avisos: [] });
     expect(recibidos).toEqual([]);
   });
 
@@ -180,7 +217,7 @@ describe("una cadena 1 → 2 → 3", () => {
 
 describe("el formato futuro se sigue rechazando", () => {
   it.each([
-    ["el real (1)", FORMATO_ACTUAL, 2],
+    ["el real (2)", FORMATO_ACTUAL, 3],
     ["uno de prueba (2)", F2, 3],
   ] as const)("%s rechaza el siguiente", (_nombre, formato, version) => {
     expect(leerSinTirar(textoVersion(docCables(), version), formato)).toEqual({

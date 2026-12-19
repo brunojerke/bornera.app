@@ -105,7 +105,7 @@ function textoRevisado({ nombre, doc, avisos }, io) {
   if (!r.ok) throw falla(`no abre: ${JSON.stringify(r.errores)}`);
   if (!isDeepStrictEqual(r.avisos, avisos)) throw falla(`abre con otros avisos: ${JSON.stringify(r.avisos)}`);
   if (!isDeepStrictEqual(r.documento, doc)) throw falla("lo que abre no es igual al documento");
-  if (!isDeepStrictEqual(r.documento, JSON.parse(texto))) throw falla("lo que abre no es igual a su JSON");
+  if (!isDeepStrictEqual(r.documento, { ...JSON.parse(texto), version: doc.version })) throw falla("lo que abre no es igual a su JSON");
   if (io.serializarPorLineas(r.documento) !== texto) throw falla("al volver a guardarlo, el texto cambia");
   return texto;
 }

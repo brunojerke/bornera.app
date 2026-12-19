@@ -243,18 +243,40 @@ Sí es posible y conviene: un **JSON versionado y comprimido**, con extensión p
 }
 ```
 
+**Lo que suma el formato 2** (T61, `docs/plan-T61.md`; tipos y reglas en `src/core/model/dibujos.ts`): tres textos en `meta`, y en cada hoja el marco y los dibujos. En un archivo del 2 van siempre todas las claves, también vacías.
+
+```json
+{
+  "meta": { "titulo": "…", "autor": "", "fecha": "2026-12-19", "cliente": "", "numero": "EL-01", "revision": "A" },
+  "hojas": [{
+    "nombre": "Hoja 1", "componentes": [], "cables": [],
+    "plano": { "tamano": "a4", "orientacion": "horizontal", "x": -50, "y": -40 },
+    "dibujos": [
+      { "id": "d1", "tipo": "linea", "x1": 0, "y1": 0, "x2": 12, "y2": -7, "trazo": "continuo" },
+      { "id": "d2", "tipo": "rectangulo", "x": -6, "y": -8, "ancho": 30, "alto": 40, "trazo": "rayas" },
+      { "id": "d3", "tipo": "texto", "x": -5, "y": -10, "texto": "Mando", "tamano": "medio" }
+    ]
+  }]
+}
+```
+
+- `plano`: null o papel (`a4`, `a3`), orientación (`horizontal`, `vertical`) y esquina. `trazo`: `continuo` o `rayas`. `tamano` del texto: `chico`, `medio` o `grande`.
+- Toda coordenada, entera y dentro de ±10 000; ancho y alto, enteros mayores que 0; una línea tiene largo; un texto no está en blanco, no tiene `\r`, y llega hasta 10 líneas y 200 caracteres con los saltos. Lo que no cumple no abre. Los Comandos usan la misma regla (`problemasDibujo`, `problemasPlano`): si dejaran pasar algo inválido, el documento no se podría guardar.
+- Los dibujos no son eléctricos: no unen redes, no son obstáculo, no dan avisos y el etiquetado no los toca.
+
 Acá va con sangría para leerlo. En el archivo, `serializar` lo escribe en forma canónica: JSON compacto en una línea, todos los campos explícitos y las claves en orden fijo (ver `docs/archivo/plan-T15a.md`, §1).
 
 **Reglas:**
 
 - **Compresión:** Guardar escribe gzip con `CompressionStream` del navegador (sin librerías); si el sistema no lo tiene, guarda sin comprimir y lo avisa. Abrir acepta los dos (los distingue por los bytes `1f 8b`). Tope: 16 MB. Un circuito escolar pesa pocos KB.
-- **Versión y migraciones** (fase 4, D3-A de `docs/plan-fase4.md`, T22): hoy hay una sola versión (1) y ninguna migración. Un archivo de una versión más nueva se rechaza ("hecho con una versión más nueva de Bornera"). Los archivos viejos siempre abren.
+- **Versión y migraciones** (fase 4, D3-A de `docs/plan-fase4.md`, T22): desde T61 el formato es el 2 (dibujos, plano y rótulo), con una migración de 1 a 2 que agrega vacías las claves nuevas. Un archivo de una versión más nueva se rechaza ("hecho con una versión más nueva de Bornera"). Los archivos viejos siempre abren.
   - Cada cambio de estructura sube `VERSION_FORMATO` y agrega en `src/core/io/migraciones.ts` la función que pasa de la versión anterior a la nueva.
   - Una migración es pura: recibe el JSON leído (solo están revisados `formato` y `version`) y devuelve uno nuevo, con la versión siguiente. No valida: lo que no tiene la forma que espera lo deja, y lo informa la estructura.
   - `deserializar` las corre en cadena entre la versión y la estructura. Lo migrado pasa la misma lectura estricta. Si una migración tira o devuelve otra cosa, el archivo no abre ("No se pudo pasar del formato N al N+1: …") y el programa sigue.
-  - Un archivo migrado abre con el aviso "El archivo es del formato N: al guardarlo pasa al formato M", primero en la lista y sin la marca «•». Guardar lo escribe en el formato nuevo.
+  - **Se guarda con la versión más baja que alcanza** (D-DD-7 C, T61; `versionParaGuardar` en `documento.ts`): sin dibujos, plano ni datos nuevos del rótulo sale en el 1, byte por byte como en la 0.1.10, que lo abre; con algo de eso, en el 2, que la 0.1.10 rechaza con aviso. Vacío cuenta como ausente. En memoria, `version` es siempre la actual y los escritores no la usan.
+  - Si al guardarlo fuera a cambiar de formato, un archivo viejo abre con el aviso "El archivo es del formato N: al guardarlo pasa al formato M", primero en la lista y sin la marca «•». Uno del 1 se guarda en el 1: abre sin aviso.
   - Los tests inyectan migraciones de prueba con `deserializarCon`, que no sale por `index.ts`.
-- **Corpus congelado** (`tests/circuitos/formato-v1/`, T22): diez `.brn.json` generados una sola vez por `formato-v1.mjs`, y un `.brn` real guardado por la 0.1.4-alpha.1 en la netbook. `formato-v1.test.ts` fija el largo y el sha256 de cada uno: cada archivo abre, es igual a su JSON y se guarda igual. No se regenera sin el OK de Bruno. Cuando el formato suba, tiene que seguir abriendo con sus migraciones.
+- **Corpus congelado** (`tests/circuitos/formato-v1/`, T22): diez `.brn.json` generados una sola vez por `formato-v1.mjs`, y un `.brn` real guardado por la 0.1.4-alpha.1 en la netbook. `formato-v1.test.ts` fija el largo y el sha256 de cada uno: cada archivo abre, es igual a su JSON y se guarda igual. No se regenera sin el OK de Bruno. Cuando el formato suba, tiene que seguir abriendo con sus migraciones. El del formato 2 es `formato-v2/` (T61), con las mismas reglas.
 - **Validación al abrir:** un archivo dañado se rechaza con la lista de problemas, sin cerrar el programa: claves desconocidas, cables rotos, contadores atrasados, ciclos de apoyos o una T sobre el extremo de su anfitrión. Un símbolo desconocido sin cables abre con "?" y un aviso.
 - **Autoguardado** (fase 4, D2 de `docs/plan-fase4.md`):
   - La copia de recuperación va en IndexedDB del webview, una por instancia abierta.
@@ -275,7 +297,7 @@ Acá va con sangría para leerlo. En el archivo, `serializar` lo escribe en form
   - Sin single-instance: con Bornera abierta, el doble clic abre otra ventana.
 - **Biblioteca separada:** los símbolos no se guardan dentro de cada archivo; solo se referencia su tipo (`contactor.bobina`).
 - **Exportación de respaldo:** «Exportar sin comprimir (.brn.json)…» (botón de la barra, sin atajo), para revisarlo o versionarlo con Git. Escribe una copia y no cambia el archivo actual, la marca «•» ni el historial. El formato lo da la extensión: Ctrl+S sobre un `.brn.json` abierto lo vuelve a escribir sin comprimir, y en Guardar como se puede escribir `.brn.json` a mano. El `.brn` normal no cambia ni un byte: lo fijan los sha256 del banco en `src/editor/banco-brn.test.ts` (fase 4, D4-C de `docs/plan-fase4.md`, T21).
-- **Forma por líneas del `.brn.json`** (`serializarPorLineas`, `src/core/io/porLineas.ts`): UTF-8 sin BOM, cada línea termina en `\n` (también la última). Cada componente y cada cable es una línea con su JSON compacto canónico; una lista vacía va en la misma línea que su clave. Quitando todos los `\n` queda exactamente el texto de `serializar`. Al abrir se aceptan CRLF y BOM; al volver a guardar sale con `\n`. En Git, `*.brn.json -text` (`.gitattributes`). El ejemplo de arriba:
+- **Forma por líneas del `.brn.json`** (`serializarPorLineas`, `src/core/io/porLineas.ts`): UTF-8 sin BOM, cada línea termina en `\n` (también la última). Cada componente y cada cable es una línea con su JSON compacto canónico; una lista vacía va en la misma línea que su clave. En el formato 2, también el plano y cada dibujo. Quitando todos los `\n` queda exactamente el texto de `serializar`. Al abrir se aceptan CRLF y BOM; al volver a guardar sale con `\n`. En Git, `*.brn.json -text` (`.gitattributes`). El ejemplo de arriba:
 
   ```
   {"formato":"bornera","version":1,

@@ -1,6 +1,7 @@
 // El corpus congelado del formato 1 (T22, D3-A de docs/plan-fase4.md):
 // cada archivo de tests/circuitos/formato-v1/ abre, es igual a su JSON y se
-// guarda igual. Ver formato-v1.mjs.
+// guarda igual. Ver formato-v1.mjs. Desde T61 el formato es el 2, pero sin
+// dibujos ni datos nuevos del rótulo se guarda en el 1 (D-DD-7 C).
 //
 // La referencia es el archivo mismo, no el código que lo generó: así,
 // cambiar un generador (prueba-documentos.ts, los circuitos) no obliga a
@@ -11,7 +12,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { deserializar, serializar, serializarPorLineas, serializarPorPartes, type ProblemaArchivo } from "../../src/core/io";
 import { deserializarCon } from "../../src/core/io/deserializar";
-import type { Migracion } from "../../src/core/io/migraciones";
+import { MIGRACIONES } from "../../src/core/io/migraciones";
+import { VERSION_FORMATO } from "../../src/core/model/documento";
 import { desempaquetar } from "../../src/ui/brn";
 
 const CARPETA = new URL("./formato-v1/", import.meta.url);
@@ -91,8 +93,8 @@ describe("tests/circuitos/formato-v1/: el corpus congelado del formato 1 (T22)",
     expect(r.ok ? [] : r.errores).toEqual([]);
     if (!r.ok) return;
     expect(r.avisos).toEqual(CORPUS[nombre]!.avisos);
-    // La lista blanca no pierde ni cambia nada.
-    expect(r.documento).toEqual(JSON.parse(texto));
+    // La lista blanca no pierde ni cambia nada; en memoria, la versión es la actual.
+    expect(r.documento).toEqual({ ...JSON.parse(texto), version: VERSION_FORMATO });
     if (esPorLineas(nombre)) {
       expect(serializarPorLineas(r.documento)).toBe(texto);
       expect(new TextEncoder().encode(serializarPorLineas(r.documento))).toEqual(bytes);
@@ -108,13 +110,11 @@ describe("tests/circuitos/formato-v1/: el corpus congelado del formato 1 (T22)",
     expect([...serializarPorPartes(r.documento)].join("")).toBe(serializar(r.documento));
   });
 
-  // El camino de un archivo viejo, con el corpus real: una migración 1 → 2
-  // inyectada que solo sube la versión (el formato real sigue en 1).
-  const subir: Migracion = (d) => ({ ...d, version: 2 });
-
-  it.each(NOMBRES)("%s: con una migración 1 → 2 inyectada, abre como formato 2 y con el aviso primero", async (nombre) => {
+  // El camino de un archivo que sí cambia de formato al guardarlo, con el
+  // corpus real: la migración de 1 a 2, en un formato sin `alGuardar`.
+  it.each(NOMBRES)("%s: si al guardarlo pasara siempre al formato 2, abre igual y con el aviso primero", async (nombre) => {
     const { texto } = await abrir(nombre);
-    const r = deserializarCon(texto, { version: 2, migraciones: [subir] });
+    const r = deserializarCon(texto, { version: 2, migraciones: MIGRACIONES });
     expect(r.ok ? [] : r.errores).toEqual([]);
     if (!r.ok) return;
     const aviso = { donde: "version", mensaje: "El archivo es del formato 1: al guardarlo pasa al formato 2" };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Documento } from "../model/documento";
+import { VERSION_FORMATO, type Documento } from "../model/documento";
 import { deserializar, LARGO_MAXIMO_TEXTO, MAXIMO_PROBLEMAS, RANGO_GRILLA, serializar, type ProblemaArchivo, type ResultadoAbrir } from ".";
 import { invariantes } from "./prueba-invariantes";
 
@@ -20,7 +20,7 @@ type Json = any;
 function base(): Documento {
   return {
     formato: "bornera",
-    version: 1,
+    version: VERSION_FORMATO,
     meta: { titulo: "Base", autor: "", fecha: "2026-11-12" },
     contadores: { c: 4, w: 6 },
     hojas: [
@@ -154,8 +154,8 @@ describe("formato y versión", () => {
     expect(errores(borrar("formato"))).toEqual([{ donde: "", mensaje: "No es un archivo de Bornera" }]);
   });
 
-  it("version 2: hecho con una versión más nueva (D4-A), aunque el resto no se entienda", () => {
-    expect(errores(poner("version", 2))).toEqual([{ donde: "", mensaje: expect.stringContaining("hecho con una versión más nueva de Bornera") }]);
+  it("version 3: hecho con una versión más nueva (D4-A), aunque el resto no se entienda", () => {
+    expect(errores(poner("version", 3))).toEqual([{ donde: "", mensaje: expect.stringContaining("hecho con una versión más nueva de Bornera") }]);
     expect(errores(JSON.stringify({ formato: "bornera", version: 7, otra: "cosa" }))[0]!.mensaje).toContain("versión más nueva");
   });
 

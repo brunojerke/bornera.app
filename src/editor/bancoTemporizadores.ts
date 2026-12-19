@@ -83,7 +83,7 @@ export function escenaX(celdas: number = CELDAS_X): EscenaX {
   }
   const doc: Documento = {
     formato: "bornera",
-    version: 1,
+    version: 2,
     meta: { titulo: "Banco de temporizadores (X)", autor: "", fecha: "2026-12-15" },
     contadores: { c: componentes.length + 1, w: cables.length + 1 },
     hojas: [{ nombre: "Hoja 1", componentes, cables }],
@@ -151,7 +151,7 @@ export function escenaFF(celdas: number = CELDAS_FF): EscenaFF {
   }
   const doc: Documento = {
     formato: "bornera",
-    version: 1,
+    version: 2,
     meta: { titulo: "Banco de falta de fase (FF)", autor: "", fecha: "2026-12-16" },
     contadores: { c: componentes.length + 1, w: cables.length + 1 },
     hojas: [{ nombre: "Hoja 1", componentes, cables }],

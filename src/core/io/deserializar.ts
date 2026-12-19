@@ -16,7 +16,12 @@
 //
 // Migraciones (T22, D3-A): un archivo de una versión anterior pasa por las
 // funciones de migraciones.ts antes de la etapa 4. Lo migrado se lee con la
-// misma lista blanca estricta que un archivo nuevo, y abre con un aviso.
+// misma lista blanca estricta que un archivo nuevo. Avisa solo si al guardarlo
+// cambiaría de formato: uno del 1 se vuelve a guardar en el 1 (T61, D-DD-7 C)
+// y abre sin aviso.
+//
+// Dibujos, plano y rótulo (T61): lo vacío (`revision: ""`, `plano: null`,
+// `dibujos: []`) no se guarda en el Documento: es lo mismo que ausente.
 //
 // No se miran: las etiquetas (el documento acepta cualquier texto), la forma
 // de `meta.fecha` (es un texto) ni las conexiones aparentes (D10-A).
@@ -24,16 +29,12 @@
 // puede detectar sin un parser propio.
 
 import { componentesCableados, indexarHoja, recorridoCable, seApoyaEn, validarHoja } from "../model/cables";
-import type { Cable, Componente, Documento, Extremo, Hoja, Meta } from "../model/documento";
+import { opciones, ORIENTACIONES, problemasDibujo, problemasPlano, TAMANOS_PLANO, TAMANOS_TEXTO, TRAZOS, type Dibujo, type Plano, type ProblemaCampo } from "../model/dibujos";
+import { RANGO_GRILLA, type Cable, type Componente, type Documento, type Extremo, type Hoja, type Meta } from "../model/documento";
 import { buscarSimbolo, type Rotacion } from "../symbols";
-import { FORMATO_ACTUAL, migrar, revisarFormato, type FormatoLectura } from "./migraciones";
+import { clavesAdelantadas, FORMATO_ACTUAL, migrar, revisarFormato, type FormatoLectura } from "./migraciones";
 
-/**
- * Rango de la grilla (D21-A), inclusivo: cada coordenada (componentes,
- * extremos libres y en T, codos) cumple −RANGO_GRILLA ≤ v ≤ RANGO_GRILLA.
- * 10 000 abre; 10 001 se rechaza. Son 25 m con 2,5 mm por unidad.
- */
-export const RANGO_GRILLA = 10_000;
+export { RANGO_GRILLA };
 
 /** Largo máximo del texto, en caracteres (D18): 16 × 1024 × 1024. */
 export const LARGO_MAXIMO_TEXTO = 16 * 1024 * 1024;
@@ -66,6 +67,11 @@ class Problemas {
 
   get hay(): boolean {
     return this.lista.length > 0;
+  }
+
+  /** Cuántos hay, con los que sobran. */
+  get cantidad(): number {
+    return this.lista.length + this.sobran;
   }
 
   todos(): ProblemaArchivo[] {
@@ -121,8 +127,12 @@ function esObjeto(v: unknown): v is Objeto {
 }
 
 const CLAVES_RAIZ = ["formato", "version", "meta", "contadores", "hojas"] as const;
-const CLAVES_META = ["titulo", "autor", "fecha"] as const;
-const CLAVES_HOJA = ["nombre", "componentes", "cables"] as const;
+const CLAVES_META = ["titulo", "autor", "fecha", "cliente", "numero", "revision"] as const;
+const CLAVES_HOJA = ["nombre", "componentes", "cables", "plano", "dibujos"] as const;
+const CLAVES_PLANO = ["tamano", "orientacion", "x", "y"] as const;
+const CLAVES_LINEA = ["id", "tipo", "x1", "y1", "x2", "y2", "trazo"] as const;
+const CLAVES_RECTANGULO = ["id", "tipo", "x", "y", "ancho", "alto", "trazo"] as const;
+const CLAVES_TEXTO = ["id", "tipo", "x", "y", "texto", "tamano"] as const;
 const CLAVES_COMPONENTE = ["id", "tipo", "x", "y", "rot", "espejado", "etiqueta", "params"] as const;
 const CLAVES_CABLE = ["id", "desde", "hasta", "codos"] as const;
 const CLAVES_BORNE = ["tipo", "comp", "borne"] as const;
@@ -265,7 +275,12 @@ class Lector {
     if (m === undefined) return vacia;
     const v = this.objeto(m, "meta", CLAVES_META);
     if (!v) return vacia;
-    return { titulo: this.texto(v, "titulo", "meta"), autor: this.texto(v, "autor", "meta"), fecha: this.texto(v, "fecha", "meta") };
+    const meta: Meta = { titulo: this.texto(v, "titulo", "meta"), autor: this.texto(v, "autor", "meta"), fecha: this.texto(v, "fecha", "meta") };
+    for (const clave of ["cliente", "numero", "revision"] as const) {
+      const texto = this.texto(v, clave, "meta");
+      if (texto !== "") meta[clave] = texto;
+    }
+    return meta;
   }
 
   componente(v: unknown, ruta: string): Componente | null {
@@ -336,14 +351,121 @@ class Lector {
     };
   }
 
+  /** Un valor de una lista cerrada; el primero, como relleno, si falló. */
+  opcion<T extends string>(o: Objeto, clave: string, ruta: string, valores: readonly T[]): T {
+    const v = this.campo(o, clave, ruta);
+    if (v === undefined) return valores[0]!;
+    if (valores.includes(v as T)) return v as T;
+    this.error(rutaClave(ruta, clave), `tiene que ser ${opciones(valores)} (es ${describir(v)})`);
+    return valores[0]!;
+  }
+
+  /** El ancho o el alto de un rectángulo: entero mayor que 0. Que entre en la grilla lo mira `problemasDibujo`. */
+  lado(o: Objeto, clave: string, ruta: string): number {
+    const v = this.campo(o, clave, ruta);
+    if (v === undefined) return 1;
+    if (typeof v === "number" && Number.isSafeInteger(v) && v > 0) return v;
+    this.error(rutaClave(ruta, clave), `tiene que ser un entero mayor que 0 (es ${describir(v)})`);
+    return 1;
+  }
+
+  /**
+   * Lo leído, si sus campos se leyeron sin errores y pasa la regla del modelo
+   * (`problemasDibujo`, `problemasPlano`); si no, null, con sus errores. Con un
+   * campo que ya falló no se la corre: los rellenos darían errores de más.
+   */
+  private segunModelo<T>(antes: number, leido: T, ruta: string, revisar: (x: T) => ProblemaCampo[]): T | null {
+    if (this.problemas.cantidad > antes) return null;
+    const problemas = revisar(leido);
+    for (const { campo, mensaje } of problemas) this.error(campo === "" ? ruta : rutaClave(ruta, campo), mensaje);
+    return problemas.length === 0 ? leido : null;
+  }
+
+  /** El marco de la hoja: null si no tiene. */
+  plano(hoja: Objeto, rutaHoja: string): Plano | null {
+    const v = this.campo(hoja, "plano", rutaHoja);
+    if (v === undefined || v === null) return null;
+    const ruta = rutaClave(rutaHoja, "plano");
+    const antes = this.problemas.cantidad;
+    if (!esObjeto(v)) {
+      this.error(ruta, `tiene que ser null o un objeto (es ${describir(v)})`);
+      return null;
+    }
+    this.sobrantes(v, ruta, CLAVES_PLANO);
+    const p: Plano = {
+      tamano: this.opcion(v, "tamano", ruta, TAMANOS_PLANO),
+      orientacion: this.opcion(v, "orientacion", ruta, ORIENTACIONES),
+      x: this.coordenada(v, "x", ruta),
+      y: this.coordenada(v, "y", ruta),
+    };
+    return this.segunModelo(antes, p, ruta, problemasPlano);
+  }
+
+  dibujo(v: unknown, ruta: string): Dibujo | null {
+    const antes = this.problemas.cantidad;
+    if (!esObjeto(v)) {
+      this.error(ruta, `tiene que ser un objeto (es ${describir(v)})`);
+      return null;
+    }
+    // El tipo elige las claves esperadas.
+    const tipo = this.campo(v, "tipo", ruta);
+    let d: Dibujo;
+    switch (tipo) {
+      case "linea":
+        this.sobrantes(v, ruta, CLAVES_LINEA);
+        d = {
+          id: this.texto(v, "id", ruta),
+          tipo,
+          x1: this.coordenada(v, "x1", ruta),
+          y1: this.coordenada(v, "y1", ruta),
+          x2: this.coordenada(v, "x2", ruta),
+          y2: this.coordenada(v, "y2", ruta),
+          trazo: this.opcion(v, "trazo", ruta, TRAZOS),
+        };
+        break;
+      case "rectangulo":
+        this.sobrantes(v, ruta, CLAVES_RECTANGULO);
+        d = {
+          id: this.texto(v, "id", ruta),
+          tipo,
+          x: this.coordenada(v, "x", ruta),
+          y: this.coordenada(v, "y", ruta),
+          ancho: this.lado(v, "ancho", ruta),
+          alto: this.lado(v, "alto", ruta),
+          trazo: this.opcion(v, "trazo", ruta, TRAZOS),
+        };
+        break;
+      case "texto":
+        this.sobrantes(v, ruta, CLAVES_TEXTO);
+        d = {
+          id: this.texto(v, "id", ruta),
+          tipo,
+          x: this.coordenada(v, "x", ruta),
+          y: this.coordenada(v, "y", ruta),
+          texto: this.texto(v, "texto", ruta),
+          tamano: this.opcion(v, "tamano", ruta, TAMANOS_TEXTO),
+        };
+        break;
+      default:
+        if (tipo !== undefined) this.error(rutaClave(ruta, "tipo"), `tiene que ser "linea", "rectangulo" o "texto" (es ${describir(tipo)})`);
+        return null;
+    }
+    return this.segunModelo(antes, d, ruta, problemasDibujo);
+  }
+
   hoja(v: unknown, ruta: string): Hoja | null {
     const o = this.objeto(v, ruta, CLAVES_HOJA);
     if (!o) return null;
-    return {
+    const hoja: Hoja = {
       nombre: this.texto(o, "nombre", ruta),
       componentes: this.lista(o, "componentes", ruta, (x, r) => this.componente(x, r)),
       cables: this.lista(o, "cables", ruta, (x, r) => this.cable(x, r)),
     };
+    const plano = this.plano(o, ruta);
+    const dibujos = this.lista(o, "dibujos", ruta, (x, r) => this.dibujo(x, r));
+    if (plano) hoja.plano = plano;
+    if (dibujos.length > 0) hoja.dibujos = dibujos;
+    return hoja;
   }
 
   /** Arma el documento de la raíz (`formato` y `version` ya revisados). */
@@ -363,12 +485,13 @@ class Lector {
 
 // ── Etapas 5 a 9 ───────────────────────────────────────────────────────────
 
-/** Cada id del documento con la ruta de su campo, en orden (componentes y cables de cada hoja). */
+/** Cada id del documento con la ruta de su campo, en orden (componentes, cables y dibujos de cada hoja). */
 function idsConRuta(doc: Documento): { id: string; ruta: string }[] {
   const r: { id: string; ruta: string }[] = [];
   doc.hojas.forEach((hoja, h) => {
     hoja.componentes.forEach((c, i) => r.push({ id: c.id, ruta: `hojas[${h}].componentes[${i}].id` }));
     hoja.cables.forEach((w, i) => r.push({ id: w.id, ruta: `hojas[${h}].cables[${i}].id` }));
+    hoja.dibujos?.forEach((d, i) => r.push({ id: d.id, ruta: `hojas[${h}].dibujos[${i}].id` }));
   });
   return r;
 }
@@ -515,6 +638,7 @@ export function deserializarCon(texto: string, formato: FormatoLectura): Resulta
 
   // 4. Estructura. Lo migrado pasa la misma lectura estricta.
   const estructura = new Problemas();
+  for (const ruta of clavesAdelantadas(datos, version)) estructura.agregar(ruta, `sobra: esta clave es del formato 2 y el archivo dice ser del ${version}`);
   const documento = new Lector(estructura).documento(raiz, formato.version);
   if (estructura.hay) return rechazo(estructura);
 
@@ -531,7 +655,8 @@ export function deserializarCon(texto: string, formato: FormatoLectura): Resulta
   // escondido en "y N más". Varias hojas abren sin aviso desde I4a (se ven
   // todas, con pestañas); las etapas 5 a 9 miran todas.
   const avisos = new Problemas();
-  if (version < formato.version) avisos.agregar("version", `El archivo es del formato ${version}: al guardarlo pasa al formato ${formato.version}`);
+  const alGuardar = formato.alGuardar?.(documento) ?? formato.version;
+  if (version < alGuardar) avisos.agregar("version", `El archivo es del formato ${version}: al guardarlo pasa al formato ${alGuardar}`);
 
   // 7. Símbolos.
   const problemasSimbolos = new Problemas();

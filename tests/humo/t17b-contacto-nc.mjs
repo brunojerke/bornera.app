@@ -21,6 +21,7 @@ import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { gunzipSync } from "node:zlib";
 import { CTRL, esperar } from "./cdp.mjs";
+import { enMemoria } from "./formato.mjs";
 
 export const nombre = "Contacto auxiliar NC";
 
@@ -231,7 +232,7 @@ async function probar(p, comprobar, buscarSimbolo, cantidad, carpeta, archivos) 
   const bytes = await esperarDescarga(carpeta);
   comprobar("Ctrl+S descarga el circuito", bytes !== null);
   if (bytes) {
-    const guardado = JSON.parse(gunzipSync(bytes).toString("utf8"));
+    const guardado = enMemoria(gunzipSync(bytes).toString("utf8"));
     const enArchivo = guardado.hojas?.[0]?.componentes?.find((c) => c.id === ncG);
     comprobar(
       "en el archivo, el NC lleva su tipo y la etiqueta K1",

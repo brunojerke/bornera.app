@@ -21,7 +21,7 @@
 ## 2. Modelo
 - `Hoja.dibujos`, ids `d1`…: `linea` (x1, y1, x2, y2), `rectangulo` (x, y, ancho, alto), `texto` (x, y, texto, tamaño `chico`/`medio`/`grande` = 1 / 1,4 / 2 unidades). Línea y rectángulo, con trazo `continuo` o `rayas`.
 - **Texto:** hasta 10 líneas y 200 caracteres en total, validado al leer y en Propiedades; T66 lo ajusta si el caché lo pide (aj. 4).
-- `Hoja.plano`: null o tamaño, orientación y esquina entera; ningún documento lo trae puesto, y al ponerlo se centra en lo dibujado. `Meta.revision`.
+- `Hoja.plano`: null o tamaño, orientación y esquina entera; ningún documento lo trae puesto, y al ponerlo se centra en lo dibujado. `Meta.revision`, `Meta.numero` (número de plano) y `Meta.cliente` (escuela o cliente), del documento (T61, aj. 2).
 - **«Hoja N de M»:** se calcula al dibujar; ni `.brn` ni Comando (aj. 3).
 - **No son obstáculo ni aviso:** ruteo, `problemasTrazado`, avisos, etiquetado y Renumerar los ignoran (aj. 1).
 - **Dibujo:** debajo de los cables, con color propio legible en los dos temas (aj. 5). Recorte lineal, no el índice espacial (un rectángulo enorme ocuparía 1,5 millones de celdas). Se invalida por lados.
@@ -33,13 +33,13 @@ Una por sesión; cierran con `bornera-cierre` y humo; detalle en `plan-TNN.md`.
 
 | Tarea | Qué | Opus | ABBA |
 |---|---|---|---|
-| T61 | Formato 2: modelo, migración, lectura estricta, corpus v2. Tests: §5; netlist, ruteo y avisos iguales con y sin dibujos | xhigh | sí |
+| T61 | Formato 2: modelo, migración, lectura estricta, corpus v2. Tests: §5; netlist, ruteo y avisos iguales con y sin dibujos. **Cerrada (2026-12-19)**, JS estable +6,3 KB | xhigh | sí |
 | T62 | Dibujar líneas, rectángulos y textos en la capa estática; color en los dos temas; escena G | alto | sí |
 | T63 | Comandos del núcleo: colocar, mover, girar, espejar, cambiar, borrar, copiar y pegar, también mezclados con símbolos. Test: un símbolo o cable encima no avisa; etiquetar y Renumerar no los tocan | xhigh | sí |
-| T64 | Editor: elegir, recuadro, Ctrl+A (nuevo), arrastrar, copiar y borrar; nada en Simular | alto | sí |
+| T64 | Editor: elegir, recuadro, Ctrl+A (nuevo), arrastrar, copiar y borrar; nada en Simular. Borrar una hoja con solo dibujos tiene que preguntar (hoy `Ventana.svelte:197` mira solo los componentes). Al guardar por primera vez un archivo que pasa a v2, avisar «Este archivo ya no abre en Bornera 0.1.10 o anterior», una vez por archivo y sin bloquear el guardado (usa `versionParaGuardar`, de T61) | alto | sí |
 | T65 | Herramientas Línea y Rectángulo; estirar por la punta o esquina | alto | sí |
 | T66 | Herramienta Texto: varias líneas, tamaño, tope, Propiedades y doble clic | alto | sí |
-| T67 | Datos del documento y de la hoja en Propiedades, por Comando; fecha local | alto | no |
+| T67 | Datos del documento y de la hoja en Propiedades, por Comando; fecha local; un texto con `\r` se normaliza a `\n` (el lector lo rechaza, T61) | alto | no |
 | T68 | Marco y rótulo A4/A3; «hoja N de M» al día al agregar, mover o borrar hojas | alto | sí |
 | T69 | Tiempo del KT en el lienzo | alto | sí |
 | C1 | Circuito a mano, ABBA contra `cd8d6b6`, `.brn` nuevo en la 0.1.10 instalada, R12 en PC, notas | alto | sí |

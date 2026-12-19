@@ -21,13 +21,22 @@
 //   "cables":[]}
 //   ]}
 //
+// En el formato 2, cada hoja sigue con el plano en una línea y los dibujos,
+// uno por línea:
+//
+//   "cables":[],
+//   "plano":null,
+//   "dibujos":[
+//   {un dibujo}
+//   ]}
+//
 // Cada objeto va en forma compacta canónica, escrito por los mismos
 // escritores que `serializar`. Por eso, quitando todos los "\n" queda
 // exactamente `serializar(doc)`: JSON escapa los saltos dentro de los textos,
 // así que los únicos "\n" son los que se agregan acá.
 
-import type { Documento, Hoja } from "../model/documento";
-import { cable, componente, mapa, meta, valor } from "./serializar";
+import { versionParaGuardar, type Documento, type Hoja } from "../model/documento";
+import { cable, componente, dibujo, mapa, meta, plano, valor } from "./serializar";
 
 /** Una lista con un elemento por línea; vacía, en la misma línea que su clave. */
 function listaPorLineas<T>(clave: string, elementos: readonly T[], escribir: (e: T) => string, cierre: string): string[] {
@@ -36,11 +45,15 @@ function listaPorLineas<T>(clave: string, elementos: readonly T[], escribir: (e:
   return [abre, ...elementos.map((e, i) => escribir(e) + (i < elementos.length - 1 ? "," : "")), `]${cierre}`];
 }
 
-function hojaPorLineas(h: Hoja, ultima: boolean): string[] {
+function hojaPorLineas(h: Hoja, version: number, ultima: boolean): string[] {
+  const cierre = ultima ? "}" : "},";
+  const lineas = [`{${valor("nombre")}:${valor(h.nombre)},`, ...listaPorLineas("componentes", h.componentes, componente, ",")];
+  if (version < 2) return [...lineas, ...listaPorLineas("cables", h.cables, cable, cierre)];
   return [
-    `{${valor("nombre")}:${valor(h.nombre)},`,
-    ...listaPorLineas("componentes", h.componentes, componente, ","),
-    ...listaPorLineas("cables", h.cables, cable, ultima ? "}" : "},"),
+    ...lineas,
+    ...listaPorLineas("cables", h.cables, cable, ","),
+    `${valor("plano")}:${plano(h.plano)},`,
+    ...listaPorLineas("dibujos", h.dibujos ?? [], dibujo, cierre),
   ];
 }
 
@@ -50,9 +63,10 @@ function hojaPorLineas(h: Hoja, ultima: boolean): string[] {
  * documento.
  */
 export function serializarPorLineas(doc: Documento): string {
+  const version = versionParaGuardar(doc);
   const lineas = [
-    `{${valor("formato")}:${valor(doc.formato)},${valor("version")}:${valor(doc.version)},`,
-    `${valor("meta")}:${meta(doc.meta)},`,
+    `{${valor("formato")}:${valor(doc.formato)},${valor("version")}:${valor(version)},`,
+    `${valor("meta")}:${meta(doc.meta, version)},`,
     `${valor("contadores")}:${mapa(doc.contadores)},`,
   ];
   if (doc.hojas.length === 0) {
@@ -60,7 +74,7 @@ export function serializarPorLineas(doc: Documento): string {
     lineas.push(`${valor("hojas")}:[]}`);
   } else {
     lineas.push(`${valor("hojas")}:[`);
-    doc.hojas.forEach((h, i) => lineas.push(...hojaPorLineas(h, i === doc.hojas.length - 1)));
+    doc.hojas.forEach((h, i) => lineas.push(...hojaPorLineas(h, version, i === doc.hojas.length - 1)));
     lineas.push("]}");
   }
   return lineas.map((l) => `${l}\n`).join("");

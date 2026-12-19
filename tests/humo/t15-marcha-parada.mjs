@@ -25,6 +25,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { CTRL, esperar } from "./cdp.mjs";
+import { enMemoria } from "./formato.mjs";
 
 export const nombre = "Marcha-parada con el mouse";
 
@@ -367,7 +368,7 @@ async function dibujarYGuardar(p, comprobar, h, m, archivos) {
   if (!r.ok) return null;
   const diferencias = compararRedes(r.documento, base.doc);
   comprobar("compararRedes(.brn, marchaParada()): 0 diferencias, como npm run circuito", diferencias.length === 0, diferencias.join(" | "));
-  const guardadoJson = JSON.parse(abierto.texto);
+  const guardadoJson = enMemoria(abierto.texto);
   comprobar("lo guardado es el documento de la página", isDeepStrictEqual(guardadoJson, doc));
   comprobar("guardado: el título no lleva «•»", (await titulo()) === "Sin título.brn — Bornera", await titulo());
   const ruta = join(archivos, ARCHIVO);

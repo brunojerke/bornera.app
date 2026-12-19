@@ -21,6 +21,27 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - **Escena oficial nueva desde `codosBanco` (2026-11-22).** La escena con cables (2000 + 3030) se tiende entera como W: 0 conexiones aparentes (antes 10 250) y ningún cable entra por el cuerpo (antes 1670). La usan B1–B14, B16, F1–F3 y S5, `npm run bench` (escenarios con cables), F1 de T23 y los `*-node.mjs`. **Un ABBA de un commit desde este contra uno anterior no compara la misma escena: se juzga con el criterio J-A** (`docs/plan-codosBanco.md`): B15 y S1–S4 con la regla de siempre (son el control); las filas con la escena, solo por su tope en A, y A − B informa.
 - **Desde T48 (2026-12-07), la carga previa va igualada por defecto en `probar-webview2.mjs`.** La 1.ª corrida (la fría) corre el ítem de B en los dos exes, y antes de cada corrida se fuerza la GC (2× `HeapProfiler.collectGarbage` y 1 s de espera). Se informa el heap usado antes de cada corrida. Un ABBA igualado no se compara con las filas de antes de T48: para eso hace falta `--sin-igualar`, que repite lo de antes. Con el mismo ítem en A y en B solo agrega la GC. Las filas mantienen nombre y sentido (`docs/plan-T48.md`).
 
+## Formato 2 de los dibujos (Dibujo y documentación, T61) — 2026-12-19
+
+**Criterio escrito antes de medir** (`docs/plan-T61.md` §4): worktree de `a8af81e`, ABBAAB, 1 proceso por turno. `abrir-node` (4 pasos), `netlist-node` (`redes`, `armarNetlist`) y `simular-node` (S6n–W2, X1–X4): mediana A ≤ B + máx(1 ms, 10 %); máximos y el tope de 5 ms informan. Si una fila falla, se repite todo una vez y decide esa.
+
+**Resultado: pasa en la repetición.** Un archivo sin dibujos no cuesta más. Solo PC (Node 26.12.0, enchufada, «Equilibrado» con modo Mejor rendimiento); la netbook no va en T61. Textos en `bornera-exes\t61`.
+
+| A/B, ms | 1.ª (con SolidWorks abierto) | Repetición (decide) | Tope |
+|---|---|---|---:|
+| serializar | 8,64 / 8,65 | 7,78 / 7,94 | 8,94 |
+| porPartes | 8,49 / 9,14 | 8,04 / 8,13 | 9,13 |
+| deserializar | 15,84 / 14,41 | 13,94 / 13,75 | 15,12 |
+| abrir (gzip + deserializar) | 18,00 / 17,52 | 15,51 / 15,53 | 17,08 |
+| `redes` | 2,71 / 2,94 | 1,87 / 1,95 | 2,95 |
+| `armarNetlist` | 6,41 / 6,11 | 4,39 / 4,48 | 5,48 |
+
+- **1.ª: Y1 no pasa** (13,39 / 10,80, tope 11,88); el resto pasa. SolidWorks usaba el 64 % de un núcleo, fuera de las condiciones de banco, y `src/core/sim` no cambió. La repetición se corrió sin él, con la condición fijada antes: ningún proceso ajeno con más del 10 % de un núcleo en 20 s.
+- **Repetición de `simular-node`: pasan los 12** (A/B, ms): S6n 6,40/5,91 · S8n 8,47/8,39 · Y1 8,88/8,78 · Y2 8,74/8,79 · Z1 11,30/11,27 · Z2 16,01/15,85 · W1 3,39/3,33 · W2 6,08/6,02 · X1 5,67/5,70 · X2 10,15/10,02 · X3 3,07/3,05 · X4 12,57/12,46. FF1–FF4 informan: 6,47/6,23 · 11,28/11,66 · 11,07/11,08 · 0,30/0,29.
+- **Mismo archivo:** 655 938 caracteres y 78 777 bytes en gzip, en A y en B. Los 25 `.brn` y `.brn.json` del repo salen iguales de los tres escritores de A y de B (`escritor-a-b.txt`). El lector de B rechaza los tres v2 del corpus («versión más nueva») y, vaciados, los abre y los guarda igual.
+- **`--brn` (`brn-simular-node.txt`):** los 15 `.brn` simulan igual en A y en B.
+- **Tamaño:** JS del build 695 372 → 701 630 bytes (+6258; gzip nivel 9 por archivo, 226 303 → 228 094, +1791). Todo estable: el trozo del editor +6027 (lector, reglas de validez, escritores y migración) y el compartido +231; los de desarrollo no cambian. **Aviso: pasa el +1,5 KB por 4758 B.**
+
 ## Netbook de la fase Temporizadores (C2): 0.1.10-alpha.1 — 2026-12-17
 
 **Criterio escrito antes de medir** (`docs/netbook-temporizadores.md`): fila 1, mediana de las 3 calientes ≤ tope y el máx. ≤ admitido aparte (uno aislado se informa; dos, no pasa); B10, S1, P2 e Y1–W2 informan, y las frías también. Fila 2: R12-0 (0/0), CPU (AA), `cuenta` y `falta` deciden; `cien` informa. Filas 3 y 4, a mano, ±0,3 s.

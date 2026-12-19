@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { gunzipSync } from "node:zlib";
 import { CTRL, esperar } from "./cdp.mjs";
+import { enMemoria } from "./formato.mjs";
 
 export const nombre = "Exportar sin comprimir (.brn.json)";
 
@@ -137,7 +138,7 @@ async function probar(p, comprobar, carpeta, archivos) {
       lineas.length === 4 + 1 + 2 + doc.hojas[0].componentes.length + 2 + doc.hojas[0].cables.length + 1,
     lineas.slice(0, 6).join(" ⏎ "),
   );
-  comprobar("lo exportado es el documento (con la tilde)", isDeepStrictEqual(JSON.parse(d.bytes.toString("utf8")), doc) && lineas.some((l) => l.includes("Señal")));
+  comprobar("lo exportado es el documento (con la tilde)", isDeepStrictEqual(enMemoria(d.bytes.toString("utf8")), doc) && lineas.some((l) => l.includes("Señal")));
   comprobar("el aviso dice «Exportado sin comprimir» y el tiempo", /^Exportado sin comprimir en \d+ ms$/.test(await aviso()), await aviso());
   comprobar("Exportar no cambia el título ni la marca", (await titulo()) === tituloAntes, await titulo());
   comprobar(
@@ -153,7 +154,7 @@ async function probar(p, comprobar, carpeta, archivos) {
   d = await descarga();
   comprobar(
     "después, Ctrl+S sigue guardando «Sin título.brn» con gzip",
-    d?.nombre === "Sin título.brn" && d.bytes[0] === 0x1f && d.bytes[1] === 0x8b && isDeepStrictEqual(JSON.parse(gunzipSync(d.bytes).toString("utf8")), doc),
+    d?.nombre === "Sin título.brn" && d.bytes[0] === 0x1f && d.bytes[1] === 0x8b && isDeepStrictEqual(enMemoria(gunzipSync(d.bytes).toString("utf8")), doc),
     d?.nombre,
   );
   comprobar("y queda guardado (sin marca)", (await titulo()) === "Sin título.brn — Bornera", await titulo());
@@ -173,7 +174,7 @@ async function probar(p, comprobar, carpeta, archivos) {
   const despues = d && lineasDe(d.bytes);
   comprobar(
     "por líneas, sin comprimir, y es el documento con el cambio",
-    despues !== null && despues !== undefined && isDeepStrictEqual(JSON.parse(d.bytes.toString("utf8")), await documento()) && despues.some((l) => l.includes('"S0"')),
+    despues !== null && despues !== undefined && isDeepStrictEqual(enMemoria(d.bytes.toString("utf8")), await documento()) && despues.some((l) => l.includes('"S0"')),
   );
   comprobar("queda guardado (sin marca)", (await titulo()) === "Sin título.brn.json — Bornera", await titulo());
   comprobar("el aviso dice «Guardado sin comprimir»", /^Guardado sin comprimir en \d+ ms$/.test(await aviso()), await aviso());

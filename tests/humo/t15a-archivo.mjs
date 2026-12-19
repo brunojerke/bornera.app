@@ -23,6 +23,7 @@ import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { gunzipSync } from "node:zlib";
 import { CTRL, esperar, MAYUS } from "./cdp.mjs";
+import { enMemoria } from "./formato.mjs";
 import { AUTOR, ETIQUETA, ETIQUETA_2, NOMBRE as NOMBRE_TILDES, RUTA as RUTA_TILDES, TITULO } from "./datos/tildes.mjs";
 
 export const nombre = "Guardar y abrir .brn";
@@ -109,7 +110,7 @@ function ayudantes(p, carpeta) {
     for (const f of hay) rmSync(join(carpeta, f), { force: true });
     return hay.length === 0;
   };
-  const leer = (bytes) => JSON.parse(gunzipSync(bytes).toString("utf8"));
+  const leer = (bytes) => enMemoria(gunzipSync(bytes).toString("utf8"));
   return { tecla, titulo, aviso, documento, activado, apretar, colocar, dialogo, responder, descarga, ninguna, leer };
 }
 
@@ -135,7 +136,7 @@ async function probarGuardar(p, comprobar, h) {
   comprobar("el archivo es gzip (1f 8b)", d.bytes[0] === 0x1f && d.bytes[1] === 0x8b);
   const texto = gunzipSync(d.bytes).toString("utf8");
   comprobar("adentro, JSON compacto en forma canónica", texto.startsWith('{"formato":"bornera","version":1,"meta":{') && !texto.includes("\n"), texto.slice(0, 60));
-  comprobar("lo guardado es el documento (con la tilde)", isDeepStrictEqual(JSON.parse(texto), await documento()) && texto.includes("Señal"));
+  comprobar("lo guardado es el documento (con la tilde)", isDeepStrictEqual(enMemoria(texto), await documento()) && texto.includes("Señal"));
   comprobar("guardado: el título lleva el nombre y no la marca", (await titulo()) === "Sin título.brn — Bornera", await titulo());
   comprobar("el aviso dice el tiempo", /^Guardado en \d+ ms$/.test(await aviso()), await aviso());
   comprobar("Guardar no toca el historial: Deshacer sigue activo", await activado("Deshacer"));
@@ -439,7 +440,7 @@ async function probarAbrir(p, comprobar, h, archivos) {
   const textoTildes = gunzipSync(readFileSync(RUTA_TILDES)).toString("utf8");
   await abrirCon(RUTA_TILDES);
   const tildes = await documento();
-  comprobar("tildes.brn abre igual a lo que lee Node", isDeepStrictEqual(tildes, JSON.parse(textoTildes)));
+  comprobar("tildes.brn abre igual a lo que lee Node", isDeepStrictEqual(tildes, enMemoria(textoTildes)));
   const [c1, c2] = tildes.hojas[0].componentes;
   comprobar(
     "título, autor y etiquetas intactos",
