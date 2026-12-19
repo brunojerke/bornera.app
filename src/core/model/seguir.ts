@@ -34,9 +34,13 @@
 // verificación falla por conflictos entre cables rehechos, hay un único
 // reintento secuencial en orden geométrico (sin ids), en el que cada uno mira
 // los ya resueltos. Ver "Decisión - Cables al mover".
+//
+// Los dibujos elegidos (T63) van con la misma T y cuentan en la caja del giro.
+// No chocan con nada; si uno se sale de la grilla, se rechaza todo.
 
 import { espejarEnPantalla, rotarEnPantalla, type Direccion, type Rect, type Rotacion } from "../symbols";
 import { borneDe, indexarHoja, puntoSobreRecorrido, recorridoCable, type IndiceHoja } from "./cables";
+import { conflictoDibujo, copiarDibujo, dibujosPorId, puntosDibujo, transformarDibujo, type Dibujo } from "./dibujos";
 import type { Cable, Componente, Extremo, Hoja } from "./documento";
 import { direccionDe, formaInvalida, opuesta, perpendiculares, rutas, simplificar, VECTORES, type ExtremoRuta } from "./ruteo";
 import {
@@ -137,7 +141,7 @@ function cajaDe(p: { x: number; y: number }, q: { x: number; y: number }): Rect 
 
 /**
  * La transformación de una operación. Para girar y espejar hace falta la caja
- * de lo seleccionado (posiciones de componentes y puntos de cables).
+ * de lo seleccionado (posiciones de componentes, puntos de cables y de dibujos).
  *
  * Girar es sobre el centro exacto de la caja. Si el ancho y el alto tienen
  * paridad distinta, el centro cae en media unidad en un solo eje y el
@@ -180,12 +184,14 @@ export interface Plan {
   componentes: { id: string; pose: Pose }[];
   /** Cables que cambian, rígidos y rehechos. */
   cables: CableCambiado[];
+  /** Dibujos transformados, como quedan (en el orden de la hoja, T63). */
+  dibujos: Dibujo[];
   /** Cables que se mueven enteros con T. */
   rigidos: ReadonlySet<string>;
   /** Todos los cables que pueden cambiar con estos ids (no depende de cuánto se mueve). */
   zona: ReadonlySet<string>;
   /** Copias de lo que cambia, como estaba antes (para deshacer y para saber si el plan sigue valiendo). */
-  antes: { componentes: Componente[]; cables: Cable[] };
+  antes: { componentes: Componente[]; cables: Cable[]; dibujos: Dibujo[] };
 }
 
 export interface Rechazo {
@@ -536,8 +542,8 @@ type Acomodo =
   { tipo: "igual" } | { tipo: "cambia"; cable: CableCambiado } | { tipo: "falla"; conflictos: Conflicto[]; intento: CableCambiado | null };
 
 /**
- * Planea mover, girar o espejar `ids` (componentes y cables mezclados, de la
- * hoja de `entorno`) con todo lo que eso le hace a los cables. No cambia
+ * Planea mover, girar o espejar `ids` (componentes, cables y dibujos mezclados,
+ * de la hoja de `entorno`) con todo lo que eso le hace a los cables. No cambia
  * nada. Tira un error si un id no está en la hoja o la hoja ya tenía un
  * cable que no se puede resolver; un rechazo para el usuario va en el
  * resultado.
@@ -590,12 +596,15 @@ function preparar(hoja: Hoja, ids: Iterable<string>, entorno: EntornoPlan, conAt
   const { indice, consulta: base } = entorno;
   const comps: Componente[] = [];
   const seleccionados = new Set<string>();
+  /** Lo que no es componente ni cable: tienen que ser dibujos. Sin ninguno, los dibujos no se recorren. */
+  const idsDibujos = new Set<string>();
   for (const id of new Set(ids)) {
     const c = indice.componentes.get(id);
     if (c) comps.push(c);
     else if (indice.cables.has(id)) seleccionados.add(id);
-    else throw new Error(`No existe "${id}".`);
+    else idsDibujos.add(id);
   }
+  const dibujos = idsDibujos.size > 0 ? dibujosPorId(hoja, idsDibujos) : [];
   const movidos = new Set(comps.map((c) => c.id));
 
   const viejos = new Map<string, number[]>();
@@ -650,9 +659,9 @@ function preparar(hoja: Hoja, ids: Iterable<string>, entorno: EntornoPlan, conAt
   }
 
   // Para girar y espejar: la caja de lo que se transforma de lo seleccionado,
-  // es decir, los componentes y los cables seleccionados que se mueven
-  // rígidos. Uno seleccionado que no puede ser rígido se acomoda como uno no
-  // seleccionado y tampoco corre el eje (si no, con K1 y sus dos cables
+  // es decir, los componentes, los dibujos y los cables seleccionados que se
+  // mueven rígidos. Uno seleccionado que no puede ser rígido se acomoda como
+  // uno no seleccionado y tampoco corre el eje (si no, con K1 y sus dos cables
   // hasta S1, espejar llevaba K1 encima de S1). Si no se mueve nada, la de
   // todo lo seleccionado: no se usa, pero la transformación queda definida.
   const caja: CajaPuntos = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
@@ -671,6 +680,7 @@ function preparar(hoja: Hoja, ids: Iterable<string>, entorno: EntornoPlan, conAt
       }
     };
     for (const c of comps) sumar(c.x, c.y);
+    for (const d of dibujos) for (const [x, y] of puntosDibujo(d)) sumar(x, y);
     sumarCables([...seleccionados].filter((id) => rigidos.has(id)));
     if (k.x0 === Infinity) sumarCables(seleccionados);
   }
@@ -753,7 +763,7 @@ function preparar(hoja: Hoja, ids: Iterable<string>, entorno: EntornoPlan, conAt
     return s;
   };
 
-  const mueveAlgo = movidos.size > 0 || rigidos.size > 0;
+  const mueveAlgo = movidos.size > 0 || rigidos.size > 0 || dibujos.length > 0;
   const motivoNada = mueveAlgo ? null : seleccionados.size > 1 ? MENSAJE_NADA_SE_MUEVE_VARIOS : MENSAJE_NADA_SE_MUEVE_UNO;
   // La hoja entera se transforma rígida (todo seleccionado): la misma
   // transformación para todo conserva cada relación entre dos elementos, y no
@@ -768,6 +778,7 @@ function preparar(hoja: Hoja, ids: Iterable<string>, entorno: EntornoPlan, conAt
   function planear(op: Operacion): ResultadoPlan {
     const t = transformacionGrupo(op, op.tipo === "mover" ? null : caja);
     const poses = comps.map((c) => ({ id: c.id, pose: t.pose(c) }));
+    const dibujosNuevos = dibujos.map((d) => transformarDibujo(d, (x, y) => t.punto(x, y)));
     const moverExtremo = (e: Extremo): Extremo => (e.tipo === "borne" ? { ...e } : { ...e, ...t.punto(e.x, e.y) });
     const finalesRigidos: CableCambiado[] = [];
     for (const w of hoja.cables) {
@@ -800,11 +811,12 @@ function preparar(hoja: Hoja, ids: Iterable<string>, entorno: EntornoPlan, conAt
             codos: w.codos.map(([x, y]) => [x, y] as [number, number]),
           };
         }),
+        dibujos: dibujos.map(copiarDibujo),
       });
       // Con el atajo no hay rechazo y `cables` son todos los de la hoja, en su orden.
       const antes = atajo ? (antesTodo ??= copiar()) : copiar();
       return {
-        plan: { t, componentes: poses, cables, rigidos, zona, antes },
+        plan: { t, componentes: poses, cables, dibujos: dibujosNuevos, rigidos, zona, antes },
         rechazo,
       };
     };
@@ -1165,6 +1177,8 @@ function preparar(hoja: Hoja, ids: Iterable<string>, entorno: EntornoPlan, conAt
         }
       }
     }
-    return resultado(cambiados(r.estado), null);
+    // Un dibujo que se sale de la grilla: no se mueve nada, tampoco lo eléctrico (T63, D-T63-2 A).
+    const fuera = dibujosNuevos.map(conflictoDibujo).filter((c) => c !== null);
+    return resultado(cambiados(r.estado), fuera.length > 0 ? { motivo: textoConflicto(op, fuera[0]!), conflictos: fuera } : null);
   }
 }

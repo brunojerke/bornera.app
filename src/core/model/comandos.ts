@@ -14,6 +14,7 @@
 
 import { buscarSimbolo, nombraRed } from "../symbols";
 import { copiarCable, indexarHoja, puntoExtremo, validarCable, type IndiceHoja } from "./cables";
+import { copiarDibujo, dibujosPorId, type Dibujo } from "./dibujos";
 import {
   buscarComponente,
   generarId,
@@ -41,6 +42,8 @@ export interface Cambio {
   componentes: string[];
   /** Ids de los cables agregados, quitados o modificados (también los soltados). */
   cables: string[];
+  /** Ids de los dibujos agregados, quitados o modificados (T63). Solo si hay alguno. */
+  dibujos?: string[];
   /**
    * Solo si el cambio transformó la hoja entera con una sola transformación
    * (todos los componentes y todos los cables, rígidos: Mover, Rotar o
@@ -77,22 +80,29 @@ export interface Comando {
 export function unirCambios(cambios: readonly Cambio[]): Cambio {
   const comps = new Set<string>();
   const cables = new Set<string>();
+  const dibujos = new Set<string>();
   let hoja: Hoja | undefined;
   let variasHojas = false;
   let hojas = false;
   for (const c of cambios) {
     for (const id of c.componentes) comps.add(id);
     for (const id of c.cables) cables.add(id);
+    for (const id of c.dibujos ?? []) dibujos.add(id);
     if (c.hoja) {
       if (hoja && hoja !== c.hoja) variasHojas = true;
       hoja = c.hoja;
     }
     if (c.hojas) hojas = true;
   }
-  const unido: Cambio = { componentes: [...comps], cables: [...cables] };
+  const unido = armarCambio([...comps], [...cables], [...dibujos]);
   if (hoja && !variasHojas) unido.hoja = hoja;
   if (hojas) unido.hojas = true;
   return unido;
+}
+
+/** Un Cambio con sus ids; `dibujos`, solo si hay alguno. */
+export function armarCambio(componentes: string[], cables: string[], dibujos: string[]): Cambio {
+  return dibujos.length > 0 ? { componentes, cables, dibujos } : { componentes, cables };
 }
 
 /** Copia de un componente que no comparte nada con el original. */
@@ -189,6 +199,12 @@ function hojaDe(doc: Documento, ids: readonly string[]): number {
     for (const c of k.componentes) if (buscados.has(c.id) && !hojaPorId.has(c.id)) hojaPorId.set(c.id, h);
     for (const w of k.cables) if (buscados.has(w.id) && !hojaPorId.has(w.id)) hojaPorId.set(w.id, h);
   });
+  // Los dibujos (T63), solo si falta ubicar algo: sin ninguno elegido no se recorren.
+  if (hojaPorId.size < buscados.size) {
+    doc.hojas.forEach((k, h) => {
+      for (const d of k.dibujos ?? []) if (buscados.has(d.id) && !hojaPorId.has(d.id)) hojaPorId.set(d.id, h);
+    });
+  }
   let hoja = -1;
   for (const id of ids) {
     const h = hojaPorId.get(id) ?? -1;
@@ -227,7 +243,7 @@ function igualesDatos(a: unknown, b: unknown): boolean {
 }
 
 /** True si lo que el plan toca está en la hoja igual que cuando se calculó. */
-function planVigente(indice: IndiceHoja, plan: Plan): boolean {
+function planVigente(hoja: Hoja, indice: IndiceHoja, plan: Plan): boolean {
   for (const c of plan.antes.componentes) {
     const actual = indice.componentes.get(c.id);
     if (!actual || !igualesDatos(actual, c)) return false;
@@ -236,16 +252,26 @@ function planVigente(indice: IndiceHoja, plan: Plan): boolean {
     const actual = indice.cables.get(w.id);
     if (!actual || !igualesDatos(actual, w)) return false;
   }
-  return true;
+  if (plan.antes.dibujos.length === 0) return true;
+  const dibujos = new Map(hoja.dibujos?.map((d) => [d.id, d]));
+  return plan.antes.dibujos.every((d) => igualesDatos(dibujos.get(d.id), d));
+}
+
+/** Pone en los dibujos de la hoja los valores de `copias` (los mismos ids, que ya están). */
+function ponerDibujos(hoja: Hoja, copias: readonly Dibujo[]): void {
+  if (copias.length === 0) return;
+  const porId = new Map(copias.map((d) => [d.id, d]));
+  for (const d of hoja.dibujos ?? []) Object.assign(d, porId.get(d.id));
 }
 
 /**
  * Base de Mover, Rotar y Espejar: una transformación de grupo sobre
- * componentes y cables (mezclados), con todo lo que les pasa a los cables
- * (`planearTransformacion`, T14a). Si el plan se rechaza (una conexión
- * aparente nueva, un ciclo de apoyos, nada que mover), tira con el aviso y no
- * cambia nada. Deshacer vuelve a las copias de antes; rehacer vuelve a
- * aplicar el mismo plan si el documento sigue como entonces.
+ * componentes, cables y dibujos (mezclados), con todo lo que les pasa a los
+ * cables (`planearTransformacion`, T14a). Si el plan se rechaza (una conexión
+ * aparente nueva, un ciclo de apoyos, un dibujo que se sale de la grilla, nada
+ * que mover), tira con el aviso y no cambia nada: ni lo eléctrico ni los
+ * dibujos. Deshacer vuelve a las copias de antes; rehacer vuelve a aplicar el
+ * mismo plan si el documento sigue como entonces.
  */
 abstract class Transformar implements Comando {
   protected readonly ids: string[];
@@ -268,8 +294,8 @@ abstract class Transformar implements Comando {
     // Un solo índice para comprobar el plan y aplicarlo (planear no cambia la hoja).
     const indice = indexarHoja(hoja);
     let plan: Plan | null = null;
-    if (this.hecho?.hoja === h && planVigente(indice, this.hecho.plan)) plan = this.hecho.plan;
-    else if (this.opciones.plan && planVigente(indice, this.opciones.plan)) plan = this.opciones.plan;
+    if (this.hecho?.hoja === h && planVigente(hoja, indice, this.hecho.plan)) plan = this.hecho.plan;
+    else if (this.opciones.plan && planVigente(hoja, indice, this.opciones.plan)) plan = this.opciones.plan;
     if (!plan) {
       const entorno = this.opciones.entorno?.(hoja) ?? entornoLineal(hoja);
       const r = planearTransformacion(hoja, this.ids, this.operacion, entorno);
@@ -283,6 +309,7 @@ abstract class Transformar implements Comando {
       w.hasta = { ...c.hasta };
       w.codos = c.codos.map(([x, y]) => [x, y]);
     }
+    ponerDibujos(hoja, plan.dibujos);
     this.hecho = { hoja: h, plan };
     const cambio = cambioDe(plan);
     const t = plan.t;
@@ -300,6 +327,7 @@ abstract class Transformar implements Comando {
     // Todo se comprueba antes de tocar nada.
     for (const c of antes.componentes) if (!indice.componentes.has(c.id)) throw new Error(`No existe el componente "${c.id}".`);
     for (const w of antes.cables) if (!indice.cables.has(w.id)) throw new Error(`No existe el cable "${w.id}".`);
+    if (antes.dibujos.length > 0) dibujosPorId(hoja, new Set(antes.dibujos.map((d) => d.id)));
     for (const c of antes.componentes) {
       const actual = indice.componentes.get(c.id)!;
       actual.x = c.x;
@@ -313,6 +341,7 @@ abstract class Transformar implements Comando {
       actual.hasta = { ...w.hasta };
       actual.codos = w.codos.map(([x, y]) => [x, y]);
     }
+    ponerDibujos(hoja, antes.dibujos);
     const cambio = cambioDe(hecho.plan);
     const t = hecho.plan.t;
     if (esHojaEntera(hoja, hecho.plan)) cambio.hojaEntera = (x, y) => t.inversa(x, y);
@@ -321,16 +350,22 @@ abstract class Transformar implements Comando {
 }
 
 function cambioDe(plan: Plan): Cambio {
-  return { componentes: plan.componentes.map((c) => c.id), cables: plan.cables.map((c) => c.id) };
+  return armarCambio(
+    plan.componentes.map((c) => c.id),
+    plan.cables.map((c) => c.id),
+    plan.dibujos.map((d) => d.id),
+  );
 }
 
 /**
  * True si el plan transforma la hoja entera con su transformación: todos los
  * componentes y todos los cables, rígidos (como `Preparacion.todaLaHoja`).
- * Entonces todo punto de la hoja va a T(p), y nada más cambia.
+ * Entonces todo punto eléctrico de la hoja va a T(p), y nada más cambia. No
+ * mira los dibujos: es para las uniones. Con solo dibujos movidos, false.
  */
 function esHojaEntera(hoja: Hoja, plan: Plan): boolean {
   return (
+    plan.componentes.length + plan.cables.length > 0 &&
     plan.componentes.length === hoja.componentes.length &&
     plan.cables.length === hoja.cables.length &&
     plan.rigidos.size === hoja.cables.length
@@ -338,8 +373,8 @@ function esHojaEntera(hoja: Hoja, plan: Plan): boolean {
 }
 
 /**
- * Traslada componentes y cables en unidades enteras de grilla. Los cables
- * conectados siguen a sus bornes (T14a).
+ * Traslada componentes, cables y dibujos en unidades enteras de grilla. Los
+ * cables conectados siguen a sus bornes (T14a).
  */
 export class Mover extends Transformar {
   constructor(
@@ -360,9 +395,11 @@ export class Mover extends Transformar {
 
 /**
  * Rota ±90° (horario con 90, como `transformarPunto`) sobre el centro exacto
- * de la caja de lo seleccionado: las posiciones de los componentes y los
- * puntos de los cables seleccionados. Uno solo rota en su lugar. Ver
- * `transformacionGrupo` para la corrección de media unidad.
+ * de la caja de lo seleccionado: las posiciones de los componentes, los
+ * puntos de los cables seleccionados y los de los dibujos (`puntosDibujo`).
+ * Uno solo rota en su lugar. Ver `transformacionGrupo` para la corrección de
+ * media unidad. Un texto se corre con su ancla y queda derecho; girarlo solo
+ * no cambia nada y es un paso igual (D-T63-1 A y D-T63-3 B).
  */
 export class Rotar extends Transformar {
   constructor(
@@ -558,7 +595,8 @@ interface Soltado {
 const porLugar = <T>(a: Borrado<T>, b: Borrado<T>) => a.hoja - b.hoja || a.indice - b.indice;
 
 /**
- * Quita componentes y cables (los ids pueden venir mezclados).
+ * Quita componentes, cables y dibujos (los ids pueden venir mezclados). De un
+ * dibujo no cuelga nada.
  * - Los cables en T que cuelgan de un cable borrado se borran también, en el
  *   mismo paso y recursivamente (T26, D7-A): los que cuelgan de esos, y así.
  *   `enCascada` dice cuántos, sin contar los pedidos. Un ciclo de apoyos (un
@@ -581,6 +619,7 @@ export class Borrar implements Comando {
     /** Ordenados por hoja e índice, de menor a mayor. */
     componentes: Borrado<Componente>[];
     cables: Borrado<Cable>[];
+    dibujos: Borrado<Dibujo>[];
     soltados: Soltado[];
   } | null = null;
 
@@ -605,12 +644,20 @@ export class Borrar implements Comando {
     });
     const componentes: Borrado<Componente>[] = [];
     const cables: Borrado<Cable>[] = [];
+    const dibujos: Borrado<Dibujo>[] = [];
+    /** Dónde está cada dibujo: se arma con el primer id que no es eléctrico. */
+    let deDibujos: Map<string, Borrado<Dibujo>> | null = null;
     const quitados = new Set<string>();
     /** Cables quitados cuyos colgantes falta revisar: de ellos sale la cascada. */
     const pila: string[] = [];
     for (const id of this.ids) {
       const u = lugares.get(id);
-      if (!u) throw new Error(`No existe "${id}".`);
+      if (!u) {
+        const d = (deDibujos ??= lugaresDibujos(doc)).get(id);
+        if (!d) throw new Error(`No existe "${id}".`);
+        dibujos.push({ ...d, dato: copiarDibujo(d.dato) });
+        continue;
+      }
       const hoja = doc.hojas[u.hoja]!;
       if (u.cable) {
         cables.push({ hoja: u.hoja, indice: u.indice, dato: copiarCable(hoja.cables[u.indice]!) });
@@ -637,6 +684,7 @@ export class Borrar implements Comando {
     }
     componentes.sort(porLugar);
     cables.sort(porLugar);
+    dibujos.sort(porLugar);
 
     // 2. Lo que se suelta, con el punto que tiene ahora (antes de quitar nada).
     const soltados: Soltado[] = [];
@@ -668,7 +716,8 @@ export class Borrar implements Comando {
     for (let i = componentes.length - 1; i >= 0; i--) {
       doc.hojas[componentes[i]!.hoja]!.componentes.splice(componentes[i]!.indice, 1);
     }
-    this.hecho = { componentes, cables, soltados };
+    for (let i = dibujos.length - 1; i >= 0; i--) doc.hojas[dibujos[i]!.hoja]!.dibujos!.splice(dibujos[i]!.indice, 1);
+    this.hecho = { componentes, cables, dibujos, soltados };
     this._enCascada = enCascada;
     return this.cambio();
   }
@@ -685,8 +734,9 @@ export class Borrar implements Comando {
         existentes.add(w.id);
         cablesPorId.set(w.id, w);
       }
+      if (hecho.dibujos.length > 0) for (const d of hoja.dibujos ?? []) existentes.add(d.id);
     }
-    for (const b of [...hecho.componentes, ...hecho.cables]) {
+    for (const b of [...hecho.componentes, ...hecho.cables, ...hecho.dibujos]) {
       if (!doc.hojas[b.hoja]) throw new Error(`No existe la hoja ${b.hoja}.`);
       if (existentes.has(b.dato.id)) throw new Error(`Ya existe "${b.dato.id}".`);
     }
@@ -695,6 +745,7 @@ export class Borrar implements Comando {
     // De adelante para atrás: cada uno vuelve a su índice original.
     for (const b of hecho.componentes) doc.hojas[b.hoja]!.componentes.splice(b.indice, 0, copiarComponente(b.dato));
     for (const b of hecho.cables) doc.hojas[b.hoja]!.cables.splice(b.indice, 0, copiarCable(b.dato));
+    for (const b of hecho.dibujos) (doc.hojas[b.hoja]!.dibujos ??= []).splice(b.indice, 0, copiarDibujo(b.dato));
     for (const s of hecho.soltados) {
       const w = cablesPorId.get(s.id)!;
       w.desde = { ...s.desde };
@@ -705,11 +756,19 @@ export class Borrar implements Comando {
 
   private cambio(): Cambio {
     const h = this.hecho!;
-    return {
-      componentes: h.componentes.map((b) => b.dato.id),
-      cables: [...h.cables.map((b) => b.dato.id), ...h.soltados.map((s) => s.id)],
-    };
+    return armarCambio(
+      h.componentes.map((b) => b.dato.id),
+      [...h.cables.map((b) => b.dato.id), ...h.soltados.map((s) => s.id)],
+      h.dibujos.map((b) => b.dato.id),
+    );
   }
+}
+
+/** Cada dibujo del documento con su hoja y su lugar (el dato, sin copiar). */
+function lugaresDibujos(doc: Documento): Map<string, Borrado<Dibujo>> {
+  const lugares = new Map<string, Borrado<Dibujo>>();
+  doc.hojas.forEach((hoja, h) => hoja.dibujos?.forEach((dato, indice) => lugares.set(dato.id, { hoja: h, indice, dato })));
+  return lugares;
 }
 
 /**

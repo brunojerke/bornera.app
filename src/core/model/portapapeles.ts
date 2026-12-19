@@ -13,44 +13,49 @@
 // - los cables elegidos con los dos extremos "adentro": un borne de un
 //   componente copiado, una T sobre un cable copiado, o libre;
 // - los cables no elegidos con los dos extremos conectados a lo copiado
-//   (borne o T, no libre).
+//   (borne o T, no libre);
+// - los dibujos elegidos (T63).
 // Nada más: lo pegado nunca trae puntas sueltas nuevas.
 
 import { buscarSimbolo, cajaCuerpo, type Rect } from "../symbols";
 import { copiarCable, indexarHoja, recorridoCable, validarCable } from "./cables";
-import { copiarComponente, exigirEntero, type Cambio, type Comando } from "./comandos";
+import { armarCambio, copiarComponente, exigirEntero, type Cambio, type Comando } from "./comandos";
+import { conflictoDibujo, copiarDibujo, dibujosPorId, exigirDibujo, PREFIJO_DIBUJO, puntosDibujo, transformarDibujo, type Dibujo } from "./dibujos";
 import { generarId, PREFIJO_CABLE, type Cable, type Componente, type Documento, type Extremo, type Hoja } from "./documento";
 import { geometriaComponente, problemasComponente, problemasTrazado, type Conflicto, type ConsultaTrazado } from "./trazado";
 
 /**
- * Lo copiado: componentes y cables con sus ids originales, en el orden de la
- * hoja. Son copias: no comparten nada con el documento. Los extremos de los
- * cables nombran solo cosas del recorte. Se arma pensando en serializarlo
- * (las listas tienen el formato de una hoja del .brn).
+ * Lo copiado: componentes, cables y dibujos con sus ids originales, en el
+ * orden de la hoja. Son copias: no comparten nada con el documento. Los
+ * extremos de los cables nombran solo cosas del recorte. Se arma pensando en
+ * serializarlo (las listas tienen el formato de una hoja del .brn).
  */
 export interface Recorte {
   readonly componentes: readonly Componente[];
   readonly cables: readonly Cable[];
+  /** Los dibujos (T63). Ausente si no hay ninguno. */
+  readonly dibujos?: readonly Dibujo[];
   /**
-   * Caja de lo copiado: cuerpos de los componentes y puntos de los cables.
-   * Puede tener medias unidades (un cuerpo de ancho impar). Null si el recorte
-   * está vacío.
+   * Caja de lo copiado: cuerpos de los componentes, puntos de los cables y de
+   * los dibujos (`puntosDibujo`: de un texto, solo el ancla). Puede tener
+   * medias unidades (un cuerpo de ancho impar). Null si el recorte está vacío.
    */
   readonly caja: Rect | null;
 }
 
 /** True si el recorte no tiene nada. */
 export function recorteVacio(r: Recorte): boolean {
-  return r.componentes.length === 0 && r.cables.length === 0;
+  return r.componentes.length === 0 && r.cables.length === 0 && !r.dibujos?.length;
 }
 
 // ── Recortar ───────────────────────────────────────────────────────────────
 
 /**
- * Copia de la hoja lo elegido en `ids` (componentes y cables mezclados), con
- * la regla del principio del archivo. Los ids que no están en la hoja no
- * cuentan. O(componentes + cables): un cable con T espera a que entren sus
- * anfitriones, sin pasadas repetidas.
+ * Copia de la hoja lo elegido en `ids` (componentes, cables y dibujos
+ * mezclados), con la regla del principio del archivo. No cambia la hoja: es
+ * Copiar, y la primera mitad de Cortar (que después borra). Los ids que no
+ * están en la hoja no cuentan. O(componentes + cables + dibujos): un cable con
+ * T espera a que entren sus anfitriones, sin pasadas repetidas.
  */
 export function recortar(hoja: Hoja, ids: Iterable<string>): Recorte {
   const elegidos = new Set(ids);
@@ -100,11 +105,13 @@ export function recortar(hoja: Hoja, ids: Iterable<string>): Recorte {
 
   const componentes = hoja.componentes.filter((c) => comps.has(c.id)).map(copiarComponente);
   const cables = hoja.cables.filter((w) => entran.has(w.id)).map(copiarCable);
-  return { componentes, cables, caja: cajaDe(componentes, cables) };
+  const dibujos = hoja.dibujos?.filter((d) => elegidos.has(d.id)).map(copiarDibujo) ?? [];
+  const caja = cajaDe(componentes, cables, dibujos);
+  return dibujos.length > 0 ? { componentes, cables, dibujos, caja } : { componentes, cables, caja };
 }
 
-/** Caja de componentes y cables (sus cuerpos y sus puntos), o null si no hay nada. */
-function cajaDe(componentes: readonly Componente[], cables: readonly Cable[]): Rect | null {
+/** Caja de componentes, cables y dibujos (sus cuerpos y sus puntos), o null si no hay nada. */
+function cajaDe(componentes: readonly Componente[], cables: readonly Cable[], dibujos: readonly Dibujo[]): Rect | null {
   let x0 = Infinity;
   let y0 = Infinity;
   let x1 = -Infinity;
@@ -131,20 +138,29 @@ function cajaDe(componentes: readonly Componente[], cables: readonly Cable[]): R
     const p = recorridoCable(indice, w);
     if (p) for (let i = 0; i + 1 < p.length; i += 2) punto(p[i]!, p[i + 1]!);
   }
+  for (const d of dibujos) for (const [x, y] of puntosDibujo(d)) punto(x, y);
   return x0 === Infinity ? null : { x: x0, y: y0, ancho: x1 - x0, alto: y1 - y0 };
 }
 
 // ── Ids y traslado ─────────────────────────────────────────────────────────
 
-/** Id original → id nueva, por lista (componentes y cables por separado). */
+/** Id original → id nueva, por lista (componentes, cables y dibujos por separado). */
 interface IdsPegado {
   componentes: Map<string, string>;
   cables: Map<string, string>;
+  dibujos: Map<string, string>;
+}
+
+/** Lo que agrega `Pegar`: componentes, cables y dibujos ya armados, con sus ids. */
+interface Lote {
+  componentes: readonly Componente[];
+  cables: readonly Cable[];
+  dibujos?: readonly Dibujo[];
 }
 
 /**
- * Da las ids nuevas con `generarId`: primero los componentes ("c") y después
- * los cables ("w"), en el orden del recorte. `pegar` le pasa el documento
+ * Da las ids nuevas con `generarId`: primero los componentes ("c"), después
+ * los cables ("w") y los dibujos ("d"), en el orden del recorte. `pegar` le pasa el documento
  * (gasta las ids); `problemasPegado`, una copia de los contadores (las prevé
  * sin gastarlas). Es la misma cuenta, así que dan las mismas ids.
  */
@@ -153,14 +169,16 @@ function darIds(doc: Pick<Documento, "contadores">, recorte: Recorte): IdsPegado
   const cables = new Map<string, string>();
   for (const c of recorte.componentes) componentes.set(c.id, generarId(doc));
   for (const w of recorte.cables) cables.set(w.id, generarId(doc, PREFIJO_CABLE));
-  return { componentes, cables };
+  const dibujos = new Map<string, string>();
+  for (const d of recorte.dibujos ?? []) dibujos.set(d.id, generarId(doc, PREFIJO_DIBUJO));
+  return { componentes, cables, dibujos };
 }
 
 /** a + b sin dar -0. */
 const sumar = (a: number, b: number) => a + b + 0;
 
 /** Lo pegado: copias del recorte con las ids nuevas, los extremos remapeados y todo trasladado. */
-function trasladar(recorte: Recorte, dx: number, dy: number, ids: IdsPegado): { componentes: Componente[]; cables: Cable[] } {
+function trasladar(recorte: Recorte, dx: number, dy: number, ids: IdsPegado): { componentes: Componente[]; cables: Cable[]; dibujos: Dibujo[] } {
   const extremo = (e: Extremo): Extremo => {
     switch (e.tipo) {
       case "borne":
@@ -183,15 +201,19 @@ function trasladar(recorte: Recorte, dx: number, dy: number, ids: IdsPegado): { 
     hasta: extremo(w.hasta),
     codos: w.codos.map(([x, y]): [number, number] => [sumar(x, dx), sumar(y, dy)]),
   }));
-  return { componentes, cables };
+  const dibujos = (recorte.dibujos ?? []).map((d) => ({ ...trasladarDibujo(d, dx, dy), id: ids.dibujos.get(d.id)! }));
+  return { componentes, cables, dibujos };
 }
 
+const trasladarDibujo = (d: Dibujo, dx: number, dy: number): Dibujo => transformarDibujo(d, (x, y) => ({ x: sumar(x, dx), y: sumar(y, dy) }));
+
 /**
- * Tira si el recorte no se puede pegar: vacío, ids repetidas, un extremo que
- * nombra algo fuera del recorte o una coordenada que no es entera. Así
- * `pegar` no gasta ids en vano. La forma de los cables la revisa `Pegar`.
+ * Tira si el recorte no se puede pegar desplazado (dx, dy): vacío, ids
+ * repetidas, un extremo que nombra algo fuera del recorte, una coordenada que
+ * no es entera o un dibujo que no valdría ahí. Así `pegar` no gasta ids en
+ * vano. La forma de los cables la revisa `Pegar`.
  */
-function revisarRecorte(r: Recorte): void {
+function revisarRecorte(r: Recorte, dx: number, dy: number): void {
   if (recorteVacio(r)) throw new Error("No hay nada para pegar.");
   const comps = new Set<string>();
   const cables = new Set<string>();
@@ -219,28 +241,37 @@ function revisarRecorte(r: Recorte): void {
       exigirEntero(y, "y del codo");
     }
   }
+  const dibujos = new Set<string>();
+  for (const d of r.dibujos ?? []) {
+    if (dibujos.has(d.id)) throw new Error(`El dibujo "${d.id}" está repetido en lo copiado.`);
+    dibujos.add(d.id);
+    exigirDibujo(trasladarDibujo(d, dx, dy));
+  }
 }
 
 // ── Pegar ──────────────────────────────────────────────────────────────────
 
 /**
- * Agrega de una vez componentes y cables ya armados, con sus ids (lo que da
- * `pegar`). Un solo paso de deshacer, sin un `Grupo` de Colocar y Cablear:
- * `Cablear` indexa la hoja en cada `aplicar`, y con miles de cables sería
- * cuadrático.
+ * Agrega de una vez componentes, cables y dibujos ya armados, con sus ids (lo
+ * que da `pegar`). Un solo paso de deshacer, sin un `Grupo` de Colocar y
+ * Cablear: `Cablear` indexa la hoja en cada `aplicar`, y con miles de cables
+ * sería cuadrático.
  *
  * `aplicar` valida todo antes de tocar el documento: ninguna id que ya
  * exista (en ninguna hoja) ni repetida en el lote, y cada cable con
- * `validarCable` contra un solo índice (la hoja más el lote). Recién
- * entonces agrega todo al final de las listas. `deshacer` lo quita en una
- * pasada; rehacer vuelve a aplicar con las mismas ids.
+ * `validarCable` contra un solo índice (la hoja más el lote); los dibujos, al
+ * construir. Recién entonces agrega todo al final de las listas. `deshacer` lo
+ * quita en una pasada; rehacer vuelve a aplicar con las mismas ids.
  */
 export class Pegar implements Comando {
   private readonly componentes: readonly Componente[];
   private readonly cables: readonly Cable[];
+  private readonly dibujos: readonly Dibujo[];
+  /** La hoja no tenía lista de dibujos: deshacer la saca. */
+  private sinLista = false;
 
   constructor(
-    lote: { componentes: readonly Componente[]; cables: readonly Cable[] },
+    lote: Lote,
     private readonly hoja = 0,
   ) {
     for (const c of lote.componentes) {
@@ -249,11 +280,13 @@ export class Pegar implements Comando {
     }
     this.componentes = lote.componentes.map(copiarComponente);
     this.cables = lote.cables.map(copiarCable);
+    this.dibujos = lote.dibujos?.map(copiarDibujo) ?? [];
+    this.dibujos.forEach(exigirDibujo);
   }
 
-  /** Ids de lo que agrega: primero los componentes y después los cables, en orden. */
+  /** Ids de lo que agrega: los componentes, los cables y los dibujos, en orden. */
   get ids(): string[] {
-    return [...this.componentes.map((c) => c.id), ...this.cables.map((w) => w.id)];
+    return [...this.componentes, ...this.cables, ...this.dibujos].map((x) => x.id);
   }
 
   aplicar(doc: Documento): Cambio {
@@ -263,8 +296,9 @@ export class Pegar implements Comando {
     for (const k of doc.hojas) {
       for (const c of k.componentes) usadas.add(c.id);
       for (const w of k.cables) usadas.add(w.id);
+      for (const d of k.dibujos ?? []) usadas.add(d.id);
     }
-    for (const { id } of [...this.componentes, ...this.cables]) {
+    for (const id of this.ids) {
       if (usadas.has(id)) throw new Error(`Ya existe el id "${id}".`);
       usadas.add(id);
     }
@@ -280,6 +314,10 @@ export class Pegar implements Comando {
     // Copias nuevas cada vez: rehacer arranca de lo original.
     for (const c of this.componentes) hoja.componentes.push(copiarComponente(c));
     for (const w of this.cables) hoja.cables.push(copiarCable(w));
+    if (this.dibujos.length > 0) {
+      this.sinLista = hoja.dibujos === undefined;
+      (hoja.dibujos ??= []).push(...this.dibujos.map(copiarDibujo));
+    }
     return this.cambio();
   }
 
@@ -288,18 +326,28 @@ export class Pegar implements Comando {
     if (!hoja) throw new Error(`No existe la hoja ${this.hoja}.`);
     const comps = new Set(this.componentes.map((c) => c.id));
     const cables = new Set(this.cables.map((w) => w.id));
+    const dibujos = new Set(this.dibujos.map((d) => d.id));
     // Todo se comprueba antes de tocar nada.
     const presentes = new Set<string>();
     for (const c of hoja.componentes) if (comps.has(c.id)) presentes.add(c.id);
     for (const w of hoja.cables) if (cables.has(w.id)) presentes.add(w.id);
     for (const id of [...comps, ...cables]) if (!presentes.has(id)) throw new Error(`No existe "${id}".`);
+    if (dibujos.size > 0) dibujosPorId(hoja, dibujos);
     quitarDe(hoja.componentes, comps);
     quitarDe(hoja.cables, cables);
+    if (hoja.dibujos && dibujos.size > 0) {
+      quitarDe(hoja.dibujos, dibujos);
+      if (this.sinLista) delete hoja.dibujos;
+    }
     return this.cambio();
   }
 
   private cambio(): Cambio {
-    return { componentes: this.componentes.map((c) => c.id), cables: this.cables.map((w) => w.id) };
+    return armarCambio(
+      this.componentes.map((c) => c.id),
+      this.cables.map((w) => w.id),
+      this.dibujos.map((d) => d.id),
+    );
   }
 }
 
@@ -318,7 +366,7 @@ function quitarDe<T extends { id: string }>(lista: T[], ids: ReadonlySet<string>
 export function pegar(doc: Documento, recorte: Recorte, dx: number, dy: number, hoja = 0): Pegar {
   exigirEntero(dx, "dx");
   exigirEntero(dy, "dy");
-  revisarRecorte(recorte);
+  revisarRecorte(recorte, dx, dy);
   return new Pegar(trasladar(recorte, dx, dy, darIds(doc, recorte)), hoja);
 }
 
@@ -336,7 +384,8 @@ export function pegar(doc: Documento, recorte: Recorte, dx: number, dy: number, 
  *
  * Lo que choca dentro del recorte no cuenta: es la copia rígida de algo que
  * ya está. Lo pegado no está en la consulta, así que no se revisa entre sí, y
- * se ignora "mismo" (un cable consigo mismo). Los símbolos desconocidos no
+ * se ignora "mismo" (un cable consigo mismo). Un dibujo no choca con nada: solo
+ * da conflicto si se sale de la grilla (T63). Los símbolos desconocidos no
  * tienen geometría y no dan conflicto. Un mismo conflicto (clave y punto) sale
  * una sola vez.
  */
@@ -350,7 +399,7 @@ export function problemasPegado(
   exigirEntero(dx, "dx");
   exigirEntero(dy, "dy");
   const lote = trasladar(recorte, dx, dy, darIds({ contadores: { ...contadores } }, recorte));
-  const indice = indexarHoja({ nombre: "", ...lote });
+  const indice = indexarHoja({ nombre: "", componentes: lote.componentes, cables: lote.cables });
   const salida: Conflicto[] = [];
   const vistos = new Set<string>();
   const anotar = (lista: readonly Conflicto[]) => {
@@ -370,5 +419,6 @@ export function problemasPegado(
     const puntos = recorridoCable(indice, w);
     if (puntos) anotar(problemasTrazado({ id: w.id, desde: w.desde, hasta: w.hasta, puntos }, consulta));
   }
+  anotar(lote.dibujos.map(conflictoDibujo).filter((c) => c !== null));
   return salida;
 }

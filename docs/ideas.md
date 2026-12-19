@@ -231,6 +231,16 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
 - **Relación:** apareció en `codosBanco` (2026-11-22), en el pegado al azar de `tests/portapapeles-banco.test.ts` con la escena nueva. El control de pegar tiene la excepción `cruceEnTExistente` (`src/core/model/prueba-portapapeles.ts`) y `trazado.test.ts` un `it.fails` que se pone rojo cuando se arregle: entonces se saca la excepción.
 - **Cuándo:** tarea aparte, con su ABBA (toca W, la previa de pegar y R11 en vivo).
 
+## Un símbolo o cable puede salir de ±10 000
+- **Qué:** un símbolo o cable puede salir de ±10 000 y el archivo guardado no abre. Hoy Guardar lo frena antes de escribir: revisa el texto con el lector (D22-B) y muestra el problema, así que no queda un archivo roto, pero tampoco se puede guardar hasta volverlo a meter.
+- **Dato (plan de T63, 2026-12-19):** un pulsador en x = 9999 movido 50 queda en 10 049; `Mover` lo acepta y `deserializar` lo rechaza. Los dibujos ya se rechazan en el comando (D-T63-2 A); falta lo mismo para componentes y cables (mover, girar, espejar, colocar, cablear y pegar).
+- **Cuándo:** tarea corta, antes de C1 de la fase Dibujo y documentación (Bruno, 2026-12-19).
+
+## Quitar el paso vacío cuando nada cambia, para todo
+- **Qué:** quitar el paso vacío cuando nada cambia, para todo. Girar un texto solo, espejar un rectángulo solo o un cable libre vertical deja la hoja igual y suma un paso de deshacer que no hace nada.
+- **De dónde sale:** D-T63-3 B (Bruno, 2026-12-19): en T63 los dibujos quedan como hoy los cables, para cambiarlo de una vez en todos.
+- **Cuándo:** sin fecha.
+
 ## Ícono propio de la app
 - **Qué:** un ícono propio para Bornera (el instalador y la ventana).
 - **Cuándo:** tarea aparte, sin fecha (pedido de Bruno, 2026-11-20).

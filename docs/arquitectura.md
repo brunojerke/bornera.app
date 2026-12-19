@@ -263,6 +263,7 @@ Sí es posible y conviene: un **JSON versionado y comprimido**, con extensión p
 - `plano`: null o papel (`a4`, `a3`), orientación (`horizontal`, `vertical`) y esquina. `trazo`: `continuo` o `rayas`. `tamano` del texto: `chico`, `medio` o `grande`.
 - Toda coordenada, entera y dentro de ±10 000; ancho y alto, enteros mayores que 0; una línea tiene largo; un texto no está en blanco, no tiene `\r`, y llega hasta 10 líneas y 200 caracteres con los saltos. Lo que no cumple no abre. Los Comandos usan la misma regla (`problemasDibujo`, `problemasPlano`): si dejaran pasar algo inválido, el documento no se podría guardar.
 - Los dibujos no son eléctricos: no unen redes, no son obstáculo, no dan avisos y el etiquetado no los toca.
+- **Comandos sobre dibujos** (T63, `docs/plan-T63.md`): mover, girar, espejar, borrar, copiar y pegar son los mismos de los símbolos y los cables, y aceptan todo mezclado en un solo paso de deshacer y con un solo centro de giro. Propios: colocar y cambiar campos (`comandosDibujo.ts`). Al girar o espejar, un texto se corre con su ancla y queda derecho. Si un dibujo quedaría inválido (fuera de ±10 000), se rechaza la operación entera, también lo eléctrico.
 
 Acá va con sangría para leerlo. En el archivo, `serializar` lo escribe en forma canónica: JSON compacto en una línea, todos los campos explícitos y las claves en orden fijo (ver `docs/archivo/plan-T15a.md`, §1).
 

@@ -21,6 +21,35 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - **Escena oficial nueva desde `codosBanco` (2026-11-22).** La escena con cables (2000 + 3030) se tiende entera como W: 0 conexiones aparentes (antes 10 250) y ningún cable entra por el cuerpo (antes 1670). La usan B1–B14, B16, F1–F3 y S5, `npm run bench` (escenarios con cables), F1 de T23 y los `*-node.mjs`. **Un ABBA de un commit desde este contra uno anterior no compara la misma escena: se juzga con el criterio J-A** (`docs/plan-codosBanco.md`): B15 y S1–S4 con la regla de siempre (son el control); las filas con la escena, solo por su tope en A, y A − B informa.
 - **Desde T48 (2026-12-07), la carga previa va igualada por defecto en `probar-webview2.mjs`.** La 1.ª corrida (la fría) corre el ítem de B en los dos exes, y antes de cada corrida se fuerza la GC (2× `HeapProfiler.collectGarbage` y 1 s de espera). Se informa el heap usado antes de cada corrida. Un ABBA igualado no se compara con las filas de antes de T48: para eso hace falta `--sin-igualar`, que repite lo de antes. Con el mismo ítem en A y en B solo agrega la GC. Las filas mantienen nombre y sentido (`docs/plan-T48.md`).
 
+## Comandos del núcleo para dibujos (Dibujo y documentación, T63) — 2026-12-19
+
+**Criterio escrito antes de medir** (`docs/plan-T63.md` §4): ABBA en WebView2 contra `3b2538e` (worktree), `--interfaz --base-interfaz`, carga igualada, 3 bloques. Deciden B1, B2, B4, B5, B7, B10, B12, B16, B15 y S1–S4 con mediana A ≤ B + máx(1 ms, 10 %) (lentos ±1, B9 mismo escalón); el resto, solo tope en A. B1 2.º, B4 2.º, B11 máx., G1 y G3 informan. `simular-node` (S6n–W2, X1–X4), misma regla.
+
+**Resultado: pasa todo en la 1.ª medición.** Un archivo sin dibujos no cuesta más. Solo PC (enchufada, «Equilibrado», ningún proceso ajeno con más del 10 % de un núcleo en 20 s, antes y al empezar). Exes `0.1.10-t63a.0` y `0.1.10-t63b.0` (solo en el build), textos y crudos en `bornera-exes\t63`.
+
+| Mediana, ms | B (`3b2538e`) | A (T63) | Límite |
+|---|---:|---:|---:|
+| B1 1.º | 45,8 | 45,5 | 50,4 |
+| B2 1.º / 2.º | 10,4 / 10,6 | 10,6 / 10,7 | 11,4 / 11,7 |
+| B4 1.º | 5,8 | 6,0 | 6,8 |
+| B5 1.º / 2.º | 1,7 / 1,9 | 1,7 / 1,9 | 2,7 / 2,9 |
+| B7 | 0,8 | 0,9 | 1,8 |
+| B10 | 21,3 | 21,3 | 23,4 |
+| B12 | 1,1 | 1,1 | 2,1 |
+| B15 máx. | 6,2 | 6,3 | 7,2 |
+| B16 por gesto | 8,9 | 8,9 | 9,9 |
+| S1 | 18,3 | 18,6 | 20,1 |
+| S2 mediana / máx. | 0,2 / 0,3 | 0,3 / 0,4 | 1,2 / 1,4 |
+| S3 | 3,5 | 3,8 | 4,5 |
+| S4 cuadro / gesto | 2,0 / 2,3 | 2,1 / 2,5 | 3,0 / 3,3 |
+
+- B9, 500 en los dos, y ningún cuadro lento. Los topes de A pasan todos (S6 17,6; S11a 50,4; S11b 24,4; S12 12,6; P2 122,7).
+- **S3 de T62:** con los dos exes pasando por la escena G, la diferencia baja de 0,7–0,9 a 0,3 ms. Es lo que daría la causa supuesta ahí (carga previa despareja), aunque no la prueba.
+- Escena G en A (con / sin): G1 24,1 / 21,9 · G3a 26,8 / 25,6 · G3b 51,3 / 49,0 · G4a 3,5 / 3,5 · G4b 5,8 / 5,8; netlist idéntica. G2 sigue en 0,0 como control, hasta T64.
+- **`simular-node`: pasan los 12** (A/B, ms): S6n 6,74/6,63 · S8n 8,55/8,39 · Y1 9,12/8,96 · Y2 8,71/8,79 · Z1 12,17/11,65 · Z2 15,70/15,64 · W1 3,46/3,31 · W2 6,14/6,15 · X1 5,60/5,64 · X2 10,23/9,88 · X3 3,08/3,01 · X4 12,52/12,39.
+- **JS estable:** 714 336 bytes contra 710 812 (+3524; gzip +1128). Pasa el aviso de +1,5 KB, que es solo aviso.
+- Un primer intento en WebView2 no llegó a medir: la versión de prueba estaba solo en `--config`, y el menú de desarrollo sale de la de `package.json`. Se recompilaron los dos exes.
+
 ## Ver los dibujos y escena G (Dibujo y documentación, T62) — 2026-12-19
 
 **Criterio escrito antes de medir** (`docs/plan-T62.md` §5): ABBA en WebView2 contra `4063111` (worktree), `--interfaz --base-interfaz`, carga igualada, 3 bloques. Deciden B15, S1–S4, S6, S11a, S11b y F3 con mediana A ≤ B + máx(1 ms, 10 %) (lentos ±1); el resto, solo tope en A. `simular-node` (S6n–W2, X1–X4), misma regla. G: medianas de las calientes de A, con − sin dibujos. Si algo falla, se repite todo una vez y decide esa.
