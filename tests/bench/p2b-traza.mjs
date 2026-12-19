@@ -18,6 +18,9 @@
 // Contexto (informa): por hilo, ocupado (unión de tareas toplevel), CPU (tdur) y
 // sin CPU (ocupado - CPU: en curso sin correr, por espera de disco o de núcleo).
 // La traza estorba: sus ms no se comparan con mediciones sin traza.
+// Desde «Arreglo arranque»: sección de almacenamiento (DOM Storage e IndexedDB)
+// de la página al nítido; cualquier DOM Storage en el hilo de la página antes de
+// la configuración es FRENAR para E4. IndexedDB informa.
 import { readFileSync } from "node:fs";
 
 const args = process.argv.slice(2);
@@ -186,10 +189,51 @@ function analizar(ruta) {
   const ctx = { T1: contexto(T1), T4: contexto(T4) };
   const suma = (filas, p) => filas.reduce((a, f) => a + f[p], 0);
 
+  // --- Almacenamiento (desde «Arreglo arranque», docs/netbook-arranque.md) ---
+  // DOM Storage (sessionStorage / localStorage) e IndexedDB, de la página al
+  // nítido, en todos los hilos. «Crítico»: en el hilo de la página, antes de la
+  // configuración (una lectura sincrónica ahí detiene el arranque). Regla de E4:
+  // ningún DOM Storage crítico. IndexedDB solo informa.
+  const RX_DOM = /GetAll|StorageArea|DOMStorage|LocalStorage|SessionStorage/i;
+  const RX_IDB = /IndexedDB|\bIDB/;
+  const paginaPrincipal = principal?.x ? principal : [...porHilo.entries()]
+    .filter(([k]) => hilos[k] === "CrRendererMain" && /Renderer/.test(procesos[k.split(":")[0]] ?? ""))
+    .map(([k, h]) => ({ k, h, x: h.externas.filter((t) => aMs(t.ts) < d.cfg && aMs(t.ts + t.dur) > 0).length }))
+    .sort((a, b) => b.x - a.x)[0];
+  const hasta = pagina.p2 ?? d.cfg;
+  const almacen = [];
+  for (const e of ev) {
+    if (e.ph !== "X" || !(RX_DOM.test(e.name) || RX_IDB.test(e.name))) continue;
+    const a = aMs(e.ts);
+    const dur = (e.dur ?? 0) / 1000;
+    if (a + dur < 0 || a > hasta) continue;
+    const k = `${e.pid}:${e.tid}`;
+    const tipo = RX_IDB.test(e.name) ? "IndexedDB" : "DOM Storage";
+    almacen.push({ tipo, nombre: e.name, hilo: nombreHilo(k), desde: a, ms: dur, critico: !!paginaPrincipal && k === paginaPrincipal.k && a < d.cfg });
+  }
+  almacen.sort((p, q) => p.desde - q.desde);
+  // Archivos del servicio de almacenamiento de WebView2 (abrir, bloquear, borrar)
+  // por tramo: antes de la página, página a configuración, configuración a
+  // nítido y después (hasta 1 s más). Sumados entre hilos; informa (E5: tiene
+  // que salir de configuración a nítido).
+  const archivos = { antes: 0, aConfig: 0, aNitido: 0, despues: 0 };
+  for (const e of ev) {
+    if (e.ph !== "X" || !/storage/i.test(procesos[e.pid] ?? "") || !/^(Directory::|FileLock::)/.test(e.name)) continue;
+    const a = aMs(e.ts);
+    const x = (e.dur ?? 0) / 1000;
+    if (a < 0) archivos.antes += x;
+    else if (a < d.cfg) archivos.aConfig += x;
+    else if (a < hasta) archivos.aNitido += x;
+    else if (a < hasta + 1000) archivos.despues += x;
+  }
+
   const actividades = [...actividadesT1, ...actividadesT4].map((a) => ({ ...a, parte: a.ms / largo })).sort((a, b) => b.ms - a.ms);
   return {
-    ruta, equipo: pagina.equipo, afin: pagina.afin, t1: d.t1, t4: d.t4, largo,
+    ruta, equipo: pagina.equipo, afin: pagina.afin, t1: d.t1, t4: d.t4, largo, cfg: d.cfg,
     cookiesListas: cookies ? aMs(cookies.ts) : null,
+    almacen, archivos,
+    domCritico: almacen.filter((x) => x.critico && x.tipo === "DOM Storage").reduce((s, x) => s + x.ms, 0),
+    domCriticos: almacen.filter((x) => x.critico && x.tipo === "DOM Storage").length,
     actividades,
     causa: actividades.filter((a) => a.parte > 0.5).map((a) => a.actividad),
     contexto: Object.fromEntries(Object.entries(ctx).map(([k, f]) => [k, { hilos: f.length, ocupado: suma(f, "ocupado"), cpu: suma(f, "cpu"), sinCpu: suma(f, "sinCpu"), top: f.slice(0, top) }])),
@@ -207,6 +251,16 @@ if (comoJson) {
     for (const a of r.actividades) {
       console.log(`- ${a.actividad}: ${ms(a.ms)} ms (${Math.round(100 * a.parte)} %)${a.cpu != null ? ` · CPU ${ms(a.cpu)}` : ""}${a.parte > 0.5 ? " **CAUSA**" : ""}`);
     }
+    console.log(`\nAlmacenamiento, de la página al nítido (crítico = hilo de la página antes de la configuración, ${ms(r.cfg)} ms)`);
+    if (r.almacen.length === 0) console.log("- ninguno (ni DOM Storage ni IndexedDB)");
+    // Las de menos de 0,1 ms se cuentan, no se listan.
+    const chicos = r.almacen.filter((x) => x.ms < 0.1);
+    for (const x of r.almacen.filter((x) => x.ms >= 0.1)) {
+      console.log(`- ${x.tipo} · ${x.nombre} · ${x.hilo} · a los ${ms(x.desde)} ms · ${ms(x.ms)} ms${x.critico ? " · **CRÍTICO**" : ""}`);
+    }
+    if (chicos.length) console.log(`- y ${chicos.length} de menos de 0,1 ms (${chicos.filter((x) => x.critico).length} críticos)`);
+    console.log(`Archivos del StorageService (Directory:: y FileLock::, ms sumados): antes de la página ${ms(r.archivos.antes)} · página a configuración ${ms(r.archivos.aConfig)} · configuración a nítido ${ms(r.archivos.aNitido)} · después (1 s) ${ms(r.archivos.despues)}`);
+    console.log(`DOM Storage en el camino crítico: ${r.domCriticos} (${ms(r.domCritico)} ms)${r.domCriticos ? " → **FRENAR (regla de E4)**" : " → pasa la regla de E4"}`);
     for (const [v, c] of Object.entries(r.contexto)) {
       if (!c.hilos) continue;
       console.log(`\nContexto ${v}: ${c.hilos} hilos con tareas · ocupado ${ms(c.ocupado)} · CPU ${ms(c.cpu)} · sin CPU ${ms(c.sinCpu)} ms (sumados)`);

@@ -18,7 +18,8 @@
 #                 3 bloques A B B A. Para la hipótesis b (con y sin compresión).
 #   exclusiones   -Etapa antes | durante | despues, como administrador: solo LEE
 #                 las exclusiones de Defender; las pone y las saca Bruno a mano.
-#                 «despues» compara con lo guardado en «antes».
+#                 «despues» compara con lo guardado en «antes». Desde «Arreglo
+#                 arranque»: 2 carpetas y 2 procesos (bornera.exe, msedgewebview2.exe).
 # -Etiqueta suma un nombre al .txt (por ejemplo, sin-exclusion).
 # Desde la tarea P2b (docs/netbook-p2b.md):
 #   -AfinidadB    máscara en hex (0x5 = procesadores 0 y 2): con abba, B se abre
@@ -29,6 +30,7 @@
 #   varios        2 a 4 exes (-Exes, rotulados con -Nombres): 1 de calentamiento de
 #                 cada uno y 3 bloques de ida y vuelta (A B C D D C B A). Decide
 #                 «página a configuración»: un exe sirve si baja ≥ 87 ms contra el 1.º.
+#                 Desde «Arreglo arranque», otra línea: además P2 baja ≥ 87 ms.
 #   traza         -Veces (2) aperturas con --trace-startup de WebView2: guarda
 #                 p2b-traza-<equipo>-<k>.json y su -pagina.json para
 #                 tests/bench/p2b-traza.mjs. La traza estorba: esos tiempos no se
@@ -92,7 +94,7 @@ param(
   [int]$Bloques = 2,
   [int]$Ventanas = 3,
   [int]$SegundosReposo = 10,
-  [string]$Carpeta = $PSScriptRoot,
+  [string]$Carpeta = '',
   [int]$Puerto = 9377,
   [switch]$Cuenta,
   [switch]$T59,
@@ -100,6 +102,9 @@ param(
   [switch]$SinFalta
 )
 $ErrorActionPreference = 'Stop'
+# Con «powershell -File», PowerShell 5.1 deja $PSScriptRoot vacío en los valores por
+# defecto de param: la carpeta del script se toma acá.
+if (-not $Carpeta) { $Carpeta = $PSScriptRoot }
 $PerfilReal = Join-Path $env:LOCALAPPDATA 'com.bornera.app'
 $Salida = Join-Path $Carpeta "p2-$Equipo-$Caso$(if ($Cuenta) { '-cuenta' })$(if ($T59) { '-t59' })$(if ($T60) { '-t60' })$(if ($Etiqueta) { "-$Etiqueta" }).txt"
 $Cultura = [Globalization.CultureInfo]::GetCultureInfo('es-AR')
@@ -736,18 +741,21 @@ if ($Caso -eq 'reposo') {
 
 if ($Caso -eq 'exclusiones') {
   $nuestras = @("$env:ProgramFiles\Bornera", $PerfilReal)
+  # Desde «Arreglo arranque» (docs/netbook-arranque.md): también por proceso.
+  $procesos = @('bornera.exe', 'msedgewebview2.exe')
   $guardado = Join-Path $Carpeta "p2-$Equipo-exclusiones-antes.json"
   $x = Exclusiones
   Anotar "Etapa $($Etapa). Carpetas excluidas: $(if ($x.carpetas.Count) { $x.carpetas -join ' ; ' } else { 'ninguna' }). Procesos excluidos: $(if ($x.procesos.Count) { $x.procesos -join ' ; ' } else { 'ninguno' })."
   switch ($Etapa) {
     'antes' {
-      if (@($x.carpetas | Where-Object { $_ -in $nuestras }).Count) { Anotar 'YA ESTABAN EXCLUIDAS carpetas de Bornera: frenar y avisar.'; return }
+      if (@($x.carpetas | Where-Object { $_ -in $nuestras }).Count -or @($x.procesos | Where-Object { $_ -in $procesos }).Count) { Anotar 'YA ESTABAN EXCLUIDAS carpetas o procesos de Bornera: frenar y avisar.'; return }
       [IO.File]::WriteAllText($guardado, ($x | ConvertTo-Json -Compress), (New-Object Text.UTF8Encoding $true))
-      Anotar "Guardado. Para excluir, en esta ventana: Add-MpPreference -ExclusionPath '$($nuestras[0])', '$($nuestras[1])'"
+      Anotar "Guardado. Para excluir, en esta ventana: Add-MpPreference -ExclusionPath '$($nuestras[0])', '$($nuestras[1])' -ExclusionProcess '$($procesos[0])', '$($procesos[1])'"
+      Anotar "Para revertir (al terminar): Remove-MpPreference -ExclusionPath '$($nuestras[0])', '$($nuestras[1])' -ExclusionProcess '$($procesos[0])', '$($procesos[1])'"
     }
     'durante' {
-      $faltan = @($nuestras | Where-Object { $_ -notin $x.carpetas })
-      Anotar $(if ($faltan.Count) { "FALTA excluir: $($faltan -join ' ; '). No medir todavía." } else { 'LISTO: las 2 carpetas de Bornera están excluidas. Medir con exclusión.' })
+      $faltan = @($nuestras | Where-Object { $_ -notin $x.carpetas }) + @($procesos | Where-Object { $_ -notin $x.procesos })
+      Anotar $(if ($faltan.Count) { "FALTA excluir: $($faltan -join ' ; '). No medir todavía." } else { 'LISTO: las 2 carpetas y los 2 procesos de Bornera están excluidos. Medir con exclusión.' })
     }
     'despues' {
       if (-not (Test-Path -LiteralPath $guardado)) { throw "No está $guardado (se guarda en la etapa «antes»)." }
@@ -816,6 +824,9 @@ if ($Caso -eq 'varios') {
   foreach ($k in @($lista.Keys)[1..($lista.Count - 1)]) {
     $baja = (Med $de[$base] 'cfg') - (Med $de[$k] 'cfg')
     Anotar "$base - $k (medianas): **página a configuración $(Ms $baja)** ($(if ($baja -ge 87) { 'baja ≥ 87: SIRVE' } else { 'baja < 87: no sirve' })) · JS bajado $(Ms ((Med $de[$base] 'bajado') - (Med $de[$k] 'bajado'))) · P2 $(Ms ((MedianaDe $de[$base].p2) - (MedianaDe $de[$k].p2))) · lanzar a nítido $(Ms ((MedianaDe $de[$base].total) - (MedianaDe $de[$k].total))) ms (positivo = $k más rápido; decide solo página a configuración, regla de P2b)."
+    # Desde «Arreglo arranque» (D2 A): además P2 tiene que bajar ≥ 87 ms (que la espera no se mude).
+    $bajaP2 = (MedianaDe $de[$base].p2) - (MedianaDe $de[$k].p2)
+    Anotar "  Regla de Arreglo arranque (página a configuración ≥ 87 Y P2 ≥ 87): **$(if ($baja -ge 87 -and $bajaP2 -ge 87) { 'SIRVE' } else { 'no sirve' })** (${k}: página a configuración $(Ms $baja), P2 $(Ms $bajaP2))."
   }
   Write-Host "Listo: $Salida"
   return

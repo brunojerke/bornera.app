@@ -7,7 +7,7 @@ Ideas anotadas por Bruno. No son tareas ni tienen plan: cuando una entra en una 
 - **Orden nuevo** (Bruno, 2026-11-28 y 2026-12-03): 6b (cerrada, C4 2026-12-03) → fase Interfaz → 6c → temporizadores → Fluídica → Automatización industrial → instrumentos y analógicos. Las fases 7 (Exportación) y 8 (Distribución) siguen sin ubicar.
 - **Suma** (Bruno, 2026-12-05): «Dibujo y documentación» va entre temporizadores y Fluídica.
 - **6c** (Bruno, 2026-12-07): plan aprobado, `docs/plan-fase6c.md` (T48–T53, C1–C3); sale como `0.1.9` (D-6c-5 A). **Cerrada el 2026-12-14**; sigue la tarea P2 (abajo) y después temporizadores.
-- **Temporizadores** (Bruno, 2026-12-15): plan aprobado, `docs/plan-fase-temporizadores.md` (T54–T60, C1–C3); sale como `0.1.10`. **Cerrada el 2026-12-17** (0.1.10 publicada); sigue la tarea «Arreglo arranque» (abajo) y después «Dibujo y documentación».
+- **Temporizadores** (Bruno, 2026-12-15): plan aprobado, `docs/plan-fase-temporizadores.md` (T54–T60, C1–C3); sale como `0.1.10`. **Cerrada el 2026-12-17** (0.1.10 publicada); después, la tarea «Arreglo arranque» (abajo), **cerrada el 2026-12-19**. Sigue «Dibujo y documentación».
 - Las fases 7 (Exportación) y 8 (Distribución) quedan sin ubicar.
 - Versiones (D12 de `docs/plan-fase6.md`, cambiada el 2026-11-27): `0.1.6` estable sale al cerrar 6a y 6b sale como `0.1.7`.
 
@@ -150,10 +150,17 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
 - **Cuenta de la falta junto al motor** (Bruno, 2026-12-16, D-T60-2 B descartada en T60): mostrar los 10 s de la falta de fase junto al motor, como la del KT (T59: `posicionCuenta`, el mismo refresco de 1 Hz). En T60 solo va el aviso fijo «Falta de fase en M1: dispara en 10 s» (D-T60-2 A).
 - **Fuera de T60, sin fecha:** el tiempo de la falta editable (hoy 10 s fijos), el 51 por corriente y el relé de fases con N (pendientes de T46), y que el trafo trifásico en falta dispare (hoy solo avisa).
 
-## Arreglo arranque (tarea)
+## Arreglo arranque (cerrada, 2026-12-19, opción C)
 - **Qué** (Bruno, 2026-12-15): arreglar la causa de P2b (`docs/netbook-p2b.md`): la página espera a que WebView2 abra el almacenamiento (`sessionStorage` de SvelteKit; después, `localStorage` de la app) y, en T1, al servicio de red. Opciones A / B / C allí.
 - **Primer paso:** medir E4 = E3 + `localStorage` en memoria (solo para medir) en la netbook, con la regla de P2b: sirve si baja **página a configuración** ≥ 87 ms contra E0 (medianas, 3 bloques de ida y vuelta, `p2b-netbook.ps1`).
-- **Cuándo:** después de Temporizadores. **Sigue ahora** (2026-12-17): la fase Temporizadores cerró y la 0.1.10 se publicó.
+- **Cuándo:** después de Temporizadores. Hecha entre el 2026-12-17 y el 2026-12-19.
+- **Cerrada con la opción C, solo documentar** (Bruno, 2026-12-19, `docs/netbook-arranque.md`). E4 no sirve: página a configuración baja 111 ms, pero P2 solo 62 (99 y 49 con la mediana del script; mismo veredicto), porque WebView2 arranca su almacenamiento igual. Defender: sin efecto visible, poco firme (los 2 reinicios con exclusión difieren 157 ms, más que el umbral). La 1.ª apertura lenta no se repitió.
+- **Quedan anotadas, sin medir:**
+  - **B:** que el HTML no espere al servicio de red de WebView2 (T1, lo más grande que queda en P2).
+  - **D:** postergar el arranque del almacenamiento desde WebView2 o Tauri (¿se puede?).
+  - **~0,9 s antes de que exista la página (Rust + WebView2)**, de ~1,6 s de lanzar a nítido en la netbook: falta separar qué parte es de cada uno. Ni A1, ni B ni D los tocan.
+- **Para el próximo C2, los 2223,8 ms sin explicar:** correr `p2-arranque.ps1 -Caso reinicio` justo después de instalar la alpha **nueva** (versión distinta de la instalada). El 2026-12-19 se reinstaló el mismo `.msi`. Tampoco se repitió el **encendido**: en C2 Windows venía de apagado y acá fueron reinicios; conviene medir los dos por separado.
+- **Tarea de banco, mediana con n par:** `Mediana` de `p2-arranque.ps1` (la usa `arranque-netbook.ps1`) toma el valor central de arriba en vez de promediar los dos del medio. Arreglarla y recalcular P2b, que usó la misma función con 6 + 6 aperturas; revisar también P2 y los C2. No se tocó al cerrar.
 - **Suma (C2 de Temporizadores, 2026-12-17, `docs/bench.md`):** P2 en la netbook con la 0.1.10-alpha.1: la 1.ª apertura, justo después de instalar y de encender Windows, dio **2223,8 ms** (las otras, 782,5 y 628,2); causa sin medir. Defender también va acá (D-C2T-2 B): no se midió con la 0.1.10-alpha.1 (estaba activo).
 
 ## Dibujo y documentación (fase propia)

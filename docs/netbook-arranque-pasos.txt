@@ -1,0 +1,86 @@
+ARREGLO ARRANQUE, ETAPA 1, EN LA NETBOOK: PASOS
+===============================================
+Tarea «Arreglo arranque» (docs/netbook-arranque.md). Solo se mide: E4, la 1.ª apertura
+y Defender. Quien lo corra (Bruno o una sesión de Claude Code): NO edita los scripts.
+Si algo falla o un texto dice FRENAR, NO CUENTA o DISTINTAS, se para y se copian los
+archivos como estén.
+
+CLAUDE CODE CERRADO mientras corre cada script (el script se niega si lo ve abierto).
+Todo lo demás también cerrado. Netbook enchufada y en «Mejor rendimiento»
+(Configuración > Sistema > Energía), como en P2b.
+
+Qué hay en la carpeta Arranque
+- E0\bornera.exe   0.1.10 recompilada con versión 0.1.10-arr.0 (control).
+- E4\bornera.exe   E0 + sessionStorage y localStorage en memoria (solo para medir:
+                   no guarda configuración ni recientes; no se usa para trabajar).
+- msi\Bornera_0.1.10_x64_en-US.msi   la release 0.1.10 (para el paso 4).
+- p2-arranque.ps1, arranque-netbook.ps1, SHA256.txt (huellas) y este PASOS.txt.
+
+En todos los comandos: Windows PowerShell NORMAL (no administrador), salvo donde dice
+ADMINISTRADOR. Antes de cada comando: cd C:\Arranque
+
+1. Preparar (una vez)
+   a. Copiar la carpeta Arranque del pendrive a C:\Arranque (el exe no se lee del pendrive).
+   b. Bornera instalada tiene que ser la 0.1.10: en PowerShell,
+        (Get-Item "$env:ProgramFiles\Bornera\bornera.exe").VersionInfo.ProductVersion
+      Si no dice 0.1.10, instalar C:\Arranque\msi\Bornera_0.1.10_x64_en-US.msi con
+      doble clic (encima de la que haya, sin desinstalar).
+
+2. Reinicio 1, sin exclusión (unos 2 min + 6 de E0 y E4)
+   a. Reiniciar Windows. Al ver el escritorio, esperar 1 minuto con el reloj, sin abrir nada.
+   b. powershell -ExecutionPolicy Bypass -File .\arranque-netbook.ps1 -Paso reinicio -Etiqueta sin-exclusion-1
+   c. Cuando diga LISTO (sin reiniciar):
+      powershell -ExecutionPolicy Bypass -File .\arranque-netbook.ps1 -Paso exes
+      Bornera se abre y se cierra sola unas 16 veces. No tocar la netbook.
+
+3. Reinicio 2, sin exclusión (unos 3 min)
+   a. Reiniciar. Al ver el escritorio, esperar 1 minuto, sin abrir nada.
+   b. powershell -ExecutionPolicy Bypass -File .\arranque-netbook.ps1 -Paso reinicio -Etiqueta sin-exclusion-2
+
+4. Reinstalada, sin reiniciar (unos 3 min)
+   a. PowerShell como ADMINISTRADOR:
+        msiexec /fa "C:\Arranque\msi\Bornera_0.1.10_x64_en-US.msi" /passive
+      (reinstala todos los archivos; la configuración y las copias no se tocan).
+      Si dice que el producto no está instalado: doble clic al .msi e instalar.
+   b. Al terminar, esperar 1 minuto. En PowerShell NORMAL:
+        powershell -ExecutionPolicy Bypass -File .\arranque-netbook.ps1 -Paso reinicio -Etiqueta reinstalada
+
+5. Defender: grabar y excluir (PowerShell como ADMINISTRADOR, cd C:\Arranque)
+   a. powershell -ExecutionPolicy Bypass -File .\p2-arranque.ps1 -Equipo netbook -Caso exclusiones -Etapa antes
+      Si dice YA ESTABAN EXCLUIDAS: FRENAR. Si no, anota cómo excluir y cómo revertir.
+   b. powershell -ExecutionPolicy Bypass -File .\p2-arranque.ps1 -Equipo netbook -Caso defender
+      Cuando diga que empiece a grabar: abrir Bornera UNA vez con doble clic desde
+      Inicio y dejarla abierta. A los 40 s dice Listo: cerrar Bornera.
+   c. Excluir las 2 carpetas y los 2 procesos (una línea):
+        Add-MpPreference -ExclusionPath "$env:ProgramFiles\Bornera", "$env:LOCALAPPDATA\com.bornera.app" -ExclusionProcess 'bornera.exe', 'msedgewebview2.exe'
+      OJO: msedgewebview2.exe excluido vale para todos los programas que usan WebView2
+      (Teams, Outlook...) hasta el paso 7. No usar la netbook para otra cosa mientras tanto.
+   d. powershell -ExecutionPolicy Bypass -File .\p2-arranque.ps1 -Equipo netbook -Caso exclusiones -Etapa durante
+      Tiene que decir LISTO (2 carpetas y 2 procesos). Si dice FALTA: repetir c.
+
+6. Reinicios 3 y 4, CON exclusión (unos 3 min cada uno)
+   a. Reiniciar. Al ver el escritorio, esperar 1 minuto, sin abrir nada.
+   b. powershell -ExecutionPolicy Bypass -File .\arranque-netbook.ps1 -Paso reinicio -Etiqueta con-exclusion-1
+   c. Reiniciar otra vez, esperar 1 minuto y:
+      powershell -ExecutionPolicy Bypass -File .\arranque-netbook.ps1 -Paso reinicio -Etiqueta con-exclusion-2
+
+7. Revertir Defender (PowerShell como ADMINISTRADOR, cd C:\Arranque). NO SALTEAR.
+   a. Remove-MpPreference -ExclusionPath "$env:ProgramFiles\Bornera", "$env:LOCALAPPDATA\com.bornera.app" -ExclusionProcess 'bornera.exe', 'msedgewebview2.exe'
+   b. powershell -ExecutionPolicy Bypass -File .\p2-arranque.ps1 -Equipo netbook -Caso exclusiones -Etapa despues
+      Tiene que decir «IGUAL QUE ANTES». Si dice DISTINTAS: FRENAR y avisar.
+   c. Verificar a mano:
+        Get-MpPreference | Format-List ExclusionPath, ExclusionProcess
+      No tiene que aparecer nada de Bornera, com.bornera.app, bornera.exe ni
+      msedgewebview2.exe (lo que hubiera antes del paso 5, sí).
+      Guardar esa salida: Get-MpPreference | Format-List ExclusionPath, ExclusionProcess | Out-File -Encoding utf8 .\p2-netbook-exclusiones-verificado.txt
+
+8. Copiar al pendrive, a la carpeta Arranque, TODO lo nuevo de C:\Arranque:
+   p2-netbook-*.txt, p2-netbook-exclusiones-antes.json, p2b-traza-netbook-e4-*.json
+   (las trazas pesan ~10 MB cada una). Después se puede borrar C:\Arranque.
+
+Si falla
+- «Hay una Bornera abierta»: cerrarla (también desde el Administrador de tareas) y repetir.
+- «Claude Code está abierto»: cerrarlo (también la app de escritorio de Claude, si está) y repetir.
+- «NO CUENTA como 1.ª apertura»: reiniciar, esperar 1 minuto desde el escritorio y repetir.
+- Un error en rojo: copiar al pendrive lo que haya en C:\Arranque y una foto o el texto del error.
+  Si pasó entre el paso 5c y el 7: hacer igual el paso 7 (revertir Defender).
