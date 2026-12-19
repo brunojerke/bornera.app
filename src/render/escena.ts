@@ -33,6 +33,8 @@ export interface ColoresContenido {
   espera?: string;
   /** En Simular (I2): el contorno de lo disparado o fundido. Opcional: sin él, el de los bornes. */
   disparo?: string;
+  /** Las líneas, los rectángulos y los textos de la hoja (T62). Opcional: sin él, el de los símbolos. */
+  dibujo?: string;
 }
 
 /** Lo que el contenido necesita saber del cuadro que se está dibujando. */

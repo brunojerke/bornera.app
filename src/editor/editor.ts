@@ -613,6 +613,7 @@ export class Editor {
       }
     }
     for (const u of this.uniones.todas()) this.escena.ponerUnion(u);
+    this.escena.ponerDibujos(h?.dibujos ?? []);
     // R11 (T29): con la escena armada, la hoja entera por su índice espacial, en reposo (D6-A). Sin contornos que rehacer.
     this.avisos.alTerminarR11 = (c) => this.alTerminarR11(c);
     this.avisos.iniciarR11(this.indiceHoja, this.consulta);

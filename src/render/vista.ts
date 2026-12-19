@@ -264,6 +264,7 @@ export class Vista {
       encendida: leer("--sim-encendida", antes.encendida ?? antes.borne),
       espera: leer("--sim-espera", antes.espera ?? antes.borne),
       disparo: leer("--sim-disparo", antes.disparo ?? antes.borne),
+      dibujo: leer("--dibujo", antes.dibujo ?? antes.simbolo),
     };
   }
 }

@@ -1,5 +1,5 @@
 // T61: formato 2 en la app real a 1024×600 (docs/plan-T61.md). Los dibujos
-// todavía no se ven (T62): acá se mira abrir, editar y guardar.
+// se ven desde T62 (t62-dibujos.mjs): acá se mira abrir, editar y guardar.
 //  1. La marcha-parada dibujada del corpus (v2) abre sin diálogo, con sus
 //     dibujos, su plano y su rótulo en el documento.
 //  2. Se mueve un componente y se guarda: sigue en v2, con los dibujos iguales.

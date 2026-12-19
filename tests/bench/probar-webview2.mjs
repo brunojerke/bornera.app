@@ -76,7 +76,7 @@
 // toca la hoja ni hace copias de recuperación. No agrega dependencias.
 
 import { existsSync, writeFileSync } from "node:fs";
-import { TOPES_S_PC, arranqueP2, friasCon, planCorridas, resumenHeap, AVISO_S1_PC_MS, cadenaS4, candidatasS8, cierreS, compararB, desgloseS1, desgloseS6, filasB, filasF, filasS, friasFuera, juzgarF, juzgarP1, juzgarP2, juzgarS, juzgarS6, mediana, metricas, noRegresionP1, noRegresionS, noRegresionS6, noRegresionS7S8, noRegresionS9, paredS5, juzgarS7S8, juzgarS9, juzgarS10, noRegresionS10, traenS10, juzgarS11a, juzgarS11b, noRegresionS11, s11bContraS1, traenS11, juzgarS12, noRegresionS12, s12ContraS6, traenS12, juzgarS13, traenS13 } from "./compararB.mjs";
+import { juzgarG, traenG, TOPES_S_PC, arranqueP2, friasCon, planCorridas, resumenHeap, AVISO_S1_PC_MS, cadenaS4, candidatasS8, cierreS, compararB, desgloseS1, desgloseS6, filasB, filasF, filasS, friasFuera, juzgarF, juzgarP1, juzgarP2, juzgarS, juzgarS6, mediana, metricas, noRegresionP1, noRegresionS, noRegresionS6, noRegresionS7S8, noRegresionS9, paredS5, juzgarS7S8, juzgarS9, juzgarS10, noRegresionS10, traenS10, juzgarS11a, juzgarS11b, noRegresionS11, s11bContraS1, traenS11, juzgarS12, noRegresionS12, s12ContraS6, traenS12, juzgarS13, traenS13 } from "./compararB.mjs";
 import { valoresK } from "./factores.mjs";
 import { argumentos, cerrarResultado, conLaApp, esperar, textoResultado, tocarMenu, unDecimal } from "./webview2.mjs";
 
@@ -236,6 +236,8 @@ async function main() {
   const regresionS12 = conS12 && baseInterfaz && traenS12(de("B", false)) ? noRegresionS12(de("B", false), de("A", false)) : null;
   // S13 y S14 (I5b2): solo si A las trae; en B (sin reglas) cuentan 0.
   const s13 = interfaz && traenS13(de("A", false)) ? juzgarS13(frA("S13"), de("A", false)) : null;
+  // G (T62): con y sin dibujos en el mismo exe, solo si A la trae.
+  const g = interfaz && traenG(de("A", false)) ? juzgarG(de("A", false)) : null;
   if (s && !bandera("json")) {
     for (const x of s.filas) console.log(`S ${x.id} ${x.nombre}: tope ${fmt(x.tope)} (máx. ${fmt(x.margen)}) · mediana ${fmt(x.mediana)} · máx. ${fmt(x.maximo)} · ${x.pasa ? "pasa" : "NO pasa"} · frías ${x.informan.map(fmt).join(", ")}`);
     const s1 = s.filas.find((x) => x.id === "S1");
@@ -335,8 +337,12 @@ async function main() {
     console.log(`S13 reglas por cuadro (I5b2): tope ${fmt(r.tope)} ms (mediana) · mediana ${fmt(r.mediana)} · máx. ${fmt(r.maximo)} (informa) · ${r.pasa ? "pasa" : "NO pasa"} · calientes ${r.deciden.map(fmt).join(", ")} · frías ${r.informan.map(fmt).join(", ")} · ${base}`);
     console.log(`S14 barra de estado por cuadro (I5b2): máx. ≤ ${e.tope} · máx. ${e.maximo} · ${e.pasa ? "pasa" : "NO pasa"} · calientes ${e.deciden.join(", ")} · frías ${e.informan.join(", ")}`);
   } else if (interfaz && !bandera("json")) console.log("S13 y S14: A no las trae (antes de I5b2).");
+  if (g && !bandera("json")) {
+    for (const x of g.filas) console.log(`${x.id} (T62, medianas de A): con ${fmt(x.con)} · sin ${fmt(x.sin)} · diferencia ${fmt(x.diferencia)} ≤ ${fmt(x.limite)}${x.tope === null ? "" : ` · tope ${fmt(x.tope)}`} · ${x.pasa ? "pasa" : "NO pasa"}`);
+    console.log(`G4, netlist con y sin dibujos: ${g.netlist ? "idéntica" : "DISTINTA"}`);
+  }
   if (bandera("json")) {
-    console.log(JSON.stringify({ exes, items, igualar, plan, heap: resumenHeap(aperturas), inicio, calientes, frias, fuera, f, s, sB, regresion, cierre, s6, regresionS6, p1, regresionP1, p2, s7s8, regresionS7S8, candidatas, s9, regresionS9, s10, regresionS10, s11a, s11b, s11bS1, regresionS11, s12, s12S6, regresionS12, s13, aperturas }, null, 2));
+    console.log(JSON.stringify({ exes, items, igualar, plan, heap: resumenHeap(aperturas), inicio, calientes, frias, fuera, f, s, sB, regresion, cierre, s6, regresionS6, p1, regresionP1, p2, s7s8, regresionS7S8, candidatas, s9, regresionS9, s10, regresionS10, s11a, s11b, s11bS1, regresionS11, s12, s12S6, regresionS12, s13, g, aperturas }, null, 2));
     return;
   }
   console.log(`\nA = ${exes[0]}\nB = ${exes[1]}`);

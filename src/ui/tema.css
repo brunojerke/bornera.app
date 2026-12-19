@@ -31,6 +31,7 @@
   --sim-encendida: #ca8a04;
   --sim-espera: #4ade80;
   --sim-disparo: #a78bfa;
+  --dibujo: #5fa8a0;
   /* Barras y reglas (I5b2, de la maqueta). */
   --menu: #101216;
   --barra: #191c21;
@@ -142,6 +143,8 @@
   --sim-espera: #15803d;
   /* El contorno, de trazo lleno, de lo disparado o fundido (I2, D-I2-1 A). */
   --sim-disparo: #6d28d9;
+  /* Líneas, rectángulos y textos de la hoja (T62): apagado, a ΔE00 ≥ 21 de los colores del circuito, en los dos temas. */
+  --dibujo: #115e59;
 
   --menu: #ffffff;
   --barra: #ffffff;

@@ -21,6 +21,46 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - **Escena oficial nueva desde `codosBanco` (2026-11-22).** La escena con cables (2000 + 3030) se tiende entera como W: 0 conexiones aparentes (antes 10 250) y ningún cable entra por el cuerpo (antes 1670). La usan B1–B14, B16, F1–F3 y S5, `npm run bench` (escenarios con cables), F1 de T23 y los `*-node.mjs`. **Un ABBA de un commit desde este contra uno anterior no compara la misma escena: se juzga con el criterio J-A** (`docs/plan-codosBanco.md`): B15 y S1–S4 con la regla de siempre (son el control); las filas con la escena, solo por su tope en A, y A − B informa.
 - **Desde T48 (2026-12-07), la carga previa va igualada por defecto en `probar-webview2.mjs`.** La 1.ª corrida (la fría) corre el ítem de B en los dos exes, y antes de cada corrida se fuerza la GC (2× `HeapProfiler.collectGarbage` y 1 s de espera). Se informa el heap usado antes de cada corrida. Un ABBA igualado no se compara con las filas de antes de T48: para eso hace falta `--sin-igualar`, que repite lo de antes. Con el mismo ítem en A y en B solo agrega la GC. Las filas mantienen nombre y sentido (`docs/plan-T48.md`).
 
+## Ver los dibujos y escena G (Dibujo y documentación, T62) — 2026-12-19
+
+**Criterio escrito antes de medir** (`docs/plan-T62.md` §5): ABBA en WebView2 contra `4063111` (worktree), `--interfaz --base-interfaz`, carga igualada, 3 bloques. Deciden B15, S1–S4, S6, S11a, S11b y F3 con mediana A ≤ B + máx(1 ms, 10 %) (lentos ±1); el resto, solo tope en A. `simular-node` (S6n–W2, X1–X4), misma regla. G: medianas de las calientes de A, con − sin dibujos. Si algo falla, se repite todo una vez y decide esa.
+
+**Resultado: pasa en la repetición.** Un archivo sin dibujos no cuesta más, y G1–G4 pasan las dos veces. Solo PC (enchufada, «Equilibrado», ningún proceso ajeno con más del 10 % de un núcleo en 20 s); G en la netbook va en C1. Exes `0.1.10-t62a.0` y `0.1.10-t62b.0` (solo en el build), textos y crudos en `bornera-exes\t62`.
+
+- **1.ª (14:15): S6 no pasa** la no regresión: A 21,0, B 18,8, límite 20,7. El máximo de cada corrida salta entre ~17 y ~21 ms en los dos exes; con la mediana de cada corrida en vez del máximo, A 16,4 y B 16,1. El resto pasa.
+- **Repetición (14:28, decide): pasa todo.**
+
+| Mediana A/B, ms | 1.ª | Repetición (decide) | Límite |
+|---|---|---|---:|
+| B15 máx. | 6,0 / 6,3 | 6,2 / 6,2 | 7,2 |
+| S1 | 17,4 / 17,4 | 17,6 / 17,4 | 19,1 |
+| S2 mediana / máx. | 0,3 / 0,2 · 0,3 / 0,3 | 0,2 / 0,2 · 0,4 / 0,3 | 1,2 · 1,3 |
+| S3 | 3,7 / 2,8 | 3,7 / 3,0 | 4,0 |
+| S4 cuadro / gesto | 1,9 / 2,0 · 2,2 / 2,3 | 2,0 / 1,9 · 2,3 / 2,2 | 2,9 · 3,2 |
+| S6 | **21,0 / 18,8** | 17,6 / 19,9 | 21,9 |
+| S11a / S11b | 50,3 / 50,9 · 24,2 / 24,2 | 49,3 / 50,0 · 24,0 / 24,6 | 54,9 · 27,1 |
+| F3 (mediana) | 50,7 / 51,0 | 50,7 / 50,0 | 55,1 |
+
+- **S3 sube 0,9 y 0,7 ms, dentro del límite, solo en las calientes.** Mide el motor, sin dibujo, y `src/core/sim` no cambió. Las frías dan igual (A 3,6–5,5, B 3,8–4,6). Causa probable, sin probar: la 1.ª corrida de A pasa además por la escena G y B no la trae, así que la carga previa no queda del todo igualada. Desde T63 los dos exes la traen y tendría que desaparecer.
+- Los topes de A pasan todos, B2 1.º igual (10,3 / 9,8 en la 1.ª) y P2 121,2 / 119,4.
+
+**Escena G** (2000 componentes + 3030 cables + 500 dibujos, 113 en la vista de G1; marco y rótulo solo en los datos, se dibujan en T68; con y sin intercalados en el mismo exe):
+
+| Fila | Con / sin, 1.ª | Con / sin, repetición (decide) | Con − sin | Tope PC |
+|---|---|---|---|---:|
+| G1 cuadro hasta nítido, 31 % | 23,9 / 21,9 | 24,2 / 21,8 | 2,5 ≤ 5,4 | 54,5 |
+| G2 elegir por clic (control hasta T64) | 0,0 / 0,0 | 0,0 / 0,0 | 0,0 ≤ 1,0 | 1,7 |
+| G3a guardar | 27,3 / 25,9 | 26,8 / 25,9 | 0,9 ≤ 3,9 | 1000 |
+| G3b abrir hasta el primer cuadro | 49,7 / 48,4 | 51,0 / 49,2 | 1,8 ≤ 7,4 | 1000 |
+| G4a armar la netlist | 3,8 / 3,7 | 3,6 / 3,5 | 0,1 ≤ 1,0 | — |
+| G4b entrar a Simular, sin dibujar | 5,7 / 5,8 | 5,8 / 5,7 | 0,1 ≤ 1,0 | — |
+
+- **G4:** la netlist con y sin dibujos es idéntica en todas las corridas.
+- **G1 desde cero** (sin mosaicos ni caché de textos, informa): 40,6–41,7 con y 26,5–28,2 sin. La 1.ª vez que se ven los textos nuevos cuesta unos 14 ms más.
+- **`simular-node`: pasan los 12, las dos veces.** Repetición (A/B, ms): S6n 6,23/6,04 · S8n 8,37/8,38 · Y1 9,09/9,32 · Y2 8,77/8,71 · Z1 11,47/11,48 · Z2 15,63/15,57 · W1 3,51/3,45 · W2 6,15/6,05 · X1 5,53/5,41 · X2 10,12/9,95 · X3 3,07/3,00 · X4 12,53/12,29.
+- **`npm run bench` (informa, sin regla fijada antes; 3 corridas por lado, A y B alternadas):** 50 de las 51 sumas por gesto quedan dentro de máx(1 ms, 10 %) y ningún cuadro mediano ni lento sube. Queda afuera «Rehacer al 31 %» con 100 símbolos: A 9,5, 9,8 y 12,4 contra B 8,0, 8,5 y 9,2 ms. Con 500 y 2000 no aparece; se lee como ruido, sin probar.
+- **Tamaño:** JS del build 701 637 → 710 812 bytes (+9175; gzip +4063). Estable +3211 (compartido +2790, editor +421; gzip +1120); la escena G, 5964 en un trozo aparte que solo baja al medir. **Aviso: pasa el +1,5 KB por 1711 B.**
+
 ## Formato 2 de los dibujos (Dibujo y documentación, T61) — 2026-12-19
 
 **Criterio escrito antes de medir** (`docs/plan-T61.md` §4): worktree de `a8af81e`, ABBAAB, 1 proceso por turno. `abrir-node` (4 pasos), `netlist-node` (`redes`, `armarNetlist`) y `simular-node` (S6n–W2, X1–X4): mediana A ≤ B + máx(1 ms, 10 %); máximos y el tope de 5 ms informan. Si una fila falla, se repite todo una vez y decide esa.

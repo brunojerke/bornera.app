@@ -1,0 +1,150 @@
+// Escena G en la app (T62; docs/plan-T62.md §3): G1 a G4, con y sin dibujos,
+// intercalados. No toca la hoja.
+//
+// probarInterfaz.ts lo trae con `import()`: este archivo, la escena y las filas
+// no están en el JS de arranque. Como medirFase6c.ts, recibe lo que ya está
+// cargado (`PartesG`) en vez de importarlo.
+
+import type { Documento, Hoja, hojasUnidas } from "../core/model/documento";
+import type { entrarSimulacion } from "../core/sim/motor";
+import type { armarNetlist } from "../core/sim/netlist";
+import { escenaDibujos } from "../editor/bancoDibujos";
+import type { Editor } from "../editor/editor";
+import type { FilaEvaluada } from "./fase3b";
+import { CLICS_G2, filasG, IDS_G, notasG, VUELTAS_G, type IdG, type MuestrasG, type ParG } from "./filasG";
+import type { DiscoMedicion, medirArchivo } from "./medirArchivo";
+import type { esperarR11, lienzoAl31 } from "./medirMando";
+
+/** Lo que ya está cargado en la app y este trozo no puede importar. */
+export interface PartesG {
+  Editor: typeof Editor;
+  lienzoAl31: typeof lienzoAl31;
+  esperarR11: typeof esperarR11;
+  medirArchivo: typeof medirArchivo;
+  disco: DiscoMedicion;
+  primerCuadro: (doc: Documento) => void;
+  hojasUnidas: typeof hojasUnidas;
+  armarNetlist: typeof armarNetlist;
+  entrarSimulacion: typeof entrarSimulacion;
+  mediana: (xs: readonly number[]) => number;
+}
+
+const respirar = () => new Promise((r) => setTimeout(r, 0));
+
+type Lado = "con" | "sin";
+/** Las dos, cambiando cuál va primero en cada vuelta. */
+const orden = (i: number): Lado[] => (i % 2 === 0 ? ["sin", "con"] : ["con", "sin"]);
+const par = (): ParG => ({ con: [], sin: [] });
+
+/** La netlist como texto, con los Map y Set abiertos: dos iguales dan el mismo. */
+export function textoNetlist(n: unknown): string {
+  return JSON.stringify(n, (_, v: unknown) => (v instanceof Map ? { mapa: [...v] } : v instanceof Set ? { conjunto: [...v] } : ArrayBuffer.isView(v) ? Array.from(v as unknown as ArrayLike<number>) : v));
+}
+
+/** G4: netlist y entrar, sin DOM (lo corren también los tests). */
+export async function medirG4(partes: Pick<PartesG, "hojasUnidas" | "armarNetlist" | "entrarSimulacion">, docs: Record<Lado, Documento>, vueltas: number = VUELTAS_G.G4): Promise<{ a: ParG; b: ParG; igual: boolean }> {
+  const { hojasUnidas, armarNetlist, entrarSimulacion } = partes;
+  const a = par();
+  const b = par();
+  for (let i = 0; i <= vueltas; i++) {
+    for (const q of orden(i)) {
+      await respirar();
+      const t0 = performance.now();
+      armarNetlist(hojasUnidas(docs[q]));
+      const t1 = performance.now();
+      const e = entrarSimulacion(hojasUnidas(docs[q]));
+      const t2 = performance.now();
+      if (!e.ok) throw new Error(`G4: la escena no entra a Simular (${e.errores.map((x) => x.regla).join(", ")}).`);
+      if (i > 0) {
+        a[q].push(t1 - t0);
+        b[q].push(t2 - t1);
+      }
+    }
+  }
+  const misma = (hoja: (d: Documento) => Hoja) => textoNetlist(armarNetlist(hoja(docs.con))) === textoNetlist(armarNetlist(hoja(docs.sin)));
+  return { a, b, igual: misma(hojasUnidas) && misma((d) => d.hojas[0]!) };
+}
+
+/** Mide G1 a G4 sobre `base` (2000 + cables), que no cambia. */
+export async function medirDibujos(partes: PartesG, base: Documento, ancho: number, alto: number, progreso: (paso: string) => void = () => {}): Promise<MuestrasG> {
+  const docs = escenaDibujos(base);
+  const tiempos = Object.fromEntries(IDS_G.map((id) => [id, par()])) as Record<IdG, ParG>;
+  const frio = par();
+  const lados = { con: new partes.Editor(docs.con), sin: new partes.Editor(docs.sin) };
+  await partes.esperarR11(lados.con);
+  await partes.esperarR11(lados.sin);
+  const lienzos = { con: partes.lienzoAl31(lados.con, ancho, alto), sin: partes.lienzoAl31(lados.sin, ancho, alto) };
+  const camaras = [lienzos.con.camara, lienzos.sin.camara];
+  if (camaras[0]!.x !== camaras[1]!.x || camaras[0]!.y !== camaras[1]!.y) throw new Error("G: las dos escenas no tienen la misma vista.");
+  let enVista = 0;
+  try {
+    progreso("G1: la escena con dibujos, hasta nítido");
+    const { escala, x, y } = lienzos.con.camara;
+    enVista = lados.con.escena.contarDibujos({ x, y, ancho: ancho / escala, alto: alto / escala });
+    const cuadro = async (q: Lado, antes: () => void): Promise<number> => {
+      await respirar();
+      antes();
+      const t0 = performance.now();
+      lienzos[q].hastaNitido("G1");
+      return performance.now() - t0;
+    };
+    for (let i = 0; i <= VUELTAS_G.frio; i++) {
+      for (const q of orden(i)) {
+        const ms = await cuadro(q, () => lienzos[q].capas.liberarCache());
+        if (i > 0) frio[q].push(ms);
+      }
+    }
+    for (let i = 0; i <= VUELTAS_G.G1; i++) {
+      for (const q of orden(i)) {
+        const ms = await cuadro(q, () => lienzos[q].capas.invalidarEstatica());
+        if (i > 0) tiempos.G1[q].push(ms);
+      }
+    }
+
+    progreso("G2: elegir por clic");
+    const lista = docs.sin.hojas[0]!.componentes;
+    for (let i = 0; i <= VUELTAS_G.G2; i++) {
+      for (const q of orden(i)) {
+        await respirar();
+        const ed = lados[q];
+        const t0 = performance.now();
+        for (let n = 0; n < CLICS_G2; n++) {
+          const c = lista[(i * CLICS_G2 + n * 97) % lista.length]!;
+          const ev = { x: c.x, y: c.y, boton: 0, mayus: false, ctrl: false, escala };
+          ed.aplicar(ed.activa.presionar({ ...ev, botones: 1 }));
+          ed.aplicar(ed.activa.soltar({ ...ev, botones: 0 }));
+        }
+        if (i > 0) tiempos.G2[q].push((performance.now() - t0) / CLICS_G2);
+      }
+    }
+  } finally {
+    for (const q of ["con", "sin"] as const) {
+      lados[q].vista = null;
+      lienzos[q].soltar();
+    }
+  }
+
+  progreso("G3: guardar y abrir");
+  for (let i = 0; i <= VUELTAS_G.G3; i++) {
+    for (const q of orden(i)) {
+      const { muestras, igual } = await partes.medirArchivo(docs[q], partes.disco, { vueltas: 1, primerCuadro: partes.primerCuadro });
+      if (!igual) throw new Error("G3: lo abierto no es igual al documento.");
+      if (i === 0) continue;
+      tiempos.G3a[q].push(muestras[0]!.guardar);
+      tiempos.G3b[q].push(muestras[0]!.hastaCuadro);
+    }
+  }
+
+  progreso("G4: netlist y entrar a Simular");
+  const g4 = await medirG4(partes, docs);
+  tiempos.G4a = g4.a;
+  tiempos.G4b = g4.b;
+  const h = docs.con.hojas[0]!;
+  return { tiempos, frio, netlistIgual: g4.igual, componentes: h.componentes.length, cables: h.cables.length, dibujos: h.dibujos!.length, enVista };
+}
+
+/** Lo que va al final de «Probar la fase Interfaz»: las filas G y sus notas. */
+export async function correrDibujos(partes: PartesG, base: Documento, ancho: number, alto: number, progreso?: (paso: string) => void): Promise<{ filas: FilaEvaluada[]; notas: string[] }> {
+  const m = await medirDibujos(partes, base, ancho, alto, progreso);
+  return { filas: filasG(m, partes.mediana), notas: notasG(m, partes.mediana) };
+}

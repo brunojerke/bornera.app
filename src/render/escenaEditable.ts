@@ -26,9 +26,14 @@
 // aparece en mosaicos que su caja toca y sus tramos no). Al elegir con un
 // clic, un cable gana sobre un componente: es fino, y si el clic cae sobre él
 // es porque se apuntó a él.
+//
+// Los dibujos de la hoja (T62, dibujos.ts) van debajo de todo y no se eligen:
+// ni el índice ni las consultas los conocen.
 
 import { ampliarCaja, seTocan, unirCajas, type Caja } from "./camara";
 import { diametroPunto, grosorEnPixeles, sobranteAlineado, TOPE_PUNTO_AL_PIXEL } from "./canvas2d";
+import type { Dibujo } from "../core/model/dibujos";
+import { DibujosEscena } from "./dibujos";
 import { dibujarComponentes, grosorLinea, type ComponenteEscena, type Contenido, type InfoDibujo, type OpcionesEscena } from "./escena";
 import { IndiceEspacial } from "./indiceEspacial";
 import type { Renderer } from "./renderer";
@@ -596,6 +601,8 @@ export class EscenaEditable implements Contenido {
   private readonly desplazados: number[] = [];
   private readonly cables = new Cables();
   private readonly uniones = new PuntosUnion();
+  /** Los dibujos de la hoja (T62); null sin ninguno. */
+  private dibujos: DibujosEscena | null = null;
   /**
    * Dibujar los puntos de unión. Solo para comparar en el humo (T14b):
    * apagado, la escena sale como sin uniones. Quien lo cambia rehace la capa
@@ -626,6 +633,8 @@ export class EscenaEditable implements Contenido {
       let total: Caja | null = null;
       for (const k of this.cajas) if (k) total = total ? unirCajas(total, k) : k;
       for (const lista of this.cables.cajas) if (lista) for (const k of lista) total = total ? unirCajas(total, k) : k;
+      const d = this.dibujos?.caja;
+      if (d) total = total ? unirCajas(total, d) : d;
       this.cajaTotal = total;
     }
     return this.cajaTotal;
@@ -697,6 +706,25 @@ export class EscenaEditable implements Contenido {
     const cajas = this.cables.quitar(id);
     if (cajas.length > 0) this.cajaTotal = undefined;
     return cajas;
+  }
+
+  /**
+   * Los dibujos de la hoja (T62), en orden; reemplazan a los que hubiera.
+   * Quien los cambia rehace la capa estática.
+   */
+  ponerDibujos(lista: readonly Dibujo[]): void {
+    const antes = this.dibujos;
+    this.dibujos = lista.length > 0 ? new DibujosEscena(lista) : null;
+    if (antes || this.dibujos) this.cajaTotal = undefined;
+  }
+
+  get cantidadDibujos(): number {
+    return this.dibujos?.cantidad ?? 0;
+  }
+
+  /** Cuántos dibujos tocan `vista` (para el banco y el humo). */
+  contarDibujos(vista: Caja): number {
+    return this.dibujos?.contar(vista) ?? 0;
   }
 
   /** Cantidad de uniones. */
@@ -1014,6 +1042,7 @@ export class EscenaEditable implements Contenido {
   }
 
   dibujar(r: Renderer, info: InfoDibujo): number {
+    this.dibujos?.dibujar(r, info);
     this.cables.dibujar(r, info);
     const visibles = this.indice.enCaja(info.visible, this.visibles);
     if (this.ocultos.size > 0) {

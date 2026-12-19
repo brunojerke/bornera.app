@@ -52,11 +52,14 @@ async function discoTemporal(): Promise<DiscoMedicion> {
   };
 }
 
+/** El disco de las mediciones: un archivo temporal en la app; en el navegador, en memoria. */
+export const discoMedicion = async (): Promise<DiscoMedicion> => (isTauri() ? discoTemporal() : discoEnMemoria());
+
 /**
  * Lo que hace Abrir después de leer, en un lienzo aparte: el editor del
  * documento (su escena), la cámara encuadrada y el primer cuadro, rasterizado.
  */
-function dibujarAbierto(ancho: number, alto: number): (doc: Documento) => void {
+export function dibujarAbierto(ancho: number, alto: number): (doc: Documento) => void {
   return (doc) => {
     const ed = new Editor(doc);
     const lienzo = document.createElement("canvas");
@@ -107,7 +110,7 @@ export async function medirFase4(progreso: (paso: string) => void = () => {}): P
   const copia = await medirCopias(doc, COPIAS_F1, (t) => progreso(`F1: ${t}`), COPIAS_DE_UNA_VEZ);
   const r1 = resumirF1(copia.muestras);
 
-  const disco = isTauri() ? await discoTemporal() : discoEnMemoria();
+  const disco = await discoMedicion();
   const archivo = await medirArchivo(doc, disco, {
     vueltas: VUELTAS_ARCHIVO,
     primerCuadro: dibujarAbierto(b.ancho, b.alto),

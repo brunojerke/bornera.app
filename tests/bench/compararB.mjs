@@ -789,3 +789,43 @@ export function resumenHeap(aperturas) {
     return { exe, corrida: Number(i) + 1, mediana: mediana(v), min: Math.min(...v), max: Math.max(...v) };
   });
 }
+
+/**
+ * Escena G en la PC (T62; docs/plan-fase-dibujo.md §4): con − sin dibujos ≤
+ * máx(1 ms, `parte` × sin) y, si hay `tope`, con ≤ tope (ms). Las mismas
+ * `parte` que `TOPES_G` (src/ui/filasG.ts); lo prueba compararG.test.ts.
+ * @type {Readonly<Record<string, { parte: number, tope: number | null }>>}
+ */
+export const TOPES_G_PC = {
+  G1: { parte: 0.25, tope: 54.5 },
+  G2: { parte: 0, tope: 1.7 },
+  G3a: { parte: 0.15, tope: 1000 },
+  G3b: { parte: 0.15, tope: 1000 },
+  G4a: { parte: 0, tope: null },
+  G4b: { parte: 0, tope: null },
+};
+
+/** Todas las corridas traen la escena G (desde T62). */
+export const traenG = (/** @type {readonly string[]} */ textos) => textos.length > 0 && textos.every((t) => filasS(t, "G").has("G1"));
+
+/**
+ * G1 a G4 de A: deciden las medianas de las calientes. La netlist tiene que
+ * ser idéntica en todas; si no, G4 no pasa aunque el tiempo pase.
+ * @param {readonly string[]} calientes
+ */
+export function juzgarG(calientes) {
+  const netlist = calientes.length > 0 && calientes.every((t) => t.includes("G4: la netlist con y sin dibujos es idéntica."));
+  const filas = Object.entries(TOPES_G_PC).map(([id, { parte, tope }]) => {
+    const pares = calientes.map((t) => {
+      const f = filasS(t, "G").get(id);
+      if (!f) throw new Error(`Falta ${id} en una corrida (¿es de T62?).`);
+      return f;
+    });
+    const con = mediana(pares.map((f) => f[0] ?? NaN));
+    const sin = mediana(pares.map((f) => f[1] ?? NaN));
+    const limite = Math.max(1, parte * sin);
+    const diferencia = con - sin;
+    return { id, con, sin, diferencia, limite, tope, pasa: diferencia <= limite && (tope === null || con <= tope) && (netlist || !id.startsWith("G4")) };
+  });
+  return { filas, netlist, pasa: filas.every((f) => f.pasa) };
+}

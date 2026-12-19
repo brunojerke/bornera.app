@@ -49,6 +49,12 @@ export interface Renderer {
   /** `y` es el centro vertical del texto; `alto` es el alto de la letra. */
   texto(x: number, y: number, texto: string, alto: number, alineacion?: Alineacion): void;
   /**
+   * Si los textos se juntan para dibujarse al final, dibuja ya los pedidos:
+   * lo que sigue queda encima (los dibujos de la hoja, debajo de los cables,
+   * T62). Sin él, cada texto se dibuja en el momento.
+   */
+  volcarTextos?(): void;
+  /**
    * Dibuja la geometría de un símbolo (todas sus primitivas menos los textos)
    * en el sistema actual. Puede cachear por definición: las definiciones no cambian.
    */

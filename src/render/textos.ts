@@ -13,6 +13,9 @@
 //   está dibujando.
 // - Las letras grandes (zoom muy cercano) no se cachean: hay pocas en pantalla
 //   y ocuparían mucho lugar.
+// - Un texto más ancho que una página (un dibujo largo, T62) tampoco: va con
+//   fillText y no marca `lleno`. Si lo marcara, el caché se vaciaría en cada
+//   mosaico por un texto que no entra nunca.
 // - Quien dibuja vacía el caché al cambiar de nivel de zoom: los textos de
 //   otro tamaño ya no sirven.
 //
@@ -93,8 +96,8 @@ export class CacheTextos {
   private paginas: Pagina[] = [];
   /** Último estante abierto de cada alto. */
   private readonly estantes = new Map<number, Estante>();
-  /** Color → tamaño en px → texto → entrada (mapas anidados: buscar no arma claves). */
-  private readonly entradas = new Map<string, Map<number, Map<string, EntradaTexto>>>();
+  /** Color → tamaño en px → texto → entrada, o null si no cabe en una página (mapas anidados: buscar no arma claves). */
+  private readonly entradas = new Map<string, Map<number, Map<string, EntradaTexto | null>>>();
   private cantidadEntradas = 0;
 
   /** `crearContexto(true)` debe dar un canvas transparente. */
@@ -127,9 +130,13 @@ export class CacheTextos {
       return guardada;
     }
     this.fallos++;
-    if (this.lleno) return null;
+    if (this.lleno || guardada === null) return null;
 
     const nueva = this.dibujar(texto, px, color);
+    if (nueva === "no cabe") {
+      porTexto.set(texto, null);
+      return null;
+    }
     if (nueva) {
       porTexto.set(texto, nueva);
       this.cantidadEntradas++;
@@ -162,7 +169,8 @@ export class CacheTextos {
     this.paginas = [];
   }
 
-  private dibujar(texto: string, px: number, color: string): EntradaTexto | null {
+  /** Null si no hay lugar; "no cabe" si es más grande que una página. */
+  private dibujar(texto: string, px: number, color: string): EntradaTexto | "no cabe" | null {
     const s = px / TAMANO_BASE_TEXTO;
     const medidor = (this.paginas[0] ?? this.nuevaPagina()).ctx;
     prepararFuente(medidor);
@@ -181,6 +189,7 @@ export class CacheTextos {
     const ay = RELLENO + Math.ceil(arriba);
     const ancho = ax + Math.ceil(derecha) + RELLENO;
     const alto = ay + Math.ceil(abajo) + RELLENO;
+    if (ancho > LADO_PAGINA || alto > LADO_PAGINA) return "no cabe";
     const lugar = this.ubicar(ancho, alto);
     if (!lugar) return null;
 
@@ -192,9 +201,8 @@ export class CacheTextos {
     return { imagen: c.canvas, sx: lugar.x, sy: lugar.y, ancho, alto, ax, ay, avance };
   }
 
-  /** Lugar libre para un recorte de ancho×alto, o null si no entra en ninguna página. */
+  /** Lugar libre para un recorte de ancho×alto (hasta LADO_PAGINA), o null si no queda. */
   private ubicar(ancho: number, alto: number): { pagina: Pagina; x: number; y: number } | null {
-    if (ancho > LADO_PAGINA || alto > LADO_PAGINA) return null;
     const h = Math.ceil(alto / PASO_ESTANTE) * PASO_ESTANTE;
     let e = this.estantes.get(h);
     if (!e || e.x + ancho > LADO_PAGINA) {

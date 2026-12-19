@@ -2,7 +2,7 @@
 // en `npm run dev` a 1024×600: está después de «Probar la fase 6b», la tabla
 // trae lo de la 6b en el mismo orden y al final S9, S10 (I2), S12 (I4b; S11a
 // y S11b, con letra, no entran en esta lista), S13 y S14 (I5b2, en el lienzo
-// real), y desde C2 de la fase 6c Y1, Y2, Z1, Z2, W1 y W2;
+// real), desde C2 de la fase 6c Y1, Y2, Z1, Z2, W1 y W2, y desde T62 G1 a G4b;
 // y la hoja queda igual, con su vista y las reglas como estaban. Las líneas con «·» son lo medido (headless, por software): no se juzgan acá.
 
 import { isDeepStrictEqual } from "node:util";
@@ -17,10 +17,10 @@ const LIMITE_CORRIDA_MS = 300_000;
 const info = (texto) => console.log(`  ·   ${texto}`);
 
 /** Celdas de las filas «| Xn |» de una tabla en Markdown. */
-function celdas(texto, letra) {
+function celdas(texto, letra, sufijo = "") {
   return texto
     .split(/\r?\n/)
-    .filter((l) => new RegExp(`^\\| ${letra}\\d+ \\|`).test(l))
+    .filter((l) => new RegExp(`^\\| ${letra}\\d+${sufijo} \\|`).test(l))
     .map((l) => l.split("|").slice(1, -1).map((c) => c.trim()));
 }
 
@@ -101,6 +101,10 @@ export default async function (p, comprobar) {
   comprobar("la nota de S13 trae la escena de 2000 en el lienzo real", texto.includes("S13 y S14: en el lienzo real de ") && texto.includes("la escena de 2000 componentes"));
   info(`S13: ${s13[4]} (${s13[5]}) · S14: ${s14[4]}`);
   const f6c = [...celdas(texto, "Y"), ...celdas(texto, "Z"), ...celdas(texto, "W")];
+  const g = celdas(texto, "G", "[ab]?");
+  comprobar("G1 a G4b (T62) al final, con y sin dibujos", isDeepStrictEqual(g.map((c) => c[0]), ["G1", "G2", "G3a", "G3b", "G4a", "G4b"]) && g.every((c) => /^\d+,\d\d \/ \d+,\d\d ms$/.test(c[4] ?? "")), JSON.stringify(g));
+  comprobar("la nota de G trae la escena y la netlist idéntica", texto.includes("componentes + 3030 cables + 500 dibujos") && texto.includes("G4: la netlist con y sin dibujos es idéntica."));
+  for (const c of g) info(`${c[0]}: ${c[4]} (${c[5]})`);
   comprobar(
     "Y1, Y2, Z1, Z2, W1 y W2 informan: mediana / máx. de 15, sin tope ni K",
     f6c.length === 6 && f6c.every((c) => c[2] === "mediana / máx. de 15" && c[3] === "informa" && /^\d+,\d\d \/ \d+,\d\d ms$/.test(c[4] ?? "") && c[5] === "se anota" && c[6] === "—"),

@@ -86,6 +86,26 @@ describe("CacheTextos", () => {
     expect(transparentes).toHaveLength(MAX_PAGINAS); // reusa las páginas
   });
 
+  it("un texto más ancho que una página va con fillText y no llena el caché (T62, ajuste 2)", () => {
+    const { cache, transparentes } = armar();
+    const px = 20;
+    const s = px / TAMANO_BASE_TEXTO;
+    // El más largo que cabe, con 1 px de margen de cada lado, y uno más.
+    const cabe = Math.floor((LADO_PAGINA - 2) / (ANCHO_LETRA_FALSA * s));
+    const k1 = cache.obtener("K1", px, "#000")!;
+    expect(cache.obtener("a".repeat(cabe), px, "#000")).not.toBeNull();
+    const largo = "a".repeat(cabe + 1);
+    for (let i = 0; i < 3; i++) expect(cache.obtener(largo, px, "#000")).toBeNull();
+    expect(cache.lleno).toBe(false);
+    expect(cache.cantidad).toBe(2);
+    // Lo demás sigue saliendo del caché, y entra lo nuevo.
+    expect(cache.obtener("K1", px, "#000")).toBe(k1);
+    expect(cache.obtener("K2", px, "#000")).not.toBeNull();
+    expect(llamadasA(transparentes[0]!.llamadas, "fillText").map((l) => l[0])).not.toContain(largo);
+    // Con otra letra, más chica, cabe.
+    expect(cache.obtener(largo, 10, "#000")).not.toBeNull();
+  });
+
   it("no cachea letras grandes ni textos vacíos", () => {
     const { cache } = armar();
     expect(cache.obtener("K1", MAX_ALTO_PX + 1, "#000")).toBeNull();

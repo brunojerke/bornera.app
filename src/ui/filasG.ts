@@ -1,0 +1,83 @@
+// Las filas G1 a G4 de «Probar la fase Interfaz» (T62; topes en
+// docs/plan-fase-dibujo.md §4): la escena G con y sin dibujos, en el mismo exe
+// y la misma corrida; deciden las medianas. Van en el trozo de medirDibujos.ts,
+// fuera del JS de arranque. Puro, sin DOM: lo prueban los tests en Node.
+
+import type { FilaEvaluada } from "./fase3b";
+
+/** ms de cada vuelta, con y sin dibujos. */
+export interface ParG {
+  con: number[];
+  sin: number[];
+}
+
+export const IDS_G = ["G1", "G2", "G3a", "G3b", "G4a", "G4b"] as const;
+export type IdG = (typeof IDS_G)[number];
+
+/** Con − sin ≤ máx(1 ms, `parte` × sin); y con ≤ el tope de la netbook (null: sin tope propio). */
+export const TOPES_G: Record<IdG, { parte: number; netbook: number | null }> = {
+  G1: { parte: 0.25, netbook: 300 },
+  G2: { parte: 0, netbook: 5 },
+  G3a: { parte: 0.15, netbook: 1000 },
+  G3b: { parte: 0.15, netbook: 3000 },
+  G4a: { parte: 0, netbook: null },
+  G4b: { parte: 0, netbook: null },
+};
+
+/** Vueltas medidas, después de una sin medir. */
+export const VUELTAS_G = { G1: 10, G2: 20, G3: 5, G4: 10, frio: 3 } as const;
+/** Clics de cada vuelta de G2: el valor es el de un clic. */
+export const CLICS_G2 = 20;
+
+export interface MuestrasG {
+  tiempos: Record<IdG, ParG>;
+  /** G1 desde cero, con los mosaicos y el caché de textos sueltos (informa). */
+  frio: ParG;
+  /** La netlist con y sin dibujos es la misma: las hojas unidas y la 1.ª sola (aj. 3). */
+  netlistIgual: boolean;
+  componentes: number;
+  cables: number;
+  dibujos: number;
+  /** Dibujos que tocan la vista de G1. */
+  enVista: number;
+}
+
+const ESCENARIOS: Record<IdG, string> = {
+  G1: "Escena G al 31 %: rehacer la vista hasta nítido",
+  G2: "Escena G: elegir por clic (control hasta T64)",
+  G3a: "Escena G: guardar",
+  G3b: "Escena G: abrir hasta el primer cuadro",
+  G4a: "Escena G: armar la netlist",
+  G4b: "Escena G: entrar a Simular, sin dibujar",
+};
+
+const entero = new Intl.NumberFormat("es-AR", { useGrouping: false });
+const dosDecimales = new Intl.NumberFormat("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false });
+const v = (n: number) => dosDecimales.format(n);
+
+/** Las seis filas de una corrida, con el tope de la netbook. Con la netlist distinta, G4 no pasa aunque el tiempo pase. */
+export function filasG(m: MuestrasG, mediana: (xs: readonly number[]) => number): FilaEvaluada[] {
+  return IDS_G.map((id) => {
+    const { con, sin } = m.tiempos[id];
+    const { parte, netbook } = TOPES_G[id];
+    const [a, b] = [mediana(con), mediana(sin)];
+    const limite = Math.max(1, parte * b);
+    const bien = con.length > 0 && a - b <= limite && (netbook === null || a <= netbook) && (m.netlistIgual || !id.startsWith("G4"));
+    return {
+      id,
+      escenario: ESCENARIOS[id],
+      medida: `mediana con / sin dibujos, de ${con.length}`,
+      tope: `con − sin ≤ ${parte > 0 ? `máx(1 ms, ${entero.format(parte * 100)} %)` : "1 ms"}${netbook === null ? "; misma netlist" : `; con ≤ ${entero.format(netbook)} ms`}`,
+      valor: `${v(a)} / ${v(b)} ms`,
+      resultado: bien ? "pasa" : "no pasa",
+    };
+  });
+}
+
+export function notasG(m: MuestrasG, mediana: (xs: readonly number[]) => number): string[] {
+  return [
+    `G: ${m.componentes} componentes + ${m.cables} cables + ${m.dibujos} dibujos (${m.enVista} en la vista de G1), con marco y rótulo en los datos (se dibujan en T68) y 3 hojas más; con y sin dibujos, intercalados.`,
+    `G1 desde cero, sin mosaicos ni caché de textos (informa): ${v(mediana(m.frio.con))} con / ${v(mediana(m.frio.sin))} sin.`,
+    `G4: la netlist con y sin dibujos ${m.netlistIgual ? "es idéntica" : "NO es idéntica (MAL)"}.`,
+  ];
+}

@@ -200,7 +200,8 @@ La diferencia con CADe\_SIMU se gana acá: **dibujar solo lo necesario, solo cua
   > Nota (2026-12-15, T54): medido en la PC con Simular en Play y quieto: 0 cuadros y 0 turnos (R12), y 0,1–0,4 ms de CPU por segundo de Bornera y WebView2 (mediana), casi todo del propio WebView2. Detalle en `docs/bench.md`.
 - **Capas:** la grilla y los componentes van en una capa estática cacheada en un canvas fuera de pantalla; la selección, el cable en curso y el estado de simulación van en una capa dinámica encima.
   > Nota (2026-11-21, T33, D8-A): el estado de simulación va en la capa estática, no en la dinámica: cada cambio rehace solo los mosaicos que tocan lo que cambió. En Simular el presupuesto para rehacer mosaicos baja a 4 ms por cuadro (P-B) y, al cambiar el estado, se descartan los mosaicos de otros niveles de zoom (y, durante un zoom, no se muestran los sucios): nunca se ve un estado viejo.
-- **Recorte por vista:** solo se dibuja lo que entra en pantalla.
+  > Nota (2026-12-19, T62): los dibujos de la hoja van en la capa estática, debajo de todo: grilla, dibujos, cables, símbolos, bornes, avisos y uniones (`src/render/dibujos.ts`). Color propio `--dibujo` (oscuro `#5fa8a0`, claro `#115e59`), igual en Simular. La (x, y) de un texto es la izquierda y el centro de su primera línea; letra de 1, 1,4 o 2 unidades, renglón 1,25. Sus textos se copian del caché antes de los cables (`volcarTextos`), y solo si hay. Plan en `docs/plan-T62.md`.
+- **Recorte por vista:** solo se dibuja lo que entra en pantalla. Los dibujos se recortan comparando cajas, sin el índice espacial.
 - **Índice espacial:** grilla de hash para saber en tiempo constante qué hay bajo el mouse, sin recorrer todos los componentes.
 - **Símbolos precompilados:** cada definición se convierte una vez en `Path2D`, que el navegador dibuja mucho más rápido.
 - **Nivel de detalle:** con zoom muy alejado se omiten textos y bornes.
@@ -211,7 +212,6 @@ La diferencia con CADe\_SIMU se gana acá: **dibujar solo lo necesario, solo cua
 > Nota (2026-11-22, fase 5): el banco tiene dos escenas oficiales nuevas. La escena con cables (2000 + 3030) se tiende entera como W (`codosBanco`): 0 conexiones aparentes, así que los avisos R10 y R11 se miden sobre un circuito sano. La **escena de mando** (`bancoMando.ts`: 2000 símbolos, 2200 cables y 300 bobinas) alimenta S1–S5 de «Probar la fase 5»: entrar a Simular (con la netlist dentro de S1), pulsar y soltar, el dibujo del estado y la salida. Topes de la netbook por la regla de la fase 4 (K1 = 3, K2 = 5,5, decisión D1-D); en C3 (2026-11-22) los cocientes netbook / PC salieron S1 4,6, S3 3,1, S4 2,4 / 2,6 y S5 2,4. Detalle en `docs/bench.md`.
 
 > Nota (2026-11-25, fase 6, T37): tercera escena oficial, la **escena de potencia** (`bancoPotencia.ts`: 95 copias de la inversión de giro con potencia más una celda de lámpara, 2000 símbolos justos y 3519 cables, tendida por W y sin aparentes; L1, L2, L3 y N son una red cada una, 1526 redes). Alimenta S6 de «Probar la fase 6» (entrar a Simular hasta nítido al 31 %, como S1). El Lienzo deja una marca al primer cuadro nítido desde que abre la app (`arranque.ts`), base de P2. Plan en `docs/plan-T37.md`.
-
 
 > Nota (2026-11-25, fase 6, T38): las miniaturas de la paleta son un canvas chico por símbolo, dibujado una sola vez después del primer cuadro nítido del lienzo, con el `Path2D` ya cacheado del símbolo. Solo un tema o un dpr nuevo las rehacen; la búsqueda y el plegado las ocultan sin redibujar. Rehacer las 32 (P1) cuesta 0,4 ms en la PC (tope 9,1). Plan en `docs/plan-T38.md`.
 

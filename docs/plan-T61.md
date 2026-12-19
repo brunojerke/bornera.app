@@ -4,7 +4,7 @@ Base `a8af81e` (`src` = `v0.1.10`). **Aprobado por Bruno (2026-12-19):** D-T61-1
 
 ## 1. Verificado
 - Escriben `serializar.ts`, `porPartes.ts` (copias) y `porLineas.ts`; lee `deserializar.ts`, estricto. 0.1.10 rechaza un v2 («versión más nueva») y un v1 con `dibujos` («sobra»), sin borrar nada.
-- `Meta` v1: título, autor, fecha. El rótulo (T67, T68) pide además cliente o escuela (`arquitectura.md:303`), número de plano y revisión: entran en v2 (aj. 2). «Hoja N de M» se calcula. Hasta publicar, v2 puede sumar campos sin pasar a 3.
+- `Meta` v1: título, autor, fecha. El rótulo (T67, T68) pide además cliente o escuela (`arquitectura.md:325`), número de plano y revisión: entran en v2 (aj. 2). «Hoja N de M» se calcula. Hasta publicar, v2 puede sumar campos sin pasar a 3.
 
 ## 2. Formato 2
 - `meta`: + `cliente`, `numero`, `revision` (textos). Hoja: + `plano` (null o {tamano: a4/a3, orientacion: horizontal/vertical, x, y}) y `dibujos`.
