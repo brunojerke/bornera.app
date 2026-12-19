@@ -8,6 +8,7 @@
   import BarraSuperior from "./BarraSuperior.svelte";
   import type { IdOpcion } from "./menu";
   import type { Accion } from "../editor/atajos";
+  import type { FiguraTrazo } from "../editor/herramientas/dibujo";
   import Paleta from "./Paleta.svelte";
   import Lienzo from "./Lienzo.svelte";
   import PanelPropiedades from "./PanelPropiedades.svelte";
@@ -113,6 +114,8 @@
   let colocando = $state<string | null>(null);
   /** La herramienta cable está activa (para resaltar su botón en la paleta). */
   let cableActivo = $state(false);
+  /** La herramienta Línea o Rectángulo puesta (T65), para marcar su botón. */
+  let dibujando = $state<FiguraTrazo | null>(null);
   /** Pista de la herramienta para la barra de estado. */
   let pista = $state<string | null>(null);
   let puedeDeshacer = $state(false);
@@ -751,6 +754,8 @@
         return seleccion.cantidad > 0;
       case "pegar":
       case "cable":
+      case "linea":
+      case "rectangulo":
       case "seleccionarTodo":
         return true;
     }
@@ -988,6 +993,7 @@
     habilitada={accionHabilitada}
     onaccion={(a) => lienzo.accionEditor(a)}
     {cableActivo}
+    {dibujando}
     puedeCable={editando}
     oncable={() => lienzo.alternarCable()}
     bind:escena
@@ -1021,6 +1027,7 @@
         bind:cursor
         bind:colocando
         bind:cableActivo
+        bind:dibujando
         bind:pista
         bind:puedeDeshacer
         bind:puedeRehacer

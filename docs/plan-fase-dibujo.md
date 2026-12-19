@@ -37,9 +37,10 @@ Una por sesión; cierran con `bornera-cierre` y humo; detalle en `plan-TNN.md`.
 | T62 | Dibujar líneas, rectángulos y textos en la capa estática; color en los dos temas; escena G. **Cerrada (2026-12-19)**, JS estable +3,2 KB | alto | sí |
 | T63 | Comandos del núcleo: colocar, mover, girar, espejar, cambiar, borrar, copiar y pegar, también mezclados con símbolos. Test: un símbolo o cable encima no avisa; etiquetar y Renumerar no los tocan. **Cerrada (2026-12-19)**, JS estable +3,5 KB | xhigh | sí |
 | T64 | Editor: elegir, recuadro, Ctrl+A (nuevo), arrastrar, copiar y borrar; nada en Simular. Borrar una hoja con solo dibujos tiene que preguntar (hoy `Ventana.svelte:197` mira solo los componentes). Al guardar por primera vez un archivo que pasa a v2, avisar «Este archivo ya no abre en Bornera 0.1.10 o anterior», una vez por archivo y sin bloquear el guardado (usa `versionParaGuardar`, de T61). **G2 se juzga acá:** en T62 solo fue control, porque los dibujos todavía no se elegían. **Cerrada (2026-12-19)**, JS +6,6 KB | alto | sí |
-| T65 | Herramientas Línea y Rectángulo; estirar por la punta o esquina | alto | sí |
+| T65 | Herramientas Línea y Rectángulo: trazar con el mouse. **Cerrada (2026-12-19)**, JS estable +5,6 KB | alto | sí |
+| T65b | Estirar una línea por la punta y un rectángulo por la esquina (usa `CambiarDibujo`, de T63). Antes de C1 (separada de T65 por Bruno, 2026-12-19) | alto | sí |
 | T66 | Herramienta Texto: varias líneas, tamaño, tope, Propiedades y doble clic | alto | sí |
-| T67 | Datos del documento y de la hoja en Propiedades, por Comando; fecha local; un texto con `\r` se normaliza a `\n` (el lector lo rechaza, T61) | alto | no |
+| T67 | Datos del documento y de la hoja en Propiedades, por Comando; fecha local; trazo a rayas de una línea o un rectángulo (D-T65-5 A); un texto con `\r` se normaliza a `\n` (el lector lo rechaza, T61) | alto | no |
 | T68 | Marco y rótulo A4/A3; «hoja N de M» al día al agregar, mover o borrar hojas | alto | sí |
 | T69 | Tiempo del KT en el lienzo | alto | sí |
 | C1 | Antes, tarea corta: un símbolo o cable puede salir de ±10 000 (`ideas.md`). Circuito a mano, ABBA contra `cd8d6b6`, `.brn` nuevo en la 0.1.10 instalada, R12 en PC, notas | alto | sí |
@@ -78,4 +79,4 @@ Una por sesión; cierran con `bornera-cierre` y humo; detalle en `plan-TNN.md`.
 | D-DD-9 | A `0.1.11` | B sin release |
 
 ## 7. Riesgos
-Textos grandes que llenan el caché (G1); el rótulo de las hojas que no se ven; selección mezclada en un paso de deshacer (T63). 12 sesiones. Push y publicar, con autorización.
+Textos grandes que llenan el caché (G1); el rótulo de las hojas que no se ven; selección mezclada en un paso de deshacer (T63). 13 sesiones (con T65b). Push y publicar, con autorización.

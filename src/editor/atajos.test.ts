@@ -23,6 +23,13 @@ describe("accionDeTecla", () => {
     ["Bloq Mayús + W", t("W"), "cable"],
     ["Mayús+W: libre", t("W", { mayus: true }), null],
     ["Ctrl+W (cerrar): nada", t("w", { ctrl: true }), null],
+    ["L", t("l"), "linea"],
+    ["Bloq Mayús + E", t("E"), "rectangulo"],
+    ["Mayús+L, Mayús+E: libres", t("L", { mayus: true }), null],
+    ["Mayús+E", t("E", { mayus: true }), null],
+    ["Ctrl+L y Ctrl+E: nada", t("l", { ctrl: true }), null],
+    ["Ctrl+E", t("e", { ctrl: true }), null],
+    ["T: reservada para Texto (T66)", t("t"), null],
     ["Mayús+Supr: cortar", t("Delete", { mayus: true }), "cortar"],
     ["Ctrl+C", t("c", { ctrl: true }), "copiar"],
     ["Ctrl+C con Bloq Mayús", t("C", { ctrl: true }), "copiar"],
@@ -58,8 +65,8 @@ describe("accionDeTecla", () => {
     expect(accionDeTecla(tecla)).toBe(esperada);
   });
 
-  it("R, M, W, Supr y Retroceso no se repiten al mantener la tecla", () => {
-    for (const k of ["r", "m", "w", "Delete", "Backspace"]) {
+  it("R, M, W, L, E, Supr y Retroceso no se repiten al mantener la tecla", () => {
+    for (const k of ["r", "m", "w", "l", "e", "Delete", "Backspace"]) {
       expect(accionDeTecla(t(k, { repeat: true }))).toBeNull();
     }
     expect(accionDeTecla(t("R", { mayus: true, repeat: true }))).toBeNull();

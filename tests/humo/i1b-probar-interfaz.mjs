@@ -2,7 +2,7 @@
 // en `npm run dev` a 1024×600: está después de «Probar la fase 6b», la tabla
 // trae lo de la 6b en el mismo orden y al final S9, S10 (I2), S12 (I4b; S11a
 // y S11b, con letra, no entran en esta lista), S13 y S14 (I5b2, en el lienzo
-// real), desde C2 de la fase 6c Y1, Y2, Z1, Z2, W1 y W2, y desde T62 G1 a G4b;
+// real), desde C2 de la fase 6c Y1, Y2, Z1, Z2, W1 y W2, y desde T62 G1 a G4b (G5a y G5b, T65);
 // y la hoja queda igual, con su vista y las reglas como estaban. Las líneas con «·» son lo medido (headless, por software): no se juzgan acá.
 
 import { isDeepStrictEqual } from "node:util";
@@ -102,7 +102,7 @@ export default async function (p, comprobar) {
   info(`S13: ${s13[4]} (${s13[5]}) · S14: ${s14[4]}`);
   const f6c = [...celdas(texto, "Y"), ...celdas(texto, "Z"), ...celdas(texto, "W")];
   const g = celdas(texto, "G", "[abc]?");
-  comprobar("G1 a G4b (T62) al final, con y sin dibujos", isDeepStrictEqual(g.map((c) => c[0]), ["G1", "G2a", "G2b", "G2c", "G3a", "G3b", "G4a", "G4b"]) && g.every((c) => /^\d+,\d\d \/ \d+,\d\d ms$/.test(c[4] ?? "")), JSON.stringify(g));
+  comprobar("G1 a G4b (T62) y G5 (T65) al final", isDeepStrictEqual(g.map((c) => c[0]), ["G1", "G2a", "G2b", "G2c", "G3a", "G3b", "G4a", "G4b", "G5a", "G5b"]) && g.every((c) => /^\d+,\d\d \/ \d+,\d\d ms$/.test(c[4] ?? "")), JSON.stringify(g));
   comprobar("la nota de G trae la escena y la netlist idéntica", texto.includes("componentes + 3030 cables + 500 dibujos") && texto.includes("G4: la netlist con y sin dibujos es idéntica."));
   for (const c of g) info(`${c[0]}: ${c[4]} (${c[5]})`);
   comprobar(

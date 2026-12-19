@@ -88,7 +88,7 @@ export function conectarHerramientas(canvas: HTMLCanvasElement, op: OpcionesHerr
   let quitarArrastre: (() => void) | null = null;
 
   /** Último puntero sobre el lienzo (px de la ventana); null si salió. */
-  let ultimo: { clientX: number; clientY: number; buttons: number } | null = null;
+  let ultimo: { clientX: number; clientY: number; buttons: number; mayus: boolean } | null = null;
 
   const editando = () => op.atajosActivos?.() !== false;
   /** Hay una sesión de Simular abierta (T32): el puntero va a ella y no a las herramientas. */
@@ -124,7 +124,7 @@ export function conectarHerramientas(canvas: HTMLCanvasElement, op: OpcionesHerr
     // Reconectar (T14c): cruz mientras se arrastra el extremo; mano sobre un extremo libre que se puede agarrar.
     const nuevo = simulando()
       ? cursorSimulacion
-      : editor.cable
+      : editor.cable || editor.dibujando
       ? "crosshair"
       : editor.herramienta
         ? "copy"
@@ -144,7 +144,7 @@ export function conectarHerramientas(canvas: HTMLCanvasElement, op: OpcionesHerr
   };
 
   const alMover = (e: PointerEvent) => {
-    ultimo = { clientX: e.clientX, clientY: e.clientY, buttons: e.buttons };
+    ultimo = { clientX: e.clientX, clientY: e.clientY, buttons: e.buttons, mayus: e.shiftKey };
     if (!arrastrando && simulando()) {
       cursorDeSimulacion();
       return;
@@ -240,11 +240,23 @@ export function conectarHerramientas(canvas: HTMLCanvasElement, op: OpcionesHerr
     if (editor.herramienta || (e.buttons & 1) !== 0 || editor.enGesto) e.preventDefault();
   };
 
-  // Esc: termina Colocar o cancela el cable en curso (sin tramo, termina la
-  // herramienta cable); sin herramienta, corta el rectángulo o deselecciona.
+  // Esc: termina Colocar o cancela el cable o el trazo en curso (sin nada en
+  // curso, termina la herramienta); sin herramienta, corta el rectángulo o deselecciona.
   // Los demás atajos van al editor, que decide si se pueden hacer ahora.
+  /** Mayús con el mouse quieto, en medio de un trazo (T65): la línea se endereza o se suelta ya, y al soltar queda lo que se ve. */
+  const alMayus = (apretada: boolean) => {
+    if (!ultimo || !editor.dibujando?.enGesto) return;
+    ultimo.mayus = apretada;
+    alPuntoActual();
+  };
+
+  const alSoltarTecla = (e: KeyboardEvent) => {
+    if (e.key === "Shift") alMayus(false);
+  };
+
   const alTecla = (e: KeyboardEvent) => {
     if (esCampoEditable(e.target)) return;
+    if (e.key === "Shift") alMayus(true);
     if (e.key === "Escape") {
       e.preventDefault();
       if (editor.herramienta) {
@@ -285,7 +297,7 @@ export function conectarHerramientas(canvas: HTMLCanvasElement, op: OpcionesHerr
   /** Le pasa a la herramienta activa el último punto del mouse sobre el lienzo, si lo hay. */
   function alPuntoActual() {
     if (arrastrando || !ultimo || !editando()) return;
-    editor.aplicar(editor.activa.mover(evento({ ...ultimo, button: 0, shiftKey: false, ctrlKey: false })));
+    editor.aplicar(editor.activa.mover(evento({ ...ultimo, button: 0, shiftKey: editor.dibujando !== null && ultimo.mayus, ctrlKey: false })));
   }
 
   function terminarArrastre() {
@@ -353,6 +365,7 @@ export function conectarHerramientas(canvas: HTMLCanvasElement, op: OpcionesHerr
   canvas.addEventListener("contextmenu", alMenu);
   canvas.addEventListener("lostpointercapture", alPerderCaptura);
   window.addEventListener("keydown", alTecla);
+  window.addEventListener("keyup", alSoltarTecla);
   window.addEventListener("blur", alPerderFoco);
   document.addEventListener("visibilitychange", alCambiarVisibilidad);
 
@@ -361,7 +374,7 @@ export function conectarHerramientas(canvas: HTMLCanvasElement, op: OpcionesHerr
     refrescar() {
       // Entrar o salir de Simular, o la cámara: la mano vuelve a mirar qué hay bajo el cursor.
       if (simulando() || cursorSimulacion) cursorDeSimulacion();
-      if (editor.cable || editor.pegando) alPuntoActual();
+      if (editor.cable || editor.pegando || editor.dibujando?.enGesto) alPuntoActual();
     },
     desconectar() {
       terminarArrastre();
@@ -376,6 +389,7 @@ export function conectarHerramientas(canvas: HTMLCanvasElement, op: OpcionesHerr
       canvas.removeEventListener("contextmenu", alMenu);
       canvas.removeEventListener("lostpointercapture", alPerderCaptura);
       window.removeEventListener("keydown", alTecla);
+      window.removeEventListener("keyup", alSoltarTecla);
       window.removeEventListener("blur", alPerderFoco);
       document.removeEventListener("visibilitychange", alCambiarVisibilidad);
     },

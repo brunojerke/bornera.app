@@ -64,9 +64,9 @@ describe("escena G", () => {
 
 describe("filas de G", () => {
   const muestras = (cambios: Partial<Record<(typeof IDS_G)[number], [number, number]>> = {}, netlistIgual = true): MuestrasG => {
-    const base = { G1: [33, 27], G2a: [0.05, 0.05], G2b: [0.06, 0.05], G2c: [0.05, 0.04], G3a: [22, 20], G3b: [46, 40], G4a: [5.2, 5], G4b: [13, 12.5], ...cambios } as Record<(typeof IDS_G)[number], [number, number]>;
+    const base = { G1: [33, 27], G2a: [0.05, 0.05], G2b: [0.06, 0.05], G2c: [0.05, 0.04], G3a: [22, 20], G3b: [46, 40], G4a: [5.2, 5], G4b: [13, 12.5], G5a: [1.4, 1.3], G5b: [1.5, 1.3], ...cambios } as Record<(typeof IDS_G)[number], [number, number]>;
     const tiempos = Object.fromEntries(IDS_G.map((id) => [id, { con: [base[id][0]], sin: [base[id][1]] }])) as unknown as MuestrasG["tiempos"];
-    return { tiempos, frio: { con: [50], sin: [40] }, netlistIgual, maximos: { G2a: { con: 9, sin: 8 }, G2b: { con: 7, sin: 6 }, G2c: { con: 5, sin: 4 } }, componentes: 2000, cables: 3030, dibujos: 500, enVista: 90 };
+    return { tiempos, frio: { con: [50], sin: [40] }, netlistIgual, maximos: { G2a: { con: 9, sin: 8 }, G2b: { con: 7, sin: 6 }, G2c: { con: 5, sin: 4 }, G5a: { con: 3, sin: 2 }, G5b: { con: 4, sin: 2 } }, componentes: 2000, cables: 3030, dibujos: 500, enVista: 90 };
   };
   const resultados = (m: MuestrasG) => Object.fromEntries(filasG(m, mediana).map((f) => [f.id, f.resultado]));
 
@@ -80,6 +80,8 @@ describe("filas de G", () => {
       ["G3b", "con − sin ≤ máx(1 ms, 15 %); con ≤ 3000 ms"],
       ["G4a", "con − sin ≤ 1 ms; misma netlist"],
       ["G4b", "con − sin ≤ 1 ms; misma netlist"],
+      ["G5a", "con − sin ≤ 1 ms"],
+      ["G5b", "con − sin ≤ 1 ms"],
     ]);
     expect(new Set(Object.values(resultados(muestras())))).toEqual(new Set(["pasa"]));
   });
@@ -91,6 +93,8 @@ describe("filas de G", () => {
     // G2: cada clic por su mediana; el máximo solo se anota (aj. 7).
     expect(resultados(muestras({ G2c: [1.2, 0.1] })).G2c).toBe("no pasa");
     expect(notasG(muestras(), mediana).join()).toContain("G2a 9,00 / 8,00 · G2b 7,00 / 6,00 · G2c 5,00 / 4,00");
+    expect(resultados(muestras({ G5b: [2.4, 1.3] })).G5b).toBe("no pasa");
+    expect(notasG(muestras(), mediana).join()).toContain("G5a 3,00 / 2,00 · G5b 4,00 / 2,00");
     const r = resultados(muestras({}, false));
     expect([r.G1, r.G4a, r.G4b]).toEqual(["pasa", "no pasa", "no pasa"]);
     expect(notasG(muestras({}, false), mediana).at(-1)).toContain("NO es idéntica (MAL)");

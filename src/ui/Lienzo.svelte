@@ -11,6 +11,7 @@
   import { conectarHerramientas, type Herramientas } from "../editor/punteros";
   import type { DefinicionSimbolo } from "../core/symbols";
   import type { Accion } from "../editor/atajos";
+  import type { FiguraTrazo } from "../editor/herramientas/dibujo";
   import { PX_POR_UNIDAD, type Punto } from "../render/camara";
   import { OPCIONES_OPTIMIZADAS, type OpcionesCapas } from "../render/capas";
   import { nivelDetalle } from "../render/detalle";
@@ -46,6 +47,7 @@
     cursor = $bindable(null),
     colocando = $bindable(null),
     cableActivo = $bindable(false),
+    dibujando = $bindable(null),
     pista = $bindable(null),
     puedeDeshacer = $bindable(false),
     puedeRehacer = $bindable(false),
@@ -79,6 +81,8 @@
     colocando?: string | null;
     /** La herramienta cable (W) está activa. Solo lectura desde afuera. */
     cableActivo?: boolean;
+    /** La figura de la herramienta de dibujo puesta (T65); null si no hay. Solo lectura desde afuera. */
+    dibujando?: FiguraTrazo | null;
     /** Pista de la herramienta para la barra de estado; null si no hay. Solo lectura desde afuera. */
     pista?: string | null;
     /** Hay algo para deshacer o rehacer en el editor a la vista. Solo lectura desde afuera. */
@@ -197,6 +201,7 @@
     v.dinamico = ed?.dibujarDinamico ?? null;
     colocando = null;
     cableActivo = false;
+    dibujando = null;
     pista = null;
     onseleccion?.(ed?.resumenSeleccion() ?? SIN_SELECCION);
     pedidoEstado.avisar();
@@ -247,6 +252,7 @@
     ed.alCambiarHerramienta = () => {
       colocando = ed.colocar?.def.tipo ?? null;
       cableActivo = ed.cable !== null;
+      dibujando = ed.dibujando?.figura ?? null;
     };
     ed.alCambiarPista = (p) => (pista = p);
     ed.alCambiarSeleccion = () => {
@@ -802,8 +808,8 @@
     });
   });
 
-  // Al pasar a Simular se termina la herramienta activa (Cable o Colocar), sin
-  // cambiar el documento: un cable en curso se descarta.
+  // Al pasar a Simular se termina la herramienta activa (Cable, Colocar, Línea o
+  // Rectángulo), sin cambiar el documento: lo que esté en curso se descarta.
   $effect(() => {
     if (modo === "simular") untrack(() => editor?.cancelarHerramienta());
   });

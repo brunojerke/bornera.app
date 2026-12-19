@@ -21,6 +21,37 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - **Escena oficial nueva desde `codosBanco` (2026-11-22).** La escena con cables (2000 + 3030) se tiende entera como W: 0 conexiones aparentes (antes 10 250) y ningún cable entra por el cuerpo (antes 1670). La usan B1–B14, B16, F1–F3 y S5, `npm run bench` (escenarios con cables), F1 de T23 y los `*-node.mjs`. **Un ABBA de un commit desde este contra uno anterior no compara la misma escena: se juzga con el criterio J-A** (`docs/plan-codosBanco.md`): B15 y S1–S4 con la regla de siempre (son el control); las filas con la escena, solo por su tope en A, y A − B informa.
 - **Desde T48 (2026-12-07), la carga previa va igualada por defecto en `probar-webview2.mjs`.** La 1.ª corrida (la fría) corre el ítem de B en los dos exes, y antes de cada corrida se fuerza la GC (2× `HeapProfiler.collectGarbage` y 1 s de espera). Se informa el heap usado antes de cada corrida. Un ABBA igualado no se compara con las filas de antes de T48: para eso hace falta `--sin-igualar`, que repite lo de antes. Con el mismo ítem en A y en B solo agrega la GC. Las filas mantienen nombre y sentido (`docs/plan-T48.md`).
 
+## Herramientas Línea y Rectángulo (Dibujo y documentación, T65) — 2026-12-19
+
+**Criterio escrito antes de medir** (`docs/plan-T65.md` §4): G5, la previa del trazo, mediana con − sin ≤ 1 ms por figura. ABBA en WebView2 contra `0103d08` (worktree), `--interfaz --base-interfaz`, carga igualada, 3 bloques. Deciden B1, B2, B4, B5, B7, B10, B12, B15, B16 y S1–S4 con mediana A ≤ B + máx(1 ms, 10 %) (lentos ±1); el resto, tope en A. `simular-node` (S6n–X4), misma regla. Una corrida no cuenta si la mediana de 30 s del turbo baja de 115 %.
+
+**Resultado: pasa a la primera** (20:08–20:21). Solo PC (enchufada, «Equilibrado»); la netbook va en C1. Exes `0.1.10-t65a.0` y `0.1.10-t65b.0` (solo en el build), textos y crudos en `bornera-exes\t65`.
+
+- **Turbo** (`% Processor Performance`, cada 5 s): 140 % con la carga corta de antes; en WebView2, mediana 129 % y peor mediana de 30 s 126 %; en Node, 127–131 %. En reposo el contador da 103 % sin que haya caída: solo sirve con carga. Las aperturas tardaron 63–66 s, como en T63.
+- **Procesos ajenos:** ninguno sobre el 10 % de un núcleo (la app de Claude, hasta 8 %). Los `msedgewebview2` no se separaron entre los de Bornera y los de otros programas.
+- Un primer intento no llegó a abrir los exes: faltaban comillas en las rutas del script.
+
+| Mediana, ms | B (`0103d08`) | A (T65) | Límite |
+|---|---:|---:|---:|
+| B1 1.º | 45,4 | 45,9 | 49,9 |
+| B2 1.º / 2.º | 10,8 / 11,3 | 11,0 / 11,4 | 11,9 / 12,4 |
+| B4 1.º | 6,1 | 6,0 | 7,1 |
+| B5 1.º / 2.º | 1,7 / 2,0 | 1,7 / 2,0 | 2,7 / 3,0 |
+| B7 | 0,9 | 0,9 | 1,9 |
+| B10 | 21,6 | 21,4 | 23,8 |
+| B12 | 1,1 | 1,1 | 2,1 |
+| B15 máx. | 6,5 | 6,3 | 7,5 |
+| B16 por gesto | 8,9 | 9,1 | 9,9 |
+| S1 | 17,6 | 17,3 | 19,3 |
+| S2 mediana / máx. | 0,2 / 0,3 | 0,3 / 0,3 | 1,2 / 1,4 |
+| S3 | 3,7 | 3,5 | 4,7 |
+| S4 cuadro / gesto | 2,2 / 2,5 | 2,0 / 2,3 | 3,2 / 3,5 |
+
+- **G5, nueva** (escena G al 31 %, un movimiento del mouse y su cuadro, con la previa y sin ella): línea 1,1 / 0,9 ms; rectángulo 1,2 / 1,1. El cuadro más largo de todas las corridas, 2,0 con previa y 1,9 sin (informa).
+- Escena G en A (con / sin): G1 24,4 / 22,1 · G2 0,0 · G3a 27,4 / 26,6 · G3b 51,1 / 48,8 · G4a 3,8 / 3,5 · G4b 5,9 / 5,7; netlist idéntica.
+- **`simular-node`: pasan los 12** (A/B, ms): S6n 5,69/5,51 · S8n 8,21/8,28 · Y1 9,70/9,03 · Y2 8,99/8,83 · Z1 11,81/11,14 · Z2 16,06/16,08 · W1 3,54/3,48 · W2 6,09/6,12 · X1 5,57/5,54 · X2 10,39/10,66 · X3 3,06/3,14 · X4 12,27/12,60.
+- **JS:** 727 542 bytes contra 720 936 (+6606; gzip +1953). Estable +5557 (editor +3855, ventana +1702); G5, 1049 más en el trozo de la escena G, que solo baja al medir. Pasa el aviso de +1,5 KB, que es solo aviso.
+
 ## Elegir, arrastrar, copiar y borrar dibujos (Dibujo y documentación, T64) — 2026-12-19
 
 **Criterio escrito antes de medir** (`docs/plan-T64.md` §4): ABBA en WebView2 contra `08d6ab0` (worktree), `--interfaz --base-interfaz`, carga igualada, 3 bloques. Deciden B1, B2, B4, B5, B7, B10, B12, B15, B16 y S1–S4 con mediana A ≤ B + máx(1 ms, 10 %) (lentos ±1); el resto, tope en A. G2: cada clic, mediana con − sin ≤ 1 ms y con ≤ 1,7 ms. `npm run bench` («Seleccionar», «Arrastrar», «Soltar») y `simular-node` (S6n–X4), misma regla. Si algo falla, se repite todo una vez y decide esa.

@@ -72,7 +72,7 @@ export function colocarDibujo(doc: Documento, datos: DatosDibujo, hoja = 0): Col
 }
 
 /**
- * Cambia campos de un dibujo: estirar una punta o una esquina (T65), el texto y
+ * Cambia campos de un dibujo: estirar una punta o una esquina (T65b), el texto y
  * su tamaño (T66), el trazo (T67). El tipo y el id no cambian. Si un campo no
  * es de su tipo o el resultado no vale, tira y no cambia nada. Que cambie algo
  * lo mira quien lo arma, como con `CambiarEtiqueta`.

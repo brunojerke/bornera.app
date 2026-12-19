@@ -67,7 +67,7 @@ function armar(atajosActivos = () => true) {
   editor.seleccionarIds([cmd.id]);
   const conexion = conectarHerramientas(canvas.obj as unknown as HTMLCanvasElement, { camara, editor, atajosActivos });
   const accion = vi.spyOn(editor, "accion");
-  return { editor, accion, conexion, teclado: (e: unknown) => ventana.disparar("keydown", e), puntero: canvas.disparar };
+  return { editor, accion, conexion, teclado: (e: unknown) => ventana.disparar("keydown", e), alSoltarTecla: (e: unknown) => ventana.disparar("keyup", e), puntero: canvas.disparar };
 }
 
 beforeEach(() => {
@@ -191,5 +191,72 @@ describe("despachador: atajos del portapapeles (T16)", () => {
     teclado(tecla("v", cuerpo));
     expect(editor.pegando).toBe(h);
     expect(h!.previa).toMatchObject({ dx: 10, dy: 5 });
+  });
+});
+
+describe("Línea y Rectángulo (T65)", () => {
+  const cuerpo = () => new ElementoFalso("DIV");
+  const raton = (x: number, y: number, mas = {}) => ({ clientX: x * ESCALA, clientY: y * ESCALA, button: 0, buttons: 1, shiftKey: false, ctrlKey: false, pointerId: 1, defaultPrevented: false, preventDefault: () => {}, ...mas });
+
+  it("L y E ponen la herramienta; en un campo de texto y en Simular, nada (aj. 4)", () => {
+    for (const [k, figura] of [["l", "linea"], ["e", "rectangulo"]] as const) {
+      const a = armar();
+      for (const campo of [new ElementoFalso("INPUT", "text"), new ElementoFalso("INPUT", "search"), new ElementoFalso("TEXTAREA")]) {
+        const e = tecla(k, campo, {});
+        a.teclado(e);
+        expect(e.preventDefault).not.toHaveBeenCalled();
+      }
+      expect(a.editor.herramienta).toBeNull();
+      a.teclado(tecla(k, cuerpo(), {}));
+      expect(a.editor.dibujando?.figura).toBe(figura);
+
+      const s = armar(() => false);
+      s.teclado(tecla(k, cuerpo(), {}));
+      expect([s.accion.mock.calls.length, s.editor.herramienta]).toEqual([0, null]);
+    }
+  });
+
+  it("la T no hace nada: queda para Texto (T66)", () => {
+    const { editor, accion, teclado } = armar();
+    teclado(tecla("t", cuerpo(), {}));
+    expect([accion.mock.calls.length, editor.herramienta]).toEqual([0, null]);
+  });
+
+  it("con el mouse: apretar, mover y soltar traza; Ctrl+Z en el medio no deshace nada", () => {
+    const { editor, teclado, puntero } = armar();
+    teclado(tecla("e", cuerpo(), {}));
+    puntero("pointerdown", raton(5, 5));
+    puntero("pointermove", raton(15, 12));
+    teclado(tecla("z", cuerpo()));
+    expect([editor.documento.hojas[0]!.componentes.length, editor.enGesto]).toEqual([1, true]);
+    puntero("pointerup", raton(15, 12, { buttons: 0 }));
+    puntero("lostpointercapture", {});
+    expect(editor.documento.hojas[0]!.dibujos).toMatchObject([{ tipo: "rectangulo", x: 5, y: 5, ancho: 10, alto: 7 }]);
+  });
+
+  it("perder la captura o soltar fuera del lienzo no deja nada", () => {
+    const { editor, teclado, puntero } = armar();
+    teclado(tecla("l", cuerpo(), {}));
+    puntero("pointerdown", raton(5, 5));
+    puntero("pointermove", raton(15, 12));
+    puntero("lostpointercapture", {});
+    expect(editor.enGesto).toBe(false);
+    puntero("pointerdown", raton(5, 5));
+    puntero("pointermove", raton(150, 12));
+    puntero("pointerup", raton(150, 12, { buttons: 0 }));
+    expect([editor.documento.hojas[0]!.dibujos, editor.dibujando?.figura]).toEqual([undefined, "linea"]);
+  });
+
+  it("apretar o soltar Mayús con el mouse quieto endereza o suelta la línea ya", () => {
+    const { editor, teclado, alSoltarTecla, puntero } = armar();
+    teclado(tecla("l", cuerpo(), {}));
+    puntero("pointerdown", raton(5, 5));
+    puntero("pointermove", raton(25, 7));
+    const punta = () => (editor.dibujando!.previa!.dibujo as { y2: number }).y2;
+    expect(punta()).toBe(7);
+    teclado(tecla("Shift", cuerpo(), { mayus: true }));
+    expect(punta()).toBe(5);
+    alSoltarTecla(tecla("Shift", cuerpo(), {}));
+    expect(punta()).toBe(7);
   });
 });

@@ -1,5 +1,6 @@
 // Escena G en la app (T62; docs/plan-T62.md §3): G1 a G4, con y sin dibujos,
-// intercalados. No toca la hoja.
+// intercalados, y G5 (T65), un cuadro con y sin la previa de un trazo. No toca
+// la hoja.
 //
 // probarInterfaz.ts lo trae con `import()`: este archivo, la escena y las filas
 // no están en el JS de arranque. Como medirFase6c.ts, recibe lo que ya está
@@ -12,7 +13,7 @@ import type { armarNetlist } from "../core/sim/netlist";
 import { escenaDibujos } from "../editor/bancoDibujos";
 import type { Editor } from "../editor/editor";
 import type { FilaEvaluada } from "./fase3b";
-import { CLICS_G2, filasG, IDS_G, IDS_G2, notasG, VUELTAS_G, type IdG, type MuestrasG, type ParG } from "./filasG";
+import { CLICS_G2, filasG, IDS_G, IDS_G2, IDS_G5, notasG, VUELTAS_G, type IdG, type MuestrasG, type ParG } from "./filasG";
 import type { DiscoMedicion, medirArchivo } from "./medirArchivo";
 import type { esperarR11, lienzoAl31 } from "./medirMando";
 
@@ -101,7 +102,7 @@ export function puntosG2(lados: Record<Lado, Editor>, docs: Record<Lado, Documen
   return puntos;
 }
 
-/** Mide G1 a G4 sobre `base` (2000 + cables), que no cambia. */
+/** Mide G1 a G5 sobre `base` (2000 + cables), que no cambia. */
 export async function medirDibujos(partes: PartesG, base: Documento, ancho: number, alto: number, progreso: (paso: string) => void = () => {}): Promise<MuestrasG> {
   const docs = escenaDibujos(base);
   const tiempos = Object.fromEntries(IDS_G.map((id) => [id, par()])) as Record<IdG, ParG>;
@@ -113,7 +114,7 @@ export async function medirDibujos(partes: PartesG, base: Documento, ancho: numb
   const camaras = [lienzos.con.camara, lienzos.sin.camara];
   if (camaras[0]!.x !== camaras[1]!.x || camaras[0]!.y !== camaras[1]!.y) throw new Error("G: las dos escenas no tienen la misma vista.");
   let enVista = 0;
-  const maximos = Object.fromEntries(IDS_G2.map((id) => [id, { con: 0, sin: 0 }])) as MuestrasG["maximos"];
+  const maximos = Object.fromEntries([...IDS_G2, ...IDS_G5].map((id) => [id, { con: 0, sin: 0 }])) as MuestrasG["maximos"];
   try {
     progreso("G1: la escena con dibujos, hasta nítido");
     const { escala, x, y } = lienzos.con.camara;
@@ -160,6 +161,38 @@ export async function medirDibujos(partes: PartesG, base: Documento, ancho: numb
           maximos[id][q] = Math.max(maximos[id][q], mayor);
         }
       }
+    }
+
+    progreso("G5: la previa de Línea y Rectángulo");
+    // El mismo lienzo y la estática hecha: con el trazo en curso y, en la otra
+    // vuelta, con la herramienta puesta y sin trazo. La cámara no se mueve.
+    const ed = lados.con;
+    const l = lienzos.con;
+    l.capas.dinamico = ed.dibujarDinamico;
+    l.hastaNitido("G5");
+    const en = (px: number, py: number) => ({ x: x + px / escala, y: y + py / escala, boton: 0, botones: 1, mayus: false, ctrl: false, escala });
+    for (const [n, figura] of (["linea", "rectangulo"] as const).entries()) {
+      const id = IDS_G5[n]!;
+      ed.accion(figura);
+      for (let i = 0; i <= VUELTAS_G.G5; i++) {
+        for (const q of orden(i)) {
+          await respirar();
+          if (q === "con") ed.aplicar(ed.activa.presionar(en(ancho * 0.1, alto * 0.1)));
+          const t0 = performance.now();
+          // Un movimiento del mouse que cambia de punto, y su cuadro.
+          ed.aplicar(ed.activa.mover(en(ancho * 0.8 - i * 2 * escala, alto * 0.9 - i * escala)));
+          l.hastaNitido("G5");
+          const ms = performance.now() - t0;
+          if (q === "con") {
+            if (!ed.dibujando?.previa) throw new Error("G5: no hay previa que dibujar.");
+            ed.escape(); // cancela el trazo: la hoja no cambia
+          }
+          if (i === 0) continue;
+          tiempos[id][q].push(ms);
+          maximos[id][q] = Math.max(maximos[id][q], ms);
+        }
+      }
+      ed.cancelarHerramienta();
     }
   } finally {
     for (const q of ["con", "sin"] as const) {

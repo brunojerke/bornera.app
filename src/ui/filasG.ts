@@ -1,4 +1,4 @@
-// Las filas G1 a G4 de «Probar la fase Interfaz» (T62; topes en
+// Las filas G1 a G4 (y G5, la previa de T65) de «Probar la fase Interfaz» (T62; topes en
 // docs/plan-fase-dibujo.md §4): la escena G con y sin dibujos, en el mismo exe
 // y la misma corrida; deciden las medianas. Van en el trozo de medirDibujos.ts,
 // fuera del JS de arranque. Puro, sin DOM: lo prueban los tests en Node.
@@ -13,7 +13,9 @@ export interface ParG {
 
 /** G2, desde T64: el clic en un símbolo (a), en un dibujo (b) y en el vacío (c), los mismos puntos con y sin dibujos. */
 export const IDS_G2 = ["G2a", "G2b", "G2c"] as const;
-export const IDS_G = ["G1", ...IDS_G2, "G3a", "G3b", "G4a", "G4b"] as const;
+/** G5 (T65): un cuadro trazando una línea (a) o un rectángulo (b), con y sin la previa, sobre la escena con dibujos. */
+export const IDS_G5 = ["G5a", "G5b"] as const;
+export const IDS_G = ["G1", ...IDS_G2, "G3a", "G3b", "G4a", "G4b", ...IDS_G5] as const;
 export type IdG = (typeof IDS_G)[number];
 
 /** Con − sin ≤ máx(1 ms, `parte` × sin); y con ≤ el tope de la netbook (null: sin tope propio). */
@@ -26,10 +28,12 @@ export const TOPES_G: Record<IdG, { parte: number; netbook: number | null }> = {
   G3b: { parte: 0.15, netbook: 3000 },
   G4a: { parte: 0, netbook: null },
   G4b: { parte: 0, netbook: null },
+  G5a: { parte: 0, netbook: null },
+  G5b: { parte: 0, netbook: null },
 };
 
 /** Vueltas medidas, después de una sin medir. */
-export const VUELTAS_G = { G1: 10, G2: 20, G3: 5, G4: 10, frio: 3 } as const;
+export const VUELTAS_G = { G1: 10, G2: 20, G3: 5, G4: 10, G5: 40, frio: 3 } as const;
 /** Clics de cada vuelta de G2: el valor es el de un clic. */
 export const CLICS_G2 = 20;
 
@@ -45,7 +49,7 @@ export interface MuestrasG {
   /** Dibujos que tocan la vista de G1. */
   enVista: number;
   /** El clic más largo de cada fila de G2, de a uno (informa). */
-  maximos: Record<(typeof IDS_G2)[number], { con: number; sin: number }>;
+  maximos: Record<(typeof IDS_G2)[number] | (typeof IDS_G5)[number], { con: number; sin: number }>;
 }
 
 const ESCENARIOS: Record<IdG, string> = {
@@ -57,6 +61,8 @@ const ESCENARIOS: Record<IdG, string> = {
   G3b: "Escena G: abrir hasta el primer cuadro",
   G4a: "Escena G: armar la netlist",
   G4b: "Escena G: entrar a Simular, sin dibujar",
+  G5a: "Escena G al 31 %: un cuadro trazando una línea",
+  G5b: "Escena G al 31 %: un cuadro trazando un rectángulo",
 };
 
 const entero = new Intl.NumberFormat("es-AR", { useGrouping: false });
@@ -70,12 +76,13 @@ export function filasG(m: MuestrasG, mediana: (xs: readonly number[]) => number)
     const { parte, netbook } = TOPES_G[id];
     const [a, b] = [mediana(con), mediana(sin)];
     const limite = Math.max(1, parte * b);
+    const g5 = id.startsWith("G5");
     const bien = con.length > 0 && a - b <= limite && (netbook === null || a <= netbook) && (m.netlistIgual || !id.startsWith("G4"));
     return {
       id,
       escenario: ESCENARIOS[id],
-      medida: `mediana con / sin dibujos, de ${con.length}`,
-      tope: `con − sin ≤ ${parte > 0 ? `máx(1 ms, ${entero.format(parte * 100)} %)` : "1 ms"}${netbook === null ? "; misma netlist" : `; con ≤ ${entero.format(netbook)} ms`}`,
+      medida: `mediana con / sin ${g5 ? "previa" : "dibujos"}, de ${con.length}`,
+      tope: `con − sin ≤ ${parte > 0 ? `máx(1 ms, ${entero.format(parte * 100)} %)` : "1 ms"}${g5 ? "" : netbook === null ? "; misma netlist" : `; con ≤ ${entero.format(netbook)} ms`}`,
       valor: `${v(a)} / ${v(b)} ms`,
       resultado: bien ? "pasa" : "no pasa",
     };
@@ -87,6 +94,7 @@ export function notasG(m: MuestrasG, mediana: (xs: readonly number[]) => number)
     `G: ${m.componentes} componentes + ${m.cables} cables + ${m.dibujos} dibujos (${m.enVista} en la vista de G1), con marco y rótulo en los datos (se dibujan en T68) y 3 hojas más; con y sin dibujos, intercalados.`,
     `G1 desde cero, sin mosaicos ni caché de textos (informa): ${v(mediana(m.frio.con))} con / ${v(mediana(m.frio.sin))} sin.`,
     `G2, el clic más largo, con / sin (informa): ${IDS_G2.map((id) => `${id} ${v(m.maximos[id].con)} / ${v(m.maximos[id].sin)}`).join(" · ")}.`,
+    `G5, el cuadro más largo, con / sin previa (informa): ${IDS_G5.map((id) => `${id} ${v(m.maximos[id].con)} / ${v(m.maximos[id].sin)}`).join(" · ")}.`,
     `G4: la netlist con y sin dibujos ${m.netlistIgual ? "es idéntica" : "NO es idéntica (MAL)"}.`,
   ];
 }

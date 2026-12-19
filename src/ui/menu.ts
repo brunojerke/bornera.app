@@ -41,6 +41,8 @@ export type IdOpcion =
   | "verPropiedades"
   | "verReglas"
   | "cable"
+  | "linea"
+  | "rectangulo"
   | "hojaNueva"
   | "renombrarHoja"
   | "borrarHoja"
@@ -134,7 +136,17 @@ export function menus(recientes: readonly string[] | null): Menu[] {
         { id: "verReglas", texto: "Reglas", casilla: true },
       ],
     },
-    { id: "insertar", texto: "Insertar", letra: "i", entradas: [{ id: "cable", texto: "Cable", atajo: "W" }] },
+    {
+      id: "insertar",
+      texto: "Insertar",
+      letra: "i",
+      entradas: [
+        { id: "cable", texto: "Cable", atajo: "W" },
+        "separador",
+        { id: "linea", texto: "Línea", atajo: "L" },
+        { id: "rectangulo", texto: "Rectángulo", atajo: "E" },
+      ],
+    },
     {
       id: "proyecto",
       texto: "Proyecto",

@@ -2,11 +2,10 @@
   // Barra de íconos (I5b1, docs/plan-I5b.md §3), por grupos separados por una
   // línea: Archivo (Nuevo, Abrir, Abrir reciente en el escritorio, Guardar,
   // Guardar como, Exportar sin comprimir), Historial, Edición (Cortar, Copiar,
-  // Pegar, Borrar), Girar y Espejar, Cable, Zoom y, a la derecha, los 4
+  // Pegar, Borrar), Girar y Espejar, Cable, Línea y Rectángulo (T65), Zoom y, a la derecha, los 4
   // botones de Simular (I1b: están siempre y el que no se usa queda gris, D10
   // A). Íconos Lucide de 20 px con trazo de 1,5 px, como la maqueta; el nombre
-  // y la tecla, en el tooltip. Exportar PDF no está (ajuste 2), ni nada para
-  // dibujar líneas o textos (fase futura).
+  // y la tecla, en el tooltip. Exportar PDF no está (ajuste 2).
   // Ancho: debajo de 1100 px, Simular solo con el ícono; debajo de 900, el
   // grupo Edición se oculta (queda en el menú Editar).
   import FilePlus from "@lucide/svelte/icons/file-plus";
@@ -24,6 +23,8 @@
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
   import FlipHorizontal2 from "@lucide/svelte/icons/flip-horizontal-2";
   import Cable from "@lucide/svelte/icons/cable";
+  import Slash from "@lucide/svelte/icons/slash";
+  import RectangleHorizontal from "@lucide/svelte/icons/rectangle-horizontal";
   import ZoomOut from "@lucide/svelte/icons/zoom-out";
   import ZoomIn from "@lucide/svelte/icons/zoom-in";
   import Scan from "@lucide/svelte/icons/scan";
@@ -36,6 +37,7 @@
   import type { OpcionesCapas } from "../render/capas";
   import type { DiagnosticoArrastre } from "../editor/editor";
   import type { Accion } from "../editor/atajos";
+  import type { FiguraTrazo } from "../editor/herramientas/dibujo";
   import type { EscenaDesarrollo, Modo } from "./tipos";
   import type { botonesSimulacion } from "./modo";
   import { mostrarMenuDesarrollo, VERSION } from "./version";
@@ -69,6 +71,7 @@
     habilitada = () => false,
     onaccion,
     cableActivo = false,
+    dibujando = null,
     puedeCable = false,
     oncable,
     escena = $bindable("documento"),
@@ -127,6 +130,8 @@
     onaccion?: (a: Accion) => void;
     /** La herramienta cable está puesta. */
     cableActivo?: boolean;
+    /** La herramienta Línea o Rectángulo puesta (T65). */
+    dibujando?: FiguraTrazo | null;
     puedeCable?: boolean;
     oncable?: () => void;
     /** Menú de desarrollo (en `npm run dev` / `tauri dev` y en las prereleases). */
@@ -247,6 +252,28 @@
       onclick={oncable}
     >
       <Cable size={TAM} strokeWidth={TRAZO} absoluteStrokeWidth />
+    </button>
+    <button
+      class="boton-icono"
+      class:marcado={dibujando === "linea"}
+      title="Línea (L)"
+      aria-label="Línea"
+      aria-pressed={dibujando === "linea"}
+      disabled={!habilitada("linea")}
+      onclick={() => onaccion?.("linea")}
+    >
+      <Slash size={TAM} strokeWidth={TRAZO} absoluteStrokeWidth />
+    </button>
+    <button
+      class="boton-icono"
+      class:marcado={dibujando === "rectangulo"}
+      title="Rectángulo (E)"
+      aria-label="Rectángulo"
+      aria-pressed={dibujando === "rectangulo"}
+      disabled={!habilitada("rectangulo")}
+      onclick={() => onaccion?.("rectangulo")}
+    >
+      <RectangleHorizontal size={TAM} strokeWidth={TRAZO} absoluteStrokeWidth />
     </button>
   </div>
 
@@ -393,6 +420,17 @@
   @media (max-width: 899px) {
     .edicion {
       display: none;
+    }
+  }
+
+  /* Donde entra justa (T65: dos botones más), los grupos van más juntos: hasta 960 px, y apenas Simular vuelve a tener texto. */
+  @media (max-width: 959px), (min-width: 1100px) and (max-width: 1159px) {
+    .barra {
+      gap: 2px;
+    }
+
+    .grupo {
+      padding: 0 2px;
     }
   }
 </style>

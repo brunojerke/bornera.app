@@ -66,6 +66,12 @@
 // herramienta los usa para la vista previa y el comando final, y para
 // cancelar el tramo si el documento cambia por otra vía.
 //
+// Herramientas Línea y Rectángulo (T65): L y E las activan y vacían la
+// selección; la misma tecla las termina. Con un trazo en curso ninguna acción
+// hace nada, salvo pasar a otra herramienta, que lo cancela: Ctrl+Z nunca
+// deshace otra cosa con el trazo a medias. Sin trazo, deshacer y rehacer valen;
+// lo demás, nada, como con W.
+//
 // Reconectar un extremo libre (T14c): con Seleccionar, apretar sobre el
 // extremo libre de un cable y arrastrarlo. Al pasar el umbral el cable sale de
 // la capa estática con las uniones que lo tocan (una invalidación por caja) y
@@ -125,6 +131,7 @@ import type { Toque } from "../core/sim/motor";
 import type { Caja } from "../render/camara";
 import type { InfoDinamico } from "../render/capas";
 import { nivelDetalle } from "../render/detalle";
+import { DibujosEscena } from "../render/dibujos";
 import { grosorLinea, type ComponenteEscena } from "../render/escena";
 import { anotarTramos, EscenaEditable, type CableEscena } from "../render/escenaEditable";
 import type { Renderer } from "../render/renderer";
@@ -145,6 +152,7 @@ import { Uniones } from "./uniones";
 import { ConsultaEscena } from "./consultaEscena";
 import { HerramientaCable } from "./herramientas/cable";
 import { HerramientaColocar, type ModoColocar, type Previa } from "./herramientas/colocar";
+import { HerramientaDibujo, type FiguraTrazo } from "./herramientas/dibujo";
 import { HerramientaSeleccionar, radioExtremo, TOLERANCIA_PX, type ExtremoAgarrable } from "./herramientas/seleccionar";
 import type { OpcionesSimulacion } from "../core/sim/motor";
 import { SesionSimulacion } from "./simulacion";
@@ -465,7 +473,7 @@ export class Editor {
   /** Vista que muestra la escena; null si no se está mostrando (no hay nada que invalidar). */
   vista: DestinoVista | null = null;
   /** Herramienta elegida (Colocar, Cable o Pegar); null si no hay ninguna y está la de selección. */
-  herramienta: HerramientaColocar | HerramientaCable | HerramientaPegar | null = null;
+  herramienta: HerramientaColocar | HerramientaCable | HerramientaPegar | HerramientaDibujo | null = null;
   /** Se avisa cuando empieza o termina una herramienta (para la paleta). */
   alCambiarHerramienta: (() => void) | null = null;
   /**
@@ -659,6 +667,11 @@ export class Editor {
     return this.herramienta instanceof HerramientaPegar ? this.herramienta : null;
   }
 
+  /** La herramienta Línea o Rectángulo (T65), si es la activa. */
+  get dibujando(): HerramientaDibujo | null {
+    return this.herramienta instanceof HerramientaDibujo ? this.herramienta : null;
+  }
+
   /** Hay un cable en curso con la herramienta W. */
   get enTramo(): boolean {
     return this.cable?.enTramo ?? false;
@@ -689,7 +702,7 @@ export class Editor {
    * volver a una posición que vale.
    */
   get pista(): string | null {
-    return this.cable?.pista ?? this.colocar?.pista ?? this.pegando?.pista ?? this.pistaReconexion() ?? this.pistaArrastre();
+    return this.cable?.pista ?? this.dibujando?.pista ?? this.colocar?.pista ?? this.pegando?.pista ?? this.pistaReconexion() ?? this.pistaArrastre();
   }
 
   /** Hay una reconexión de un extremo libre en curso (cursor en cruz). */
@@ -1142,11 +1155,11 @@ export class Editor {
 
   /**
    * Hay un gesto del puntero en curso: rectángulo o arrastre de la selección,
-   * o un arrastre desde la paleta. F5 no cambia de modo en el medio. Un
+   * un arrastre desde la paleta o un trazo de Línea o Rectángulo. F5 no cambia de modo en el medio. Un
    * pulsador mantenido en Simular no es un gesto (ajuste 4 de T32).
    */
   get enGesto(): boolean {
-    return this.seleccionar.enGesto || this.arrastre !== null || this.colocar?.modo === "arrastre" || (this.cable?.enGesto ?? false);
+    return this.seleccionar.enGesto || this.arrastre !== null || this.colocar?.modo === "arrastre" || (this.cable?.enGesto ?? false) || (this.dibujando?.enGesto ?? false);
   }
 
   /**
@@ -1318,6 +1331,15 @@ export class Editor {
   accion(a: Accion): boolean {
     this.limpiarCruces();
     if (a === "cable") return this.alternarCable();
+    if (a === "linea" || a === "rectangulo") return this.alternarDibujo(a);
+    const d = this.dibujando;
+    if (d) {
+      // Con un trazo en curso, nada; sin trazo, deshacer y rehacer normales (T65, aj. 3).
+      if (d.enGesto) return false;
+      if (a === "deshacer") return this.deshacer() !== null;
+      if (a === "rehacer") return this.rehacer() !== null;
+      return false;
+    }
     const w = this.cable;
     if (w) {
       // Herramienta cable: con un tramo, deshacer (o Retroceso) quita el último
@@ -1715,15 +1737,39 @@ export class Editor {
     return true;
   }
 
+  /**
+   * L y E: activa Línea o Rectángulo, o la termina si ya está. Vacía la
+   * selección, como W. Con la otra a medio trazar, la cambia y el trazo se
+   * descarta; con un cable en curso no hace nada (avisa cómo cancelarlo).
+   */
+  private alternarDibujo(figura: FiguraTrazo): boolean {
+    const d = this.dibujando;
+    if (d?.figura === figura) {
+      if (d.enGesto) return false;
+      this.aplicar(d.terminar());
+      return true;
+    }
+    if (!this.vista || this.seleccionar.enGesto || this.arrastre || this.colocar?.modo === "arrastre") return false;
+    if (this.cable?.enTramo || this.cable?.enGesto) {
+      this.alAvisar?.(AVISO_ESC_CABLE);
+      return false;
+    }
+    this.seleccionarIds([]);
+    this.ponerHerramienta(new HerramientaDibujo(figura, this.documento, this.hoja));
+    // Lo que dibujaba la de antes (una previa, un trazo a medias) se borra.
+    this.vista.invalidar();
+    return true;
+  }
+
   /** Cambia la herramienta activa y avisa (la paleta, los botones de deshacer y la pista). */
-  private ponerHerramienta(h: HerramientaColocar | HerramientaCable | HerramientaPegar): void {
-    const habiaCable = this.cable !== null;
+  private ponerHerramienta(h: NonNullable<Editor["herramienta"]>): void {
+    const habiaEnCurso = this.cable !== null || this.dibujando !== null;
     this.herramienta = h;
     this.alCambiarHerramienta?.();
     this.avisarTramo();
     this.avisarPista();
-    // Lo que dibujaba la herramienta cable (marcas, tramo) se borra.
-    if (habiaCable) this.vista?.invalidar();
+    // Lo que dibujaba la herramienta cable (marcas, tramo) o un trazo a medias se borra.
+    if (habiaEnCurso) this.vista?.invalidar();
   }
 
   /**
@@ -1736,7 +1782,7 @@ export class Editor {
     if (this.reconexion) this.cortarReconexion();
   }
 
-  /** Esc con una herramienta: Colocar termina; Cable cancela el tramo (o termina si no hay). */
+  /** Esc con una herramienta: Colocar termina; Cable cancela el tramo, y Línea o Rectángulo, el trazo (o terminan si no hay). */
   escape(): void {
     if (this.herramienta) this.aplicar(this.herramienta.cancelar());
   }
@@ -2139,6 +2185,13 @@ export class Editor {
       }
       const d = w.dibujo;
       if (d) dibujarCableEnCurso(r, info, d);
+      return;
+    }
+    const pd = this.dibujando?.previa;
+    if (pd) {
+      // Como va a quedar, con su color (T65); fuera de la grilla, en conflicto.
+      const color = pd.fuera ? info.colores.conflicto : undefined;
+      new DibujosEscena([pd.dibujo]).dibujar(r, { ...info, detalle: nivelDetalle(info.escala) }, { color, limite: 0 });
       return;
     }
     const pp = this.pegando?.previa;
