@@ -8,6 +8,7 @@ Ideas anotadas por Bruno. No son tareas ni tienen plan: cuando una entra en una 
 - **Suma** (Bruno, 2026-12-05): «Dibujo y documentación» va entre temporizadores y Fluídica.
 - **6c** (Bruno, 2026-12-07): plan aprobado, `docs/plan-fase6c.md` (T48–T53, C1–C3); sale como `0.1.9` (D-6c-5 A). **Cerrada el 2026-12-14**; sigue la tarea P2 (abajo) y después temporizadores.
 - **Temporizadores** (Bruno, 2026-12-15): plan aprobado, `docs/plan-fase-temporizadores.md` (T54–T60, C1–C3); sale como `0.1.10`. **Cerrada el 2026-12-17** (0.1.10 publicada); después, la tarea «Arreglo arranque» (abajo), **cerrada el 2026-12-19**. Sigue «Dibujo y documentación».
+- **Dibujo y documentación** (Bruno, 2026-12-19): plan aprobado, `docs/plan-fase-dibujo.md` (T61–T69, C1–C3); sale como `0.1.11`.
 - Las fases 7 (Exportación) y 8 (Distribución) quedan sin ubicar.
 - Versiones (D12 de `docs/plan-fase6.md`, cambiada el 2026-11-27): `0.1.6` estable sale al cerrar 6a y 6b sale como `0.1.7`.
 
@@ -168,7 +169,14 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
 - **No son eléctricos:** no tienen bornes, no unen redes ni entran en la netlist ni en la simulación.
 - **Formato:** cambia el `.brn` (elementos nuevos en la hoja); se planea la versión del formato y qué hace una versión vieja al abrirlo.
 - **Cuándo:** después de Temporizadores y antes de Fluídica.
-- **Suma (Bruno, 2026-12-16, T58, D-T58-3 A):** mostrar el tiempo junto al KT en el lienzo («5 s»). En T58 el tiempo se ve y se cambia solo en Propiedades.
+- **Suma (Bruno, 2026-12-16, T58, D-T58-3 A):** mostrar el tiempo junto al KT en el lienzo («5 s»). En T58 el tiempo se ve y se cambia solo en Propiedades. Entra en la fase (T69).
+- **Plan aprobado** (Bruno, 2026-12-19): `docs/plan-fase-dibujo.md` (T61–T69, C1–C3; D-DD-1 a 6, 8 y 9 en A, D-DD-7 en C, 6 ajustes); sale como `0.1.11`.
+- **Fuera de la fase, sin fecha** (Bruno, 2026-12-19):
+  - Cotas (D-DD-1 B): piden flechas y un texto atado a la medida.
+  - Círculos y arcos (D-DD-1 C).
+  - Plantillas de rótulo editables (D-DD-2 C).
+  - Zonas del marco (columnas 1, 2, 3… y filas A, B, C…) y, con ellas, la ubicación de las referencias cruzadas por columna y fila en lugar de coordenadas (`textoUbicacion`; `arquitectura.md` lo prevé para cuando haya marco).
+  - El PDF «con rótulo y marco» sigue en la fase 7 (Exportación).
 
 ## Fluídica (fase propia)
 - **Qué** (Bruno, 2026-12-03): neumática y electroneumática. Tubos como dominio aparte de los cables (aire sí o no por vía). Símbolos ISO 1219: cilindro de simple y doble efecto, válvulas 3/2 y 5/2, fuente de aire, escape, regulador. El vástago tarda en moverse, así que necesita el reloj de Temporizadores. Acople con lo que ya existe: la bobina de la EV mueve la válvula y el vástago acciona el final de carrera (ver «Finales de carrera»).
@@ -189,7 +197,7 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
 ## Rótulo o cajetín del plano
 - **Qué:** el cuadro de datos del plano dibujado en la hoja, con título, autor, fecha, revisión y hoja.
 - **Relación:** la fase 7 (Exportación) ya pide el PDF «con rótulo y marco». El `.brn` ya guarda título, autor y fecha.
-- **Cuándo:** en la fase «Dibujo y documentación» (Bruno, 2026-12-05); a más tardar, con la fase 7.
+- **Cuándo:** en la fase «Dibujo y documentación» (Bruno, 2026-12-05); a más tardar, con la fase 7. **En plan** (2026-12-19): datos en Propiedades (T67) y marco con rótulo fijo (T68), `docs/plan-fase-dibujo.md`.
 
 ## PLC genérico como símbolo
 - **Qué:** un PLC como componente de la hoja, con sus bornes de entradas y salidas, que se dibuja y se cablea como cualquier símbolo. Sin programa ni simulación.
