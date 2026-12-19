@@ -31,6 +31,7 @@ describe("accionDeTecla", () => {
     ["Ctrl+V", t("v", { ctrl: true }), "pegar"],
     ["Mayús+Insert: pegar", t("Insert", { mayus: true }), "pegar"],
     ["Ctrl+D", t("d", { ctrl: true }), "duplicar"],
+    ["Ctrl+A", t("a", { ctrl: true }), "seleccionarTodo"],
     ["Insert solo: nada", t("Insert"), null],
     ["Ctrl+Mayús+C: nada", t("C", { ctrl: true, mayus: true }), null],
     ["Ctrl+Mayús+X: nada", t("X", { ctrl: true, mayus: true }), null],

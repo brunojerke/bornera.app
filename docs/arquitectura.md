@@ -167,7 +167,7 @@ La interfaz tiene que ser cómoda en una pantalla de 1024×600: lienzo grande, p
 **Funciones del editor:**
 
 - Arrastrar desde la paleta y soltar con ajuste a la grilla.
-- Seleccionar con clic o con rectángulo; mover, rotar (R), espejar (M) y borrar (Supr).
+- Seleccionar con clic, con rectángulo o toda la hoja (Ctrl+A, T64); mover, rotar (R), espejar (M) y borrar (Supr).
 - Herramienta cable (W): clic en un borne, codos en ángulo recto automáticos, clic en el destino. Los bornes libres se resaltan al pasar el mouse.
 - Al mover un componente, los cables conectados lo siguen.
 - Copiar, cortar, pegar y duplicar (Ctrl+D; también Ctrl+Insert, Mayús+Insert y Mayús+Supr). Hecho en T16 (fase 3b), con portapapeles interno.
@@ -264,6 +264,7 @@ Sí es posible y conviene: un **JSON versionado y comprimido**, con extensión p
 - Toda coordenada, entera y dentro de ±10 000; ancho y alto, enteros mayores que 0; una línea tiene largo; un texto no está en blanco, no tiene `\r`, y llega hasta 10 líneas y 200 caracteres con los saltos. Lo que no cumple no abre. Los Comandos usan la misma regla (`problemasDibujo`, `problemasPlano`): si dejaran pasar algo inválido, el documento no se podría guardar.
 - Los dibujos no son eléctricos: no unen redes, no son obstáculo, no dan avisos y el etiquetado no los toca.
 - **Comandos sobre dibujos** (T63, `docs/plan-T63.md`): mover, girar, espejar, borrar, copiar y pegar son los mismos de los símbolos y los cables, y aceptan todo mezclado en un solo paso de deshacer y con un solo centro de giro. Propios: colocar y cambiar campos (`comandosDibujo.ts`). Al girar o espejar, un texto se corre con su ancla y queda derecho. Si un dibujo quedaría inválido (fuera de ±10 000), se rechaza la operación entera, también lo eléctrico.
+- **Dibujos en el editor** (T64, `docs/plan-T64.md`): se eligen solo en Editar, y en un clic ganan el cable y después el símbolo. Una línea se toca por el trazo; un rectángulo, por sus cuatro lados (adentro no); un texto, por su caja. Se recorren uno por uno, sin el índice espacial. Al cambiar uno se rehacen cajas a lo largo de su trazo, no la caja entera. Al entrar a Simular salen de la selección. Borrar una hoja pregunta si tiene componentes, cables o dibujos.
 
 Acá va con sangría para leerlo. En el archivo, `serializar` lo escribe en forma canónica: JSON compacto en una línea, todos los campos explícitos y las claves en orden fijo (ver `docs/archivo/plan-T15a.md`, §1).
 
@@ -275,6 +276,7 @@ Acá va con sangría para leerlo. En el archivo, `serializar` lo escribe en form
   - Una migración es pura: recibe el JSON leído (solo están revisados `formato` y `version`) y devuelve uno nuevo, con la versión siguiente. No valida: lo que no tiene la forma que espera lo deja, y lo informa la estructura.
   - `deserializar` las corre en cadena entre la versión y la estructura. Lo migrado pasa la misma lectura estricta. Si una migración tira o devuelve otra cosa, el archivo no abre ("No se pudo pasar del formato N al N+1: …") y el programa sigue.
   - **Se guarda con la versión más baja que alcanza** (D-DD-7 C, T61; `versionParaGuardar` en `documento.ts`): sin dibujos, plano ni datos nuevos del rótulo sale en el 1, byte por byte como en la 0.1.10, que lo abre; con algo de eso, en el 2, que la 0.1.10 rechaza con aviso. Vacío cuenta como ausente. En memoria, `version` es siempre la actual y los escritores no la usan.
+  - Guardar avisa la primera vez que el archivo pasa al 2, una vez por documento abierto y sin frenar (T64): «Este archivo ya no abre en Bornera 0.1.10 o anterior». Abrir uno que ya es del 2 cuenta como avisado. Con cambios sin guardar, lo dice también ese diálogo.
   - Si al guardarlo fuera a cambiar de formato, un archivo viejo abre con el aviso "El archivo es del formato N: al guardarlo pasa al formato M", primero en la lista y sin la marca «•». Uno del 1 se guarda en el 1: abre sin aviso.
   - Los tests inyectan migraciones de prueba con `deserializarCon`, que no sale por `index.ts`.
 - **Corpus congelado** (`tests/circuitos/formato-v1/`, T22): diez `.brn.json` generados una sola vez por `formato-v1.mjs`, y un `.brn` real guardado por la 0.1.4-alpha.1 en la netbook. `formato-v1.test.ts` fija el largo y el sha256 de cada uno: cada archivo abre, es igual a su JSON y se guarda igual. No se regenera sin el OK de Bruno. Cuando el formato suba, tiene que seguir abriendo con sus migraciones. El del formato 2 es `formato-v2/` (T61), con las mismas reglas.

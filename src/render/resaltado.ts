@@ -1,6 +1,7 @@
 // Resaltado de la selección en la capa dinámica: un rectángulo de acento
 // alrededor de cada componente seleccionado que está en pantalla, sus tramos
-// trazados de nuevo, más gruesos, en cada cable seleccionado, y el
+// trazados de nuevo, más gruesos, en cada cable seleccionado (y en cada línea y
+// rectángulo dibujado, T64; un texto, su caja), y el
 // rectángulo de selección mientras se arrastra.
 //
 // La capa dinámica se dibuja en cada cuadro (también al desplazar la vista):
@@ -85,8 +86,17 @@ export function dibujarSeleccion(
         continue;
       }
     }
-    const k = escena.contorno(id);
-    if (!k) continue;
+    let k = escena.contorno(id);
+    if (!k) {
+      // Un dibujo (T64): su trazo más grueso, como un cable, o la caja de un texto.
+      const d = escena.resalteDibujo(id);
+      if (!d) continue;
+      if ("puntos" in d) {
+        t = anotarTramos({ puntos: d.puntos, libres: [] }, v, tramosSeleccion, t, dx, dy);
+        continue;
+      }
+      k = d.caja;
+    }
     const x = k.x + dx;
     const y = k.y + dy;
     // Visible, contando el margen (como seTocan, pero sin armar otra caja).

@@ -28,7 +28,7 @@
   import DialogoRenumerar from "./DialogoRenumerar.svelte";
   import { AVISO_RENUMERAR_NADA, textoRenumerarRepetida } from "../editor/armarEtiquetas";
   import type { RenumerarTodo } from "../core/model/comandos";
-  import { atajoHoja, hojaVecina } from "./hojas";
+  import { atajoHoja, hojaVacia, hojaVecina, textoContenidoHoja } from "./hojas";
   import { esCampoEditable } from "../editor/navegacion";
   import { onMount, tick, untrack } from "svelte";
   import { invoke, isTauri } from "@tauri-apps/api/core";
@@ -132,7 +132,7 @@
   /** Diálogo de archivo abierto ("No se puede guardar"…); null si no hay. */
   let dialogoArchivo = $state.raw<{ titulo: string; problemas: readonly ProblemaArchivo[] } | null>(null);
   /** Diálogo de cambios sin guardar abierto (D13-A); null si no hay. */
-  let sinGuardar = $state.raw<{ nombre: string; responder: (r: RespuestaSinGuardar) => void } | null>(null);
+  let sinGuardar = $state.raw<{ nombre: string; pasaAV2: boolean; responder: (r: RespuestaSinGuardar) => void } | null>(null);
 
   function responderSinGuardar(r: RespuestaSinGuardar) {
     const s = sinGuardar;
@@ -165,7 +165,7 @@
   /** Las hojas con una protección disparada en Simular (I4b): su pestaña lleva una marca fija. */
   let hojasDisparadas = $state.raw<readonly number[]>([]);
   /** El diálogo de borrar una hoja con componentes; null si no hay. */
-  let borrandoHoja = $state.raw<{ indice: number; nombre: string; componentes: number; cables: number } | null>(null);
+  let borrandoHoja = $state.raw<{ indice: number; nombre: string; contenido: string } | null>(null);
 
   /** Antes de cambiar de hoja: lo que se esté escribiendo en el panel o en una pestaña queda (o se descarta). */
   function soltarCampos() {
@@ -189,13 +189,13 @@
     lienzo.moverHoja(desde, hasta);
   }
 
-  /** Borrar: una hoja sin componentes se borra sin preguntar; con componentes, el diálogo (las dos se deshacen). */
+  /** Borrar: una hoja vacía se borra sin preguntar; con componentes, cables o dibujos, el diálogo (las dos se deshacen). */
   function pedirBorrarHoja(i: number) {
     const r = lienzo.resumenHoja(i);
     if (!r || modo !== "editar") return;
     panel?.confirmar();
-    if (r.componentes === 0) lienzo.borrarHoja(i);
-    else borrandoHoja = { indice: i, nombre: r.nombre.trim() === "" ? "(sin nombre)" : r.nombre, componentes: r.componentes, cables: r.cables };
+    if (hojaVacia(r)) lienzo.borrarHoja(i);
+    else borrandoHoja = { indice: i, nombre: r.nombre.trim() === "" ? "(sin nombre)" : r.nombre, contenido: textoContenidoHoja(r) };
   }
 
   function responderBorrarHoja(borrar: boolean) {
@@ -249,10 +249,10 @@
     reemplazable: () => (puedeAbrir ? editorActivo : null),
     documento: () => lienzo.editorDelDocumento(),
     reemplazar: (documento, opciones) => lienzo.reemplazarDocumento(new DocumentoAbierto(documento, opciones)),
-    preguntarSinGuardar: (nombre) =>
+    preguntarSinGuardar: (nombre, pasaAV2) =>
       new Promise((responder) => {
         sinGuardar?.responder("cancelar");
-        sinGuardar = { nombre, responder };
+        sinGuardar = { nombre, pasaAV2, responder };
       }),
     confirmarPanel: () => panel?.confirmar(),
     mostrarProblemas: (titulo, problemas) => (dialogoArchivo = { titulo, problemas }),
@@ -751,6 +751,7 @@
         return seleccion.cantidad > 0;
       case "pegar":
       case "cable":
+      case "seleccionarTodo":
         return true;
     }
   }
@@ -1099,14 +1100,13 @@
 {/if}
 
 {#if sinGuardar}
-  <DialogoSinGuardar nombre={sinGuardar.nombre} onresponder={responderSinGuardar} />
+  <DialogoSinGuardar nombre={sinGuardar.nombre} pasaAV2={sinGuardar.pasaAV2} onresponder={responderSinGuardar} />
 {/if}
 
 {#if borrandoHoja}
   <DialogoBorrarHoja
     nombre={borrandoHoja.nombre}
-    componentes={borrandoHoja.componentes}
-    cables={borrandoHoja.cables}
+    contenido={borrandoHoja.contenido}
     onresponder={responderBorrarHoja}
   />
 {/if}

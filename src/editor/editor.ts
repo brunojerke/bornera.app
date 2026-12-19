@@ -202,10 +202,12 @@ export type ExtremoResumen =
 
 /** Lo que el panel de propiedades muestra de la selección. */
 export interface ResumenSeleccion {
-  /** Componentes más cables. */
+  /** Componentes más cables más dibujos. */
   cantidad: number;
   componentes: number;
   cables: number;
+  /** Líneas, rectángulos y textos (T64): el panel solo los cuenta (T67). */
+  dibujos: number;
   /** Con un solo cable seleccionado (y nada más), sus extremos; si no, null. */
   cable: {
     id: string;
@@ -284,6 +286,7 @@ export const SIN_SELECCION: ResumenSeleccion = Object.freeze({
   cantidad: 0,
   componentes: 0,
   cables: 0,
+  dibujos: 0,
   cable: null,
   unico: null,
   varios: null,
@@ -326,7 +329,7 @@ export const AVISO_ARRASTRE_CANCELADO = "El documento cambió: se canceló el ar
 
 /** Un arrastre de la selección en curso, del lado del editor. */
 interface ArrastreEditor {
-  /** Lo que se arrastra (los componentes, ocultos en la capa estática). */
+  /** Lo que se arrastra (los componentes y los dibujos, ocultos en la capa estática). */
   ids: ReadonlySet<string>;
   /** Preparación del plan (null si la hoja tiene un cable que no se puede resolver). */
   prep: Preparacion | null;
@@ -763,7 +766,7 @@ export class Editor {
       if (cables === 0) unicoCable = w;
       cables++;
     }
-    const base = { cantidad, componentes, cables, cable: null, unico: null, varios: null };
+    const base = { cantidad, componentes, cables, dibujos: cantidad - componentes - cables, cable: null, unico: null, varios: null };
     if (cantidad > 1) return { ...base, varios: { etiqueta, rot } };
     if (unicoCable) {
       const w = unicoCable;
@@ -903,6 +906,8 @@ export class Editor {
 
   /** Toma `sesion` y la dibuja en la escena entera (T33, I-A); `parpadea`: lo que disparó en ella parpadea. */
   private mostrarSimulacion(sesion: SesionSimulacion, parpadea: boolean): void {
+    // En Simular los dibujos no se eligen (D-DD-5 A): los que estaban elegidos salen de la selección.
+    if (this.escena.cantidadDibujos > 0) this.seleccionarIds([...this._seleccion].filter((id) => !this.escena.esDibujo(id)));
     this._simulacion = sesion;
     sesion.alVencer = () => this.alVencerSimulacion();
     const d = dibujoDe(sesion.sim);
@@ -1379,6 +1384,9 @@ export class Editor {
         return this.deshacer() !== null;
       case "rehacer":
         return this.rehacer() !== null;
+      case "seleccionarTodo":
+        // Con un símbolo en la mano, nada: lo elegido quedaría tapado por la previa.
+        return !h && this.seleccionarTodo();
     }
     if (esDePortapapeles(a)) return this.portapapeles(a);
     const ids = this.idsSeleccionados();
@@ -1398,6 +1406,14 @@ export class Editor {
     const opciones = { entorno: this.entornoPlan, plan: r.plan };
     this.ejecutar(op.tipo === "rotar" ? new Rotar(ids, op.sentido, opciones) : new Espejar(ids, opciones));
     return true;
+  }
+
+  /** Ctrl+A (T64): toda la hoja activa, también lo que no se ve en la pantalla. False si está vacía. */
+  private seleccionarTodo(): boolean {
+    const hoja = this.hojaActual();
+    if (!hoja) return false;
+    this.seleccionarIds([...hoja.componentes, ...hoja.cables, ...(hoja.dibujos ?? [])].map((x) => x.id));
+    return this._seleccion.size > 0;
   }
 
   /**
@@ -1439,7 +1455,9 @@ export class Editor {
 
   /**
    * Ctrl+D (D4-B, D5-C): pega `r` al lado, con dx = ancho de su caja
-   * (redondeado para arriba) + 2. Una sola revisión, sin tope. Si vale, un
+   * (redondeado para arriba) + 2. La caja es la de todo lo elegido, también
+   * mezclado con dibujos (T64): de un texto cuenta solo su ancla, así que uno
+   * solo se corre 2. Una sola revisión, sin tope. Si vale, un
    * paso y queda seleccionado lo pegado; si choca, avisa y abre la previa ahí,
    * con sus ✕, para correrla. No toca el portapapeles.
    */
@@ -1622,6 +1640,7 @@ export class Editor {
     const ids: string[] = [];
     for (const c of this.componentesHoja()) if (this._seleccion.has(c.id)) ids.push(c.id);
     for (const w of this.cablesHoja()) if (this._seleccion.has(w.id)) ids.push(w.id);
+    for (const d of this.hojaActual()?.dibujos ?? []) if (this._seleccion.has(d.id)) ids.push(d.id);
     return ids;
   }
 
@@ -1946,6 +1965,7 @@ export class Editor {
       if (k) this.vista?.invalidarRegion(k);
     }
     for (const id of cables) for (const k of this.escena.ocultarCable(id)) this.vista?.invalidarRegion(k);
+    if (this.escena.cantidadDibujos > 0) for (const id of ids) for (const k of this.escena.ocultarDibujo(id)) this.vista?.invalidarRegion(k);
     // Las uniones que tocan algo oculto también se ocultan (D6-A).
     for (const k of this.escena.cajasUnionesDe([...ids, ...fijos, ...cables])) this.vista?.invalidarRegion(k);
   }
@@ -1972,6 +1992,7 @@ export class Editor {
       if (k) this.vista?.invalidarRegion(k);
     }
     for (const id of a.cables) for (const k of this.escena.mostrarCable(id)) this.vista?.invalidarRegion(k);
+    if (this.escena.cantidadDibujos > 0) for (const id of a.ids) for (const k of this.escena.mostrarDibujo(id)) this.vista?.invalidarRegion(k);
     for (const k of this.escena.cajasUnionesDe([...a.ids, ...a.fijos, ...a.cables])) this.vista?.invalidarRegion(k);
   }
 
@@ -2083,9 +2104,10 @@ export class Editor {
       const limite = modo === "auto" ? LIMITE_ARRASTRE_COMPLETO : modo === "contornos" ? 0 : Infinity;
       const datos = { ...info, detalle };
       const dibujar = () => {
-        // Como en la capa estática: primero los cables, después los componentes
+        // Como en la capa estática: primero los dibujos, después los cables y los componentes
         // (los arrastrados y los fijos donde terminan cables de la zona, quietos
         // y completos: son lo que se ve en la estática).
+        this.escena.dibujarDibujosDesplazados(r, datos, a.ids, a.dx, a.dy, limite);
         this.dibujarCablesDelArrastre(r, info, ae, a.dx, a.dy, detalle.bornes);
         this.escena.dibujarDesplazados(r, datos, a.ids, a.dx, a.dy, limite);
         if (ae.fijos.size > 0) this.escena.dibujarDesplazados(r, datos, ae.fijos, 0, 0, modo === "auto" ? Infinity : limite);
@@ -2253,7 +2275,15 @@ export class Editor {
     if (this.reconexion && !this.soltando) this.cancelarReconexionPorCambio();
     this.limpiarCruces();
     this._cambios++;
-    if (cambio.componentes.length === 0 && cambio.cables.length === 0) return this.trasReflejar(cambio);
+    const tocaDibujos = cambio.dibujos !== undefined && this.reflejarDibujos(cambio.dibujos);
+    if (cambio.componentes.length === 0 && cambio.cables.length === 0) {
+      // Solo dibujos (T64): ni índices ni avisos que poner al día.
+      if (tocaDibujos) {
+        this.alCambiarSeleccion?.();
+        this.vista?.invalidar();
+      }
+      return this.trasReflejar(cambio);
+    }
     // Una pasada por la hoja, no una búsqueda por id.
     const ids = new Set(cambio.componentes);
     const actuales = new Map<string, Componente>();
@@ -2300,7 +2330,7 @@ export class Editor {
       if (c) for (const k of this.escena.actualizar(id, this.aEscena(c))) this.vista?.invalidarRegion(k);
     }
 
-    let tocaSeleccion = false;
+    let tocaSeleccion = tocaDibujos;
     let quitados: string[] | null = null;
     for (const id of ids) {
       const c = actuales.get(id);
@@ -2362,6 +2392,19 @@ export class Editor {
     }
     if (avisos.cuenta || r11.cuenta) this.alCambiarAvisos?.();
     return this.trasReflejar(cambio);
+  }
+
+  /**
+   * Lleva a la escena los dibujos `ids` del cambio (T64) y rehace solo lo que
+   * pisaban y lo que pisan sus trazos. Los que ya no están salen de la
+   * selección. Devuelve si alguno estaba elegido; el aviso lo da quien llama.
+   */
+  private reflejarDibujos(ids: readonly string[]): boolean {
+    for (const k of this.escena.cambiarDibujos(this.hojaActual()?.dibujos ?? [], ids)) this.vista?.invalidarRegion(k);
+    const elegidos = ids.filter((id) => this._seleccion.has(id));
+    const quitados = new Set(elegidos.filter((id) => !this.escena.esDibujo(id)));
+    if (quitados.size > 0) this._seleccion = new Set([...this._seleccion].filter((id) => !quitados.has(id)));
+    return elegidos.length > 0;
   }
 
   /**

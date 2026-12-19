@@ -1,17 +1,16 @@
 <script lang="ts">
-  // Pregunta antes de borrar una hoja con componentes (I4a, cambio a la §4 del
-  // plan de fase). Una hoja vacía se borra sin preguntar; las dos se deshacen.
+  // Pregunta antes de borrar una hoja con algo: componentes, cables o dibujos
+  // (I4a, cambio a la §4 del plan de fase; T64). Una hoja vacía se borra sin preguntar; las dos se deshacen.
   // El foco arranca en Cancelar y Esc es Cancelar. Es modal (aria-modal), así
   // `hayModal()` frena los atajos del editor mientras está abierto.
   let {
     nombre,
-    componentes,
-    cables,
+    contenido,
     onresponder,
   }: {
     nombre: string;
-    componentes: number;
-    cables: number;
+    /** «2 componentes, 1 cable y 3 dibujos» (`textoContenidoHoja`). */
+    contenido: string;
     onresponder: (borrar: boolean) => void;
   } = $props();
 
@@ -27,13 +26,6 @@
       onresponder(false);
     }
   }
-
-  const cuantos = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
-  const contenido = $derived(
-    cables > 0
-      ? `${cuantos(componentes, "componente", "componentes")} y ${cuantos(cables, "cable", "cables")}`
-      : cuantos(componentes, "componente", "componentes"),
-  );
 </script>
 
 <svelte:window onkeydown={alTecla} />

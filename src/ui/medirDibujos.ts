@@ -5,13 +5,14 @@
 // no están en el JS de arranque. Como medirFase6c.ts, recibe lo que ya está
 // cargado (`PartesG`) en vez de importarlo.
 
+import type { Dibujo } from "../core/model/dibujos";
 import type { Documento, Hoja, hojasUnidas } from "../core/model/documento";
 import type { entrarSimulacion } from "../core/sim/motor";
 import type { armarNetlist } from "../core/sim/netlist";
 import { escenaDibujos } from "../editor/bancoDibujos";
 import type { Editor } from "../editor/editor";
 import type { FilaEvaluada } from "./fase3b";
-import { CLICS_G2, filasG, IDS_G, notasG, VUELTAS_G, type IdG, type MuestrasG, type ParG } from "./filasG";
+import { CLICS_G2, filasG, IDS_G, IDS_G2, notasG, VUELTAS_G, type IdG, type MuestrasG, type ParG } from "./filasG";
 import type { DiscoMedicion, medirArchivo } from "./medirArchivo";
 import type { esperarR11, lienzoAl31 } from "./medirMando";
 
@@ -65,6 +66,41 @@ export async function medirG4(partes: Pick<PartesG, "hojasUnidas" | "armarNetlis
   return { a, b, igual: misma(hojasUnidas) && misma((d) => d.hojas[0]!) };
 }
 
+/** Un clic del mouse en (x, y); devuelve lo que quedó elegido. */
+function clic(ed: Editor, [x, y]: Punto, escala: number): ReadonlySet<string> {
+  const ev = { x, y, boton: 0, mayus: false, ctrl: false, escala };
+  ed.aplicar(ed.activa.presionar({ ...ev, botones: 1 }));
+  ed.aplicar(ed.activa.soltar({ ...ev, botones: 0 }));
+  return ed.seleccion;
+}
+
+type Punto = readonly [number, number];
+
+/** Un punto del trazo, lejos de las esquinas, o del texto. */
+const enElTrazo = (d: Dibujo): Punto => (d.tipo === "linea" ? [d.x1 + (d.x2 - d.x1) * 0.37, d.y1 + (d.y2 - d.y1) * 0.37] : d.tipo === "rectangulo" ? [d.x + d.ancho * 0.37, d.y] : [d.x + 0.5, d.y]);
+
+/**
+ * Los puntos de G2, los mismos para las dos escenas: donde se elige un símbolo
+ * (igual en las dos), donde se elige un dibujo (en la otra, nada) y donde no
+ * se elige nada en ninguna. Se buscan clicando, antes de medir.
+ */
+export function puntosG2(lados: Record<Lado, Editor>, docs: Record<Lado, Documento>, escala: number): Record<(typeof IDS_G2)[number], Punto[]> {
+  const { componentes, dibujos = [] } = docs.con.hojas[0]!;
+  const que = (q: Lado, p: Punto): string | null => [...clic(lados[q], p, escala)][0] ?? null;
+  const tope = 5 * CLICS_G2;
+  const dispersos = <T,>(xs: readonly T[]) => xs.map((_, i) => xs[(i * 97) % xs.length]!);
+  const a = dispersos(componentes).map((c): Punto => [c.x, c.y]);
+  const b = dispersos(dibujos).map(enElTrazo);
+  const c = dispersos(componentes).map((k): Punto => [k.x + 4.5, k.y + 2.5]);
+  const puntos = {
+    G2a: a.filter((p) => { const id = que("con", p); return id !== null && lados.con.escena.obtener(id) !== undefined && que("sin", p) === id; }).slice(0, tope),
+    G2b: b.filter((p) => lados.con.escena.esDibujo(que("con", p) ?? "") && que("sin", p) === null).slice(0, tope),
+    G2c: c.filter((p) => que("con", p) === null && que("sin", p) === null).slice(0, tope),
+  };
+  for (const id of IDS_G2) if (puntos[id].length < CLICS_G2) throw new Error(`${id}: solo ${puntos[id].length} puntos donde clicar.`);
+  return puntos;
+}
+
 /** Mide G1 a G4 sobre `base` (2000 + cables), que no cambia. */
 export async function medirDibujos(partes: PartesG, base: Documento, ancho: number, alto: number, progreso: (paso: string) => void = () => {}): Promise<MuestrasG> {
   const docs = escenaDibujos(base);
@@ -77,6 +113,7 @@ export async function medirDibujos(partes: PartesG, base: Documento, ancho: numb
   const camaras = [lienzos.con.camara, lienzos.sin.camara];
   if (camaras[0]!.x !== camaras[1]!.x || camaras[0]!.y !== camaras[1]!.y) throw new Error("G: las dos escenas no tienen la misma vista.");
   let enVista = 0;
+  const maximos = Object.fromEntries(IDS_G2.map((id) => [id, { con: 0, sin: 0 }])) as MuestrasG["maximos"];
   try {
     progreso("G1: la escena con dibujos, hasta nítido");
     const { escala, x, y } = lienzos.con.camara;
@@ -102,19 +139,26 @@ export async function medirDibujos(partes: PartesG, base: Documento, ancho: numb
     }
 
     progreso("G2: elegir por clic");
-    const lista = docs.sin.hojas[0]!.componentes;
-    for (let i = 0; i <= VUELTAS_G.G2; i++) {
-      for (const q of orden(i)) {
-        await respirar();
-        const ed = lados[q];
-        const t0 = performance.now();
-        for (let n = 0; n < CLICS_G2; n++) {
-          const c = lista[(i * CLICS_G2 + n * 97) % lista.length]!;
-          const ev = { x: c.x, y: c.y, boton: 0, mayus: false, ctrl: false, escala };
-          ed.aplicar(ed.activa.presionar({ ...ev, botones: 1 }));
-          ed.aplicar(ed.activa.soltar({ ...ev, botones: 0 }));
+    const puntos = puntosG2(lados, docs, escala);
+    for (const id of IDS_G2) {
+      const lista = puntos[id];
+      for (let i = 0; i <= VUELTAS_G.G2; i++) {
+        for (const q of orden(i)) {
+          await respirar();
+          const ed = lados[q];
+          const t0 = performance.now();
+          let antes = t0;
+          let mayor = 0;
+          for (let n = 0; n < CLICS_G2; n++) {
+            clic(ed, lista[(i * CLICS_G2 + n) % lista.length]!, escala);
+            const ahora = performance.now();
+            mayor = Math.max(mayor, ahora - antes);
+            antes = ahora;
+          }
+          if (i === 0) continue;
+          tiempos[id][q].push((antes - t0) / CLICS_G2);
+          maximos[id][q] = Math.max(maximos[id][q], mayor);
         }
-        if (i > 0) tiempos.G2[q].push((performance.now() - t0) / CLICS_G2);
       }
     }
   } finally {
@@ -140,7 +184,7 @@ export async function medirDibujos(partes: PartesG, base: Documento, ancho: numb
   tiempos.G4a = g4.a;
   tiempos.G4b = g4.b;
   const h = docs.con.hojas[0]!;
-  return { tiempos, frio, netlistIgual: g4.igual, componentes: h.componentes.length, cables: h.cables.length, dibujos: h.dibujos!.length, enVista };
+  return { tiempos, frio, netlistIgual: g4.igual, componentes: h.componentes.length, cables: h.cables.length, dibujos: h.dibujos!.length, enVista, maximos };
 }
 
 /** Lo que va al final de «Probar la fase Interfaz»: las filas G y sus notas. */

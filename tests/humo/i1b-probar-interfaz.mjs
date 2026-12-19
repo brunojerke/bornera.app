@@ -101,8 +101,8 @@ export default async function (p, comprobar) {
   comprobar("la nota de S13 trae la escena de 2000 en el lienzo real", texto.includes("S13 y S14: en el lienzo real de ") && texto.includes("la escena de 2000 componentes"));
   info(`S13: ${s13[4]} (${s13[5]}) · S14: ${s14[4]}`);
   const f6c = [...celdas(texto, "Y"), ...celdas(texto, "Z"), ...celdas(texto, "W")];
-  const g = celdas(texto, "G", "[ab]?");
-  comprobar("G1 a G4b (T62) al final, con y sin dibujos", isDeepStrictEqual(g.map((c) => c[0]), ["G1", "G2", "G3a", "G3b", "G4a", "G4b"]) && g.every((c) => /^\d+,\d\d \/ \d+,\d\d ms$/.test(c[4] ?? "")), JSON.stringify(g));
+  const g = celdas(texto, "G", "[abc]?");
+  comprobar("G1 a G4b (T62) al final, con y sin dibujos", isDeepStrictEqual(g.map((c) => c[0]), ["G1", "G2a", "G2b", "G2c", "G3a", "G3b", "G4a", "G4b"]) && g.every((c) => /^\d+,\d\d \/ \d+,\d\d ms$/.test(c[4] ?? "")), JSON.stringify(g));
   comprobar("la nota de G trae la escena y la netlist idéntica", texto.includes("componentes + 3030 cables + 500 dibujos") && texto.includes("G4: la netlist con y sin dibujos es idéntica."));
   for (const c of g) info(`${c[0]}: ${c[4]} (${c[5]})`);
   comprobar(

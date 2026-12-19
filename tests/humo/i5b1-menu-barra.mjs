@@ -97,9 +97,11 @@ async function probar(p, comprobar) {
   comprobar("Archivo no tiene Exportar PDF", !m.opciones.some((t) => /pdf/i.test(t)), JSON.stringify(m.opciones));
   await flecha("ArrowRight");
   m = await menu();
-  comprobar("→ abre Editar; sin selección ni historial, solo Pegar anda y tiene el foco", m.abierto === "Editar" && m.foco === "Pegar" && m.grises.length === 9, JSON.stringify(m));
+  comprobar("→ abre Editar; sin selección ni historial andan Pegar, con el foco, y Seleccionar todo (T64)", m.abierto === "Editar" && m.foco === "Pegar" && m.grises.length === 9, JSON.stringify(m));
   await flecha("ArrowDown");
-  comprobar("↓ con una sola opción que anda se queda en ella", (await menu()).foco === "Pegar");
+  comprobar("↓ saltea las grises hasta la otra que anda", (await menu()).foco === "Seleccionar todo");
+  await flecha("ArrowDown");
+  comprobar("↓ en la última da la vuelta, salteando las grises", (await menu()).foco === "Pegar");
   await flecha("ArrowLeft");
   await flecha("ArrowLeft");
   comprobar(`← ← da la vuelta hasta el último (${MENUS.at(-1)})`, (await menu()).abierto === MENUS.at(-1));

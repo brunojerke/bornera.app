@@ -27,8 +27,9 @@
 // clic, un cable gana sobre un componente: es fino, y si el clic cae sobre él
 // es porque se apuntó a él.
 //
-// Los dibujos de la hoja (T62, dibujos.ts) van debajo de todo y no se eligen:
-// ni el índice ni las consultas los conocen.
+// Los dibujos de la hoja (T62, dibujos.ts) van debajo de todo y se eligen
+// últimos (T64): cable, símbolo, dibujo. El índice no los conoce (se recorren
+// uno por uno), ni tampoco las consultas del ruteo y los avisos.
 
 import { ampliarCaja, seTocan, unirCajas, type Caja } from "./camara";
 import { diametroPunto, grosorEnPixeles, sobranteAlineado, TOPE_PUNTO_AL_PIXEL } from "./canvas2d";
@@ -657,9 +658,14 @@ export class EscenaEditable implements Contenido {
     return n === undefined ? undefined : this.cables.lugares[n]!;
   }
 
-  /** True si hay un componente o un cable con ese id. */
+  /** True si hay un componente, un cable o un dibujo con ese id. */
   existe(id: string): boolean {
-    return this.lugarDe.has(id) || this.cables.lugarDe.has(id);
+    return this.lugarDe.has(id) || this.cables.lugarDe.has(id) || this.esDibujo(id);
+  }
+
+  /** True si el id es de un dibujo de la escena (T64). */
+  esDibujo(id: string): boolean {
+    return this.dibujos?.tiene(id) ?? false;
   }
 
   /** True si el id es de un cable de la escena. */
@@ -716,6 +722,52 @@ export class EscenaEditable implements Contenido {
     const antes = this.dibujos;
     this.dibujos = lista.length > 0 ? new DibujosEscena(lista) : null;
     if (antes || this.dibujos) this.cajaTotal = undefined;
+  }
+
+  /**
+   * Cambiaron los dibujos `ids` (T64; `lista`, los de la hoja ahora). Devuelve
+   * las cajas a rehacer: las de antes y las de ahora, sin las de los ocultos.
+   */
+  cambiarDibujos(lista: readonly Dibujo[], ids: Iterable<string>): readonly Caja[] {
+    const antes = this.dibujos;
+    const ocultos = antes?.ocultos ?? new Set<string>();
+    const ahora = (this.dibujos = lista.length > 0 ? new DibujosEscena(lista, ocultos) : null);
+    this.cajaTotal = undefined;
+    const cajas: Caja[] = [];
+    for (const id of ids) {
+      if (!ocultos.has(id)) cajas.push(...(antes?.cajasRehacer(id) ?? []), ...(ahora?.cajasRehacer(id) ?? []));
+      if (!ahora?.tiene(id)) ocultos.delete(id);
+    }
+    return cajas;
+  }
+
+  /** Saca el dibujo de la capa estática (se arrastra). Devuelve las cajas a rehacer; vacío si no está o ya estaba oculto. */
+  ocultarDibujo(id: string): readonly Caja[] {
+    const d = this.dibujos;
+    if (!d?.tiene(id) || d.ocultos.has(id)) return [];
+    d.ocultos.add(id);
+    return d.cajasRehacer(id);
+  }
+
+  /** Lo vuelve a la capa estática, como esté ahora. Devuelve las cajas a rehacer; vacío si no estaba oculto. */
+  mostrarDibujo(id: string): readonly Caja[] {
+    const d = this.dibujos;
+    return d?.ocultos.delete(id) ? d.cajasRehacer(id) : [];
+  }
+
+  /** Cómo se resalta un dibujo elegido (T64); null si el id no es de uno. */
+  resalteDibujo(id: string): ReturnType<DibujosEscena["resalte"]> {
+    return this.dibujos?.resalte(id) ?? null;
+  }
+
+  /** Los dibujos `ids` corridos (dx, dy): la capa dinámica de un arrastre. Con más de `limite` textos, sus cajas. */
+  dibujarDibujosDesplazados(r: Renderer, info: InfoDibujo, ids: ReadonlySet<string>, dx: number, dy: number, limite: number): void {
+    if (!this.dibujos) return;
+    const v = info.visible;
+    r.guardar();
+    r.trasladar(dx, dy);
+    this.dibujos.dibujar(r, { ...info, visible: { x: v.x - dx, y: v.y - dy, ancho: v.ancho, alto: v.alto } }, { ids, limite });
+    r.restaurar();
   }
 
   get cantidadDibujos(): number {
@@ -982,13 +1034,14 @@ export class EscenaEditable implements Contenido {
   /**
    * El elemento que se elige con un clic en (x, y): el que tiene una zona a
    * menos de `tolerancia` del punto. Si hay varios encimados, el de arriba
-   * (el que se dibuja último). Null si no hay ninguno.
+   * (el que se dibuja último). Un cable gana a un símbolo y un símbolo, a un
+   * dibujo (T64). Null si no hay ninguno.
    */
   idEnPunto(x: number, y: number, tolerancia = 0): string | null {
     // Primero los cables, con la tolerancia acotada (TOPE_TOLERANCIA_CABLE).
     const cable = this.cables.enPunto(x, y, tolerancia);
     if (cable !== null) return cable;
-    return this.componenteEnPunto(x, y, tolerancia);
+    return this.componenteEnPunto(x, y, tolerancia) ?? this.dibujos?.enPunto(x, y, tolerancia) ?? null;
   }
 
   /**
@@ -1011,7 +1064,8 @@ export class EscenaEditable implements Contenido {
   /**
    * Ids de los elementos que elige un rectángulo de selección, en orden de
    * dibujo: con "contiene", los que tienen el cuerpo entero adentro; con
-   * "toca", los que tienen alguna zona que lo toca.
+   * "toca", los que tienen alguna zona que lo toca. Los dibujos (T64), al
+   * final: un rectángulo lo toca solo si lo toca uno de sus lados.
    */
   idsEnCaja(caja: Caja, modo: ModoRectangulo): string[] {
     const salida: string[] = [];
@@ -1026,6 +1080,7 @@ export class EscenaEditable implements Contenido {
       const elegido = modo === "contiene" ? contieneCaja(caja, f.cuerpo) : f.zonas.some((z) => seTocan(z, caja));
       if (elegido) salida.push(this.ids[n]!);
     }
+    if (this.dibujos) salida.push(...this.dibujos.enCaja(caja, modo === "toca"));
     return salida;
   }
 

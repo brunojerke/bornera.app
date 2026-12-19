@@ -53,6 +53,12 @@ describe("textoCantidad", () => {
     expect(textoCantidad(2, 1)).toBe("2 componentes y 1 cable seleccionados");
     expect(textoCantidad(1, 1)).toBe("1 componente y 1 cable seleccionados");
   });
+
+  it("con dibujos (T64)", () => {
+    expect(textoCantidad(0, 0, 1)).toBe("1 dibujo seleccionado");
+    expect(textoCantidad(0, 0, 2)).toBe("2 dibujos seleccionados");
+    expect(textoCantidad(2, 1, 3)).toBe("2 componentes, 1 cable y 3 dibujos seleccionados");
+  });
 });
 
 describe("textoExtremo", () => {

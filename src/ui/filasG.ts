@@ -11,13 +11,17 @@ export interface ParG {
   sin: number[];
 }
 
-export const IDS_G = ["G1", "G2", "G3a", "G3b", "G4a", "G4b"] as const;
+/** G2, desde T64: el clic en un símbolo (a), en un dibujo (b) y en el vacío (c), los mismos puntos con y sin dibujos. */
+export const IDS_G2 = ["G2a", "G2b", "G2c"] as const;
+export const IDS_G = ["G1", ...IDS_G2, "G3a", "G3b", "G4a", "G4b"] as const;
 export type IdG = (typeof IDS_G)[number];
 
 /** Con − sin ≤ máx(1 ms, `parte` × sin); y con ≤ el tope de la netbook (null: sin tope propio). */
 export const TOPES_G: Record<IdG, { parte: number; netbook: number | null }> = {
   G1: { parte: 0.25, netbook: 300 },
-  G2: { parte: 0, netbook: 5 },
+  G2a: { parte: 0, netbook: 5 },
+  G2b: { parte: 0, netbook: 5 },
+  G2c: { parte: 0, netbook: 5 },
   G3a: { parte: 0.15, netbook: 1000 },
   G3b: { parte: 0.15, netbook: 3000 },
   G4a: { parte: 0, netbook: null },
@@ -40,11 +44,15 @@ export interface MuestrasG {
   dibujos: number;
   /** Dibujos que tocan la vista de G1. */
   enVista: number;
+  /** El clic más largo de cada fila de G2, de a uno (informa). */
+  maximos: Record<(typeof IDS_G2)[number], { con: number; sin: number }>;
 }
 
 const ESCENARIOS: Record<IdG, string> = {
   G1: "Escena G al 31 %: rehacer la vista hasta nítido",
-  G2: "Escena G: elegir por clic (control hasta T64)",
+  G2a: "Escena G: clic en un símbolo",
+  G2b: "Escena G: clic en un dibujo",
+  G2c: "Escena G: clic en el vacío",
   G3a: "Escena G: guardar",
   G3b: "Escena G: abrir hasta el primer cuadro",
   G4a: "Escena G: armar la netlist",
@@ -55,7 +63,7 @@ const entero = new Intl.NumberFormat("es-AR", { useGrouping: false });
 const dosDecimales = new Intl.NumberFormat("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false });
 const v = (n: number) => dosDecimales.format(n);
 
-/** Las seis filas de una corrida, con el tope de la netbook. Con la netlist distinta, G4 no pasa aunque el tiempo pase. */
+/** Las filas de una corrida, con el tope de la netbook. Con la netlist distinta, G4 no pasa aunque el tiempo pase. */
 export function filasG(m: MuestrasG, mediana: (xs: readonly number[]) => number): FilaEvaluada[] {
   return IDS_G.map((id) => {
     const { con, sin } = m.tiempos[id];
@@ -78,6 +86,7 @@ export function notasG(m: MuestrasG, mediana: (xs: readonly number[]) => number)
   return [
     `G: ${m.componentes} componentes + ${m.cables} cables + ${m.dibujos} dibujos (${m.enVista} en la vista de G1), con marco y rótulo en los datos (se dibujan en T68) y 3 hojas más; con y sin dibujos, intercalados.`,
     `G1 desde cero, sin mosaicos ni caché de textos (informa): ${v(mediana(m.frio.con))} con / ${v(mediana(m.frio.sin))} sin.`,
+    `G2, el clic más largo, con / sin (informa): ${IDS_G2.map((id) => `${id} ${v(m.maximos[id].con)} / ${v(m.maximos[id].sin)}`).join(" · ")}.`,
     `G4: la netlist con y sin dibujos ${m.netlistIgual ? "es idéntica" : "NO es idéntica (MAL)"}.`,
   ];
 }

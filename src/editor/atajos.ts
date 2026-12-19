@@ -16,6 +16,8 @@
 //   cortan; Ctrl+V y Mayús+Insert pegan; Ctrl+D duplica. Con Ctrl+Mayús+letra,
 //   nada. No se repiten al mantener la tecla: cada repetición sería un paso
 //   (o una previa nueva).
+// - Ctrl+A (T64): selecciona toda la hoja activa, también lo que no se ve. En
+//   un campo de texto no llega acá: hace lo del campo.
 // - Con Alt o Meta (Windows, Cmd), nada: son del sistema. Ctrl+R tampoco
 //   (recarga en desarrollo).
 // - R, M, W, Supr y Retroceso no se repiten al mantener la tecla apretada:
@@ -31,6 +33,7 @@ export type Accion =
   | "deshacer"
   | "rehacer"
   | "cable"
+  | "seleccionarTodo"
   | AccionPortapapeles;
 
 /** Las acciones del portapapeles (T16). */
@@ -89,6 +92,7 @@ export function accionDeTecla(t: Tecla): Accion | null {
     if (l === "z") return t.mayus ? "rehacer" : "deshacer";
     if (l === "y" && !t.mayus) return "rehacer";
     if (t.repeat || t.mayus) return null;
+    if (l === "a") return "seleccionarTodo";
     if (l === "c" || t.key === "Insert") return "copiar";
     if (l === "x") return "cortar";
     if (l === "v") return "pegar";

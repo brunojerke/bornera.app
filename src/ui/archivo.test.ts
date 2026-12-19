@@ -3,6 +3,7 @@ import { marchaParada } from "../core/circuitos/marchaParada";
 import { deserializar, serializar, serializarPorLineas, type ProblemaArchivo } from "../core/io";
 import { datos, docCables, docRotados, meta } from "../core/io/prueba-documentos";
 import { CambiarEtiqueta, colocar } from "../core/model/comandos";
+import { colocarDibujo } from "../core/model/comandosDibujo";
 import { crearDocumento, generarId, type Documento } from "../core/model/documento";
 import { documentoNuevo, Editor } from "../editor/editor";
 import { DocumentoAbierto } from "../editor/documentoAbierto";
@@ -16,6 +17,7 @@ import {
   avisoAbierto,
   avisoExportado,
   AVISO_CERRAR_EN_CURSO,
+  AVISO_V2,
   avisoGuardado,
   avisoNoExiste,
   mensajeNoExiste,
@@ -168,6 +170,8 @@ function preparar() {
     cuadros: [] as (() => void)[],
     /** Nombres con que se preguntó por los cambios sin guardar, y la respuesta. */
     preguntas: [] as string[],
+    /** Si cada pregunta decía que guardar lo pasa al formato 2 (T64). */
+    pasan: [] as boolean[],
     respuesta: "cancelar" as RespuestaSinGuardar,
     /** El diálogo no responde solo: espera a que se llame a `responder`. */
     esperarRespuesta: false,
@@ -198,8 +202,9 @@ function preparar() {
       p.mostrado = { editor: p.editor, esDocumento: true };
       return p.cuadroInmediato ? Promise.resolve() : new Promise<void>((r) => p.cuadros.push(r));
     },
-    preguntarSinGuardar: async (nombre) => {
+    preguntarSinGuardar: async (nombre, pasaAV2) => {
       p.preguntas.push(nombre);
+      p.pasan.push(pasaAV2);
       if (p.esperarRespuesta) return new Promise<RespuestaSinGuardar>((r) => (p.responder = r));
       return p.respuesta;
     },
@@ -247,6 +252,85 @@ async function abrirEscrito(bytes: Uint8Array) {
   if (!r.ok) throw new Error(r.errores.map((e) => e.mensaje).join("; "));
   return r.documento;
 }
+
+describe("aviso del formato 2 (T64)", () => {
+  const dibujar = (ed: Editor, x = 0) => ed.ejecutar(colocarDibujo(ed.documento, { tipo: "linea", x1: x, y1: 0, x2: x + 5, y2: 0, trazo: "continuo" }));
+  const V2 = `Guardado. ${AVISO_V2}`;
+
+  it("sale una sola vez, la primera que el archivo pasa a 2, y no frena el guardado", async () => {
+    const p = preparar();
+    expect(await p.ops.guardar()).toBe(true);
+    dibujar(p.editor);
+    expect(await p.ops.guardar()).toBe(true);
+    dibujar(p.editor, 10);
+    expect(await p.ops.guardar()).toBe(true);
+    expect(p.avisos).toEqual(["Guardado", V2, "Guardado"]);
+    expect(p.archivos.escritos).toHaveLength(3);
+    expect(p.problemas).toEqual([]);
+    // Guardar como no lo repite, ni volver al formato 1 y otra vez al 2.
+    p.archivos.eleccion = "Otro.brn";
+    await p.ops.guardar(true);
+    while (p.editor.puedeDeshacer) p.editor.deshacer();
+    await p.ops.guardar();
+    dibujar(p.editor);
+    await p.ops.guardar();
+    expect(p.avisos.slice(3)).toEqual(["Guardado", "Guardado", "Guardado"]);
+  });
+
+  it("un archivo nuevo con dibujos también avisa (L1), y con el tiempo cuando se mide", async () => {
+    const p = preparar();
+    p.medir = true;
+    dibujar(p.editor);
+    await p.ops.guardar();
+    expect(p.avisos).toHaveLength(1);
+    expect(p.avisos[0]).toMatch(/^Guardado .*ms.*\. Este archivo ya no abre/);
+  });
+
+  it("abrir uno que ya es 2 no avisa; abrir uno de 1 y dibujar, sí; Nuevo empieza de cero", async () => {
+    const p = preparar();
+    const dos = docCables();
+    colocarDibujo(dos, { tipo: "linea", x1: 0, y1: 0, x2: 5, y2: 0, trazo: "continuo" }).aplicar(dos);
+    for (const [doc, espera] of [[dos, "Guardado"], [docCables(), V2], [dos, "Guardado"]] as const) {
+      p.archivos.aAbrir = await archivo(doc);
+      await p.ops.abrir();
+      dibujar(p.editor, 20);
+      await p.ops.guardar();
+      expect(p.avisos.at(-1)).toBe(espera);
+    }
+    await p.ops.nuevo();
+    dibujar(p.editor);
+    await p.ops.guardar();
+    expect(p.avisos.at(-1)).toBe(V2);
+  });
+
+  it("si no se pudo escribir o se cancela, avisa la próxima; Exportar no avisa ni cuenta", async () => {
+    const p = preparar();
+    dibujar(p.editor);
+    p.archivos.eleccion = null;
+    expect(await p.ops.guardar()).toBe(false);
+    p.archivos.eleccion = undefined;
+    p.archivos.falla = new Error("disco lleno");
+    expect(await p.ops.guardar()).toBe(false);
+    p.archivos.falla = null;
+    await p.ops.exportar();
+    expect(p.avisos.join()).not.toContain(AVISO_V2);
+    await p.ops.guardar();
+    expect(p.avisos.at(-1)).toBe(V2);
+  });
+
+  it("al cerrar o reemplazar, lo dice el diálogo sin guardar, solo si todavía no se avisó (D-T64-3 A)", async () => {
+    const p = preparar();
+    cambiar(p.editor);
+    await p.ops.antesDeCerrar();
+    dibujar(p.editor);
+    await p.ops.antesDeCerrar();
+    await p.ops.nuevo();
+    await p.ops.guardar();
+    dibujar(p.editor, 10);
+    await p.ops.antesDeCerrar();
+    expect(p.pasan).toEqual([false, true, true, false]);
+  });
+});
 
 describe("Guardar", () => {
   it("sin archivo actual pide dónde; con archivo actual, no", async () => {

@@ -3,14 +3,17 @@
   // cambios. Guardar / No guardar / Cancelar; el foco arranca en Guardar y Esc
   // es Cancelar. Es modal (aria-modal), así `hayModal()` frena los atajos del
   // editor y los de archivo mientras está abierto.
-  import type { RespuestaSinGuardar } from "./archivo";
+  import { AVISO_V2_AL_GUARDAR, type RespuestaSinGuardar } from "./archivo";
 
   let {
     nombre,
+    pasaAV2,
     onresponder,
   }: {
     /** Nombre del documento (el del título de la ventana). */
     nombre: string;
+    /** Guardarlo lo deja sin abrir en la 0.1.10, y todavía no se avisó (T64): después de guardar, el aviso de la barra no se llega a ver. */
+    pasaAV2: boolean;
     onresponder: (respuesta: RespuestaSinGuardar) => void;
   } = $props();
 
@@ -39,7 +42,7 @@
     aria-describedby="dialogo-sin-guardar-texto"
   >
     <h2 id="dialogo-sin-guardar-titulo">¿Guardar los cambios?</h2>
-    <p id="dialogo-sin-guardar-texto">«{nombre}» tiene cambios sin guardar.</p>
+    <p id="dialogo-sin-guardar-texto">«{nombre}» tiene cambios sin guardar.{pasaAV2 ? ` ${AVISO_V2_AL_GUARDAR}` : ""}</p>
     <div class="acciones">
       <button bind:this={guardar} class="principal" onclick={() => onresponder("guardar")}>Guardar</button>
       <button onclick={() => onresponder("noGuardar")}>No guardar</button>

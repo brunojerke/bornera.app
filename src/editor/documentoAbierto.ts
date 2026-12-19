@@ -53,6 +53,7 @@ export interface ResumenHoja {
   nombre: string;
   componentes: number;
   cables: number;
+  dibujos: number;
 }
 
 export class DocumentoAbierto {
@@ -113,7 +114,7 @@ export class DocumentoAbierto {
 
   /** Nombre y contenido de cada hoja, en orden (para las pestañas y para preguntar antes de borrar). */
   resumen(): ResumenHoja[] {
-    return this.documento.hojas.map((h) => ({ nombre: h.nombre, componentes: h.componentes.length, cables: h.cables.length }));
+    return this.documento.hojas.map((h) => ({ nombre: h.nombre, componentes: h.componentes.length, cables: h.cables.length, dibujos: h.dibujos?.length ?? 0 }));
   }
 
   /** El editor de `hoja`: el armado o uno nuevo, con el historial del documento. */

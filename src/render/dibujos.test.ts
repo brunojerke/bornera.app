@@ -114,13 +114,13 @@ describe("EscenaEditable con dibujos", () => {
   const def = buscarSimbolo("pulsador.na")!;
   const k1 = { def, x: 0, y: 0, rotacion: 0, espejado: false, etiqueta: "S1" } as const;
 
-  it("entran en la caja para encuadrar; no en las cuentas ni al elegir", () => {
+  it("entran en la caja para encuadrar; no en la cuenta de componentes", () => {
     const e = new EscenaEditable([["c1", k1]]);
     const sin = e.caja!;
     e.ponerDibujos([rect(20, 0, 10, 8)]);
     expect(e.cantidadDibujos).toBe(1);
     expect(e.caja!.x + e.caja!.ancho).toBe(30);
-    expect([e.cantidad, e.idEnPunto(20, 4, 1), e.idsEnCaja({ x: -50, y: -50, ancho: 200, alto: 200 }, "toca")]).toEqual([1, null, ["c1"]]);
+    expect([e.cantidad, e.contar({ x: -50, y: -50, ancho: 200, alto: 200 })]).toEqual([1, 1]);
     e.ponerDibujos([]);
     expect(e.caja).toEqual(sin);
     const solo = new EscenaEditable();

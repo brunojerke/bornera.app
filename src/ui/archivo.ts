@@ -66,7 +66,7 @@
 // una escena del banco, y se cierra solo si quedó guardado y sin cambios.
 
 import { deserializar, serializar, serializarPorLineas, type ProblemaArchivo } from "../core/io";
-import type { Documento } from "../core/model/documento";
+import { versionParaGuardar, type Documento } from "../core/model/documento";
 import type { MarcaGuardado } from "../core/model/historial";
 import { letra } from "../editor/atajos";
 import { documentoNuevo } from "../editor/editor";
@@ -127,8 +127,11 @@ export interface DependenciasArchivo {
    * guardar y sin nada que deshacer (una copia recuperada, T23).
    */
   reemplazar(documento: Documento, opciones?: { modificado?: boolean }): Promise<void>;
-  /** Diálogo de cambios sin guardar del documento `nombre` (D13-A). */
-  preguntarSinGuardar(nombre: string): Promise<RespuestaSinGuardar>;
+  /**
+   * Diálogo de cambios sin guardar del documento `nombre` (D13-A). `pasaAV2`:
+   * guardarlo lo deja sin abrir en la 0.1.10 y todavía no se avisó (D-T64-3 A).
+   */
+  preguntarSinGuardar(nombre: string, pasaAV2: boolean): Promise<RespuestaSinGuardar>;
   /** El panel de propiedades confirma lo que se esté escribiendo. */
   confirmarPanel(): void;
   /** Diálogo con una lista de problemas ("No se puede guardar"…). */
@@ -183,6 +186,12 @@ export class OperacionesArchivo {
    * Se limpia al guardar, abrir o con Nuevo.
    */
   private _sugerido: Destino | null = null;
+  /**
+   * El archivo ya es del formato 2, o ya se avisó que pasa a serlo (T64): el
+   * aviso sale una vez por documento abierto. No se guarda en ningún lado: al
+   * volver a abrirlo, lo dice el mismo archivo.
+   */
+  private avisadoV2 = false;
   private _enCurso = false;
   /** El diálogo de cambios sin guardar está abierto: otra Abrir o Nuevo no hace nada. */
   private preguntando = false;
@@ -241,7 +250,7 @@ export class OperacionesArchivo {
     this.preguntando = true;
     let respuesta: RespuestaSinGuardar;
     try {
-      respuesta = await this.deps.preguntarSinGuardar(nombreDocumento(this.nombreVisible, editor.documento.meta.titulo));
+      respuesta = await this.preguntar(editor);
     } finally {
       this.preguntando = false;
     }
@@ -324,6 +333,12 @@ export class OperacionesArchivo {
         this._sugerido = null;
         editor.marcarGuardado(marca);
         if (destino.ruta !== null) this.deps.recientes?.agregar(destino.ruta);
+        // T64: la primera vez que sale en el formato 2. La versión es la de lo que se escribió.
+        if (!this.avisadoV2 && versionParaGuardar(prueba.documento) === 2) {
+          this.avisadoV2 = true;
+          this.deps.avisar(`${avisoGuardado(comprimido, tiempo)}. ${AVISO_V2}`);
+          return true;
+        }
       }
       this.deps.avisar(avisoGuardado(comprimido, tiempo));
       return true;
@@ -435,6 +450,7 @@ export class OperacionesArchivo {
     const editor = await this.antesDeReemplazar();
     if (!editor || this._enCurso) return;
     void this.deps.reemplazar(documentoNuevo());
+    this.avisadoV2 = false;
     this._archivoActual = null;
     this._sugerido = null;
     this.alCambiar?.();
@@ -455,6 +471,7 @@ export class OperacionesArchivo {
     const cuadro = this.deps.reemplazar(documento, { modificado: true });
     this._archivoActual = null;
     this._sugerido = archivo;
+    this.avisadoV2 = false; // no se sabe cómo está el original: a lo sumo, se avisa de más
     this.alCambiar?.();
     // En un objeto: una función async que devuelve una promesa la espera.
     return { cuadro };
@@ -525,6 +542,7 @@ export class OperacionesArchivo {
       return null;
     }
     const cuadro = this.deps.reemplazar(r.documento);
+    this.avisadoV2 = versionParaGuardar(r.documento) === 2;
     this._archivoActual = { nombre: elegido.nombre, ruta: elegido.ruta };
     this._sugerido = null;
     if (elegido.ruta !== null) this.deps.recientes?.agregar(elegido.ruta);
@@ -544,7 +562,7 @@ export class OperacionesArchivo {
     this.preguntando = true;
     let respuesta: RespuestaSinGuardar;
     try {
-      respuesta = await this.deps.preguntarSinGuardar(nombreDocumento(this.nombreVisible, editor.documento.meta.titulo));
+      respuesta = await this.preguntar(editor);
     } finally {
       this.preguntando = false;
     }
@@ -552,6 +570,11 @@ export class OperacionesArchivo {
     // Si no quedó guardado (cancelado, error, D22-B, o cambió mientras se escribía), termina.
     if (respuesta === "guardar" && (!(await this.guardar()) || editor.modificado)) return null;
     return this.deps.reemplazable() === editor ? editor : null;
+  }
+
+  private preguntar(editor: EditorDocumento): Promise<RespuestaSinGuardar> {
+    const pasaAV2 = !this.avisadoV2 && versionParaGuardar(editor.documento) === 2;
+    return this.deps.preguntarSinGuardar(nombreDocumento(this.nombreVisible, editor.documento.meta.titulo), pasaAV2);
   }
 
   private empezar(): void {
@@ -564,6 +587,11 @@ export class OperacionesArchivo {
     this.alCambiar?.();
   }
 }
+
+/** Se agrega al aviso de guardar la primera vez que el archivo sale en el formato 2 (T64). */
+export const AVISO_V2 = "Este archivo ya no abre en Bornera 0.1.10 o anterior";
+/** Lo mismo, antes de guardar, en el diálogo de cambios sin guardar (D-T64-3 A). */
+export const AVISO_V2_AL_GUARDAR = "Si lo guardás, ya no abre en Bornera 0.1.10 o anterior.";
 
 /** Aviso de la barra de estado al guardar; con `ms`, dice el tiempo (D20). */
 export function avisoGuardado(comprimido: boolean, ms: number | null): string {

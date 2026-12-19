@@ -475,10 +475,10 @@
 
         <!-- Parámetros (6c): oculta hasta que la definición del símbolo los traiga (D-I3-1 A). Va acá, como otra «seccion». -->
       </div>
-    {:else if seleccion.cantidad > 1}
+    {:else if seleccion.cantidad > 1 || seleccion.dibujos > 0}
       {@const v = seleccion.varios}
       <div class="datos">
-        <p class="nombre">{textoCantidad(seleccion.componentes, seleccion.cables)}</p>
+        <p class="nombre">{textoCantidad(seleccion.componentes, seleccion.cables, seleccion.dibujos)}</p>
         {#if seleccion.componentes > 0}
           <div class="fila">
             <span class="rotulo">Etiqueta</span>

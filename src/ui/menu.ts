@@ -30,6 +30,7 @@ export type IdOpcion =
   | "pegar"
   | "duplicar"
   | "borrar"
+  | "seleccionarTodo"
   | "rotar"
   | "rotarAntihorario"
   | "espejar"
@@ -112,6 +113,7 @@ export function menus(recientes: readonly string[] | null): Menu[] {
         { id: "pegar", texto: "Pegar", atajo: "Ctrl+V" },
         { id: "duplicar", texto: "Duplicar", atajo: "Ctrl+D" },
         { id: "borrar", texto: "Borrar", atajo: "Supr" },
+        { id: "seleccionarTodo", texto: "Seleccionar todo", atajo: "Ctrl+A" },
         "separador",
         { id: "rotar", texto: "Girar a la derecha", atajo: "R" },
         { id: "rotarAntihorario", texto: "Girar a la izquierda", atajo: "Mayús+R" },

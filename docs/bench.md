@@ -21,6 +21,39 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - **Escena oficial nueva desde `codosBanco` (2026-11-22).** La escena con cables (2000 + 3030) se tiende entera como W: 0 conexiones aparentes (antes 10 250) y ningún cable entra por el cuerpo (antes 1670). La usan B1–B14, B16, F1–F3 y S5, `npm run bench` (escenarios con cables), F1 de T23 y los `*-node.mjs`. **Un ABBA de un commit desde este contra uno anterior no compara la misma escena: se juzga con el criterio J-A** (`docs/plan-codosBanco.md`): B15 y S1–S4 con la regla de siempre (son el control); las filas con la escena, solo por su tope en A, y A − B informa.
 - **Desde T48 (2026-12-07), la carga previa va igualada por defecto en `probar-webview2.mjs`.** La 1.ª corrida (la fría) corre el ítem de B en los dos exes, y antes de cada corrida se fuerza la GC (2× `HeapProfiler.collectGarbage` y 1 s de espera). Se informa el heap usado antes de cada corrida. Un ABBA igualado no se compara con las filas de antes de T48: para eso hace falta `--sin-igualar`, que repite lo de antes. Con el mismo ítem en A y en B solo agrega la GC. Las filas mantienen nombre y sentido (`docs/plan-T48.md`).
 
+## Elegir, arrastrar, copiar y borrar dibujos (Dibujo y documentación, T64) — 2026-12-19
+
+**Criterio escrito antes de medir** (`docs/plan-T64.md` §4): ABBA en WebView2 contra `08d6ab0` (worktree), `--interfaz --base-interfaz`, carga igualada, 3 bloques. Deciden B1, B2, B4, B5, B7, B10, B12, B15, B16 y S1–S4 con mediana A ≤ B + máx(1 ms, 10 %) (lentos ±1); el resto, tope en A. G2: cada clic, mediana con − sin ≤ 1 ms y con ≤ 1,7 ms. `npm run bench` («Seleccionar», «Arrastrar», «Soltar») y `simular-node` (S6n–X4), misma regla. Si algo falla, se repite todo una vez y decide esa.
+
+**Resultado: pasa en la repetición.** Solo PC (enchufada, «Equilibrado»); la netbook va en C1. Exes `0.1.10-t64a.0` y `0.1.10-t64b.0` (solo en el build), textos y crudos en `bornera-exes\t64`.
+
+- **1.ª (17:05): S11b no pasa su tope** por el máximo: 66,5 contra 60,0 (mediana 39,5). S8 pedía repetir por un pico (19,6) y S11a quedaba 4 ms sobre su no regresión, que no decide. Las filas que deciden pasan todas.
+- **Repetición (17:26, decide): pasa todo.** S11b 37,6, máximo 39,5.
+- **La PC estaba más lenta que en T63, igual para los dos exes.** Salvo la 1.ª apertura (de A), cada una tardó 85–94 s contra 63 en T63. En la repetición, el procesador bajó del 127 % al 102 % de su frecuencia base al minuto y medio y así siguió hasta el final de WebView2; no se sabe por qué. Por eso estas filas no se comparan con las de T63.
+- **Procesos ajenos:** ninguno sobre el 10 % de un núcleo, salvo la app de Claude, 12 % a las 17:23, entre el WebView2 y el `simular-node` de la 1.ª vuelta. En la repetición, ninguno.
+
+| Mediana, ms (repetición) | B (`08d6ab0`) | A (T64) | Límite |
+|---|---:|---:|---:|
+| B1 1.º | 72,7 | 72,4 | 80,0 |
+| B2 1.º / 2.º | 15,1 / 17,4 | 14,2 / 14,7 | 16,6 / 19,1 |
+| B4 1.º | 8,6 | 8,7 | 9,6 |
+| B5 1.º / 2.º | 2,5 / 3,5 | 2,5 / 3,5 | 3,5 / 4,5 |
+| B7 | 1,3 | 1,3 | 2,3 |
+| B10 | 34,6 | 33,3 | 38,1 |
+| B12 | 1,8 | 1,8 | 2,8 |
+| B15 máx. | 9,2 | 9,4 | 10,2 |
+| B16 por gesto | 12,6 | 12,9 | 13,9 |
+| S1 | 29,4 | 29,6 | 32,3 |
+| S2 mediana / máx. | 0,3 / 0,4 | 0,2 / 0,4 | 1,3 / 1,4 |
+| S3 | 7,8 | 7,7 | 8,8 |
+| S4 cuadro / gesto | 2,5 / 2,8 | 2,3 / 2,6 | 3,5 / 3,8 |
+
+- **G2, desde T64 con tres clics** (símbolo, dibujo y vacío; los mismos puntos con y sin dibujos): G2a, G2b y G2c dan 0,01 ms o menos por clic, con y sin. El clic más largo de toda la repetición, 0,4 ms (informa). Alcanza con recorrer los dibujos uno por uno: no hace falta índice espacial.
+- Escena G en A (con / sin): G1 37,0 / 32,9 · G3a 43,3 / 42,8 · G3b 67,5 / 67,8 · G4a 4,7 / 4,7 · G4b 8,9 / 9,3; netlist idéntica.
+- **`npm run bench`, el mismo script en los dos árboles** (no en los exes: compila el `src` de su árbol). Repetición, 4 corridas por árbol: pasan todas, por mediana y por gesto, sin cuadros lentos. 2000 + cables, por gesto, A/B: seleccionar todo 11,1/11,6 · arrastrar todo 58,6/58,3 · soltar todo 33,4/33,9. En la 1.ª (2 por árbol) pasaban por mediana, y por gesto se pasaban dos: 40 en contornos con 100 (24,5, límite 24,4) y arrastre con todo seleccionado con 500 (75,9, límite 73,8); en la repetición, 22,7 y 65,4, dentro del límite.
+- **`simular-node`: pasan los 12** (A/B, ms): S6n 6,36/6,08 · S8n 8,44/8,37 · Y1 9,49/8,99 · Y2 8,82/8,72 · Z1 12,01/11,81 · Z2 15,44/15,65 · W1 3,52/3,44 · W2 6,04/6,01 · X1 5,61/5,67 · X2 10,66/10,32 · X3 3,08/3,08 · X4 12,65/12,68. Fuera del criterio, FF1 dio 6,77/5,67 (límite 6,67) en la repetición y 5,80/6,83 en la 1.ª: cambia de signo, y `src/core` no cambió.
+- **JS:** 720 936 bytes contra 714 344 (+6592; gzip +2175). Pasa el aviso de +1,5 KB, que es solo aviso.
+
 ## Comandos del núcleo para dibujos (Dibujo y documentación, T63) — 2026-12-19
 
 **Criterio escrito antes de medir** (`docs/plan-T63.md` §4): ABBA en WebView2 contra `3b2538e` (worktree), `--interfaz --base-interfaz`, carga igualada, 3 bloques. Deciden B1, B2, B4, B5, B7, B10, B12, B16, B15 y S1–S4 con mediana A ≤ B + máx(1 ms, 10 %) (lentos ±1, B9 mismo escalón); el resto, solo tope en A. B1 2.º, B4 2.º, B11 máx., G1 y G3 informan. `simular-node` (S6n–W2, X1–X4), misma regla.

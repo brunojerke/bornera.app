@@ -95,6 +95,28 @@ describe("despachador: atajos del portapapeles (T16)", () => {
     expect(accion.mock.calls.map((c) => c[0])).toEqual(["copiar", "cortar", "pegar", "duplicar"]);
   });
 
+  it("Ctrl+A (T64): toda la hoja; en un campo de texto hace lo del campo, y en Simular nada", () => {
+    const { editor, teclado } = armar();
+    editor.ejecutar(colocar(editor.documento, { tipo: "contactor.bobina", x: 9000, y: 0, rot: 0, espejado: false, etiqueta: "K2", params: {} }));
+    expect(editor.seleccion.size).toBe(1);
+    for (const campo of [new ElementoFalso("INPUT", "text"), new ElementoFalso("INPUT", "search"), new ElementoFalso("TEXTAREA")]) {
+      const e = tecla("a", campo);
+      teclado(e);
+      expect(e.preventDefault).not.toHaveBeenCalled();
+    }
+    expect(editor.seleccion.size).toBe(1);
+    const e = tecla("a", new ElementoFalso("DIV"));
+    teclado(e);
+    expect(e.preventDefault).toHaveBeenCalled();
+    expect(editor.seleccion.size).toBe(2);
+
+    const s = armar(() => false);
+    s.editor.seleccionarIds([]);
+    s.teclado(tecla("a", new ElementoFalso("DIV")));
+    expect(s.accion).not.toHaveBeenCalled();
+    expect(s.editor.seleccion.size).toBe(0);
+  });
+
   it("Ctrl+Insert, Mayús+Insert y Mayús+Supr también", () => {
     const { accion, teclado } = armar();
     const cuerpo = new ElementoFalso("DIV");

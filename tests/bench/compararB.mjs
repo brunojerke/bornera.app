@@ -798,7 +798,9 @@ export function resumenHeap(aperturas) {
  */
 export const TOPES_G_PC = {
   G1: { parte: 0.25, tope: 54.5 },
-  G2: { parte: 0, tope: 1.7 },
+  G2a: { parte: 0, tope: 1.7 },
+  G2b: { parte: 0, tope: 1.7 },
+  G2c: { parte: 0, tope: 1.7 },
   G3a: { parte: 0.15, tope: 1000 },
   G3b: { parte: 0.15, tope: 1000 },
   G4a: { parte: 0, tope: null },
@@ -818,7 +820,7 @@ export function juzgarG(calientes) {
   const filas = Object.entries(TOPES_G_PC).map(([id, { parte, tope }]) => {
     const pares = calientes.map((t) => {
       const f = filasS(t, "G").get(id);
-      if (!f) throw new Error(`Falta ${id} en una corrida (¿es de T62?).`);
+      if (!f) throw new Error(`Falta ${id} en una corrida (¿es anterior a T64?).`);
       return f;
     });
     const con = mediana(pares.map((f) => f[0] ?? NaN));

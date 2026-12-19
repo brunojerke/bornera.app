@@ -66,7 +66,7 @@ describe("menús (I5b1)", () => {
   });
 
   it("cada atajo visible es el que de verdad hace la acción", () => {
-    const editor = new Set(["deshacer", "rehacer", "cortar", "copiar", "pegar", "duplicar", "borrar", "rotar", "rotarAntihorario", "espejar", "cable"]);
+    const editor = new Set(["deshacer", "rehacer", "cortar", "copiar", "pegar", "duplicar", "borrar", "rotar", "rotarAntihorario", "espejar", "cable", "seleccionarTodo"]);
     const archivo = new Set(["nuevo", "abrir", "guardar", "guardarComo"]);
     let revisados = 0;
     for (const o of todas(lista)) {
@@ -84,7 +84,7 @@ describe("menús (I5b1)", () => {
       else if (o.id === "configuracion") expect(esAtajoConfiguracion({ ...t, key: ",", code: "Comma" })).toBe(true);
       else throw new Error(`atajo sin revisar: ${o.id} ${o.atajo}`);
     }
-    expect(revisados).toBe(23);
+    expect(revisados).toBe(24);
   });
 
   it("Exportar sin comprimir, los de Ver › paneles y reglas y Renumerar todo no tienen atajo (no hay)", () => {

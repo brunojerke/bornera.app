@@ -23,14 +23,15 @@ const cuenta = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno
 
 /**
  * "1 componente seleccionado", "3 cables seleccionados", "2 componentes y 1
- * cable seleccionados".
+ * cable seleccionados", "2 componentes, 1 cable y 3 dibujos seleccionados".
  */
-export function textoCantidad(componentes: number, cables = 0): string {
-  const c = cuenta(componentes, "componente", "componentes");
-  const w = cuenta(cables, "cable", "cables");
-  if (cables === 0) return `${c} ${componentes === 1 ? "seleccionado" : "seleccionados"}`;
-  if (componentes === 0) return `${w} ${cables === 1 ? "seleccionado" : "seleccionados"}`;
-  return `${c} y ${w} seleccionados`;
+export function textoCantidad(componentes: number, cables = 0, dibujos = 0): string {
+  const partes: string[] = [];
+  if (componentes > 0 || cables + dibujos === 0) partes.push(cuenta(componentes, "componente", "componentes"));
+  if (cables > 0) partes.push(cuenta(cables, "cable", "cables"));
+  if (dibujos > 0) partes.push(cuenta(dibujos, "dibujo", "dibujos"));
+  const lista = partes.length > 1 ? `${partes.slice(0, -1).join(", ")} y ${partes.at(-1)!}` : partes[0]!;
+  return `${lista} ${componentes + cables + dibujos === 1 ? "seleccionado" : "seleccionados"}`;
 }
 
 /** Un extremo de cable: "K1 · A1", "Sobre otro cable", "Suelto". */
