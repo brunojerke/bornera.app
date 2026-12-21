@@ -668,6 +668,11 @@ export class EscenaEditable implements Contenido {
     return this.dibujos?.tiene(id) ?? false;
   }
 
+  /** El dibujo con ese id, como está en la escena (no se cambia); undefined si no es de uno (T65b). */
+  obtenerDibujo(id: string): Dibujo | undefined {
+    return this.dibujos?.obtener(id);
+  }
+
   /** True si el id es de un cable de la escena. */
   esCable(id: string): boolean {
     return this.cables.lugarDe.has(id);

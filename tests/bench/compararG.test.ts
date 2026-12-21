@@ -7,7 +7,7 @@ import { juzgarG, TOPES_G_PC, traenG } from "./compararB.mjs";
 
 const texto = (g1: [number, number], netlistIgual = true): string => {
   const tiempos = Object.fromEntries(IDS_G.map((id) => [id, { con: [id === "G1" ? g1[0] : 1.5], sin: [id === "G1" ? g1[1] : 1.25] }])) as unknown as MuestrasG["tiempos"];
-  const m: MuestrasG = { tiempos, frio: { con: [1], sin: [1] }, netlistIgual, maximos: { G2a: { con: 1, sin: 1 }, G2b: { con: 1, sin: 1 }, G2c: { con: 1, sin: 1 }, G5a: { con: 1, sin: 1 }, G5b: { con: 1, sin: 1 } }, componentes: 2000, cables: 3030, dibujos: 500, enVista: 90 };
+  const m: MuestrasG = { tiempos, frio: { con: [1], sin: [1] }, netlistIgual, maximos: { G2a: { con: 1, sin: 1 }, G2b: { con: 1, sin: 1 }, G2c: { con: 1, sin: 1 }, G5a: { con: 1, sin: 1 }, G5b: { con: 1, sin: 1 }, G6a: { con: 1, sin: 1 }, G6b: { con: 1, sin: 1 } }, componentes: 2000, cables: 3030, dibujos: 500, enVista: 90 };
   return textoFase4(filasG(m, mediana), "Probar la fase Interfaz · prueba", notasG(m, mediana));
 };
 
@@ -15,7 +15,7 @@ describe("G en la PC", () => {
   it("las mismas partes que en la app y los topes de PC del plan de fase", () => {
     expect(Object.keys(TOPES_G_PC)).toEqual([...IDS_G]);
     for (const id of IDS_G) expect(TOPES_G_PC[id]!.parte).toBe(TOPES_G[id].parte);
-    expect(Object.values(TOPES_G_PC).map((t) => t.tope)).toEqual([54.5, 1.7, 1.7, 1.7, 1000, 1000, null, null, null, null]);
+    expect(Object.values(TOPES_G_PC).map((t) => t.tope)).toEqual([54.5, 1.7, 1.7, 1.7, 1000, 1000, null, null, null, null, null, null]);
   });
 
   it("deciden las medianas de las calientes", () => {

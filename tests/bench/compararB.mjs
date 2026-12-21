@@ -807,13 +807,15 @@ export const TOPES_G_PC = {
   G4b: { parte: 0, tope: null },
   G5a: { parte: 0, tope: null },
   G5b: { parte: 0, tope: null },
+  G6a: { parte: 0, tope: null },
+  G6b: { parte: 0, tope: null },
 };
 
 /** Todas las corridas traen la escena G (desde T62). */
 export const traenG = (/** @type {readonly string[]} */ textos) => textos.length > 0 && textos.every((t) => filasS(t, "G").has("G1"));
 
 /**
- * G1 a G5 de A (G5, desde T65: con y sin la previa de un trazo): deciden las medianas de las calientes. La netlist tiene que
+ * G1 a G6 de A (G5, desde T65, y G6, desde T65b: con y sin la previa de un trazo o de un estirón): deciden las medianas de las calientes. La netlist tiene que
  * ser idéntica en todas; si no, G4 no pasa aunque el tiempo pase.
  * @param {readonly string[]} calientes
  */
@@ -822,7 +824,7 @@ export function juzgarG(calientes) {
   const filas = Object.entries(TOPES_G_PC).map(([id, { parte, tope }]) => {
     const pares = calientes.map((t) => {
       const f = filasS(t, "G").get(id);
-      if (!f) throw new Error(`Falta ${id} en una corrida (¿es anterior a T65?).`);
+      if (!f) throw new Error(`Falta ${id} en una corrida (¿es anterior a T65b?).`);
       return f;
     });
     const con = mediana(pares.map((f) => f[0] ?? NaN));

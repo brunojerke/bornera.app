@@ -134,7 +134,7 @@ export function conectarHerramientas(canvas: HTMLCanvasElement, op: OpcionesHerr
             ? "move"
             : editor.sobreExtremo
               ? "pointer"
-              : "";
+              : editor.cursorTirador;
     if (contenedor && nuevo !== cursor) contenedor.style.cursor = cursor = nuevo;
   };
   const avisoAnterior = editor.alCambiarHerramienta;
@@ -243,9 +243,9 @@ export function conectarHerramientas(canvas: HTMLCanvasElement, op: OpcionesHerr
   // Esc: termina Colocar o cancela el cable o el trazo en curso (sin nada en
   // curso, termina la herramienta); sin herramienta, corta el rectángulo o deselecciona.
   // Los demás atajos van al editor, que decide si se pueden hacer ahora.
-  /** Mayús con el mouse quieto, en medio de un trazo (T65): la línea se endereza o se suelta ya, y al soltar queda lo que se ve. */
+  /** Mayús con el mouse quieto, en medio de un trazo (T65) o de un estirón (T65b): la línea se endereza o se suelta ya, y al soltar queda lo que se ve. */
   const alMayus = (apretada: boolean) => {
-    if (!ultimo || !editor.dibujando?.enGesto) return;
+    if (!ultimo || !editor.trazando) return;
     ultimo.mayus = apretada;
     alPuntoActual();
   };
@@ -297,7 +297,7 @@ export function conectarHerramientas(canvas: HTMLCanvasElement, op: OpcionesHerr
   /** Le pasa a la herramienta activa el último punto del mouse sobre el lienzo, si lo hay. */
   function alPuntoActual() {
     if (arrastrando || !ultimo || !editando()) return;
-    editor.aplicar(editor.activa.mover(evento({ ...ultimo, button: 0, shiftKey: editor.dibujando !== null && ultimo.mayus, ctrlKey: false })));
+    editor.aplicar(editor.activa.mover(evento({ ...ultimo, button: 0, shiftKey: editor.trazando && ultimo.mayus, ctrlKey: false })));
   }
 
   function terminarArrastre() {
@@ -374,7 +374,7 @@ export function conectarHerramientas(canvas: HTMLCanvasElement, op: OpcionesHerr
     refrescar() {
       // Entrar o salir de Simular, o la cámara: la mano vuelve a mirar qué hay bajo el cursor.
       if (simulando() || cursorSimulacion) cursorDeSimulacion();
-      if (editor.cable || editor.pegando || editor.dibujando?.enGesto) alPuntoActual();
+      if (editor.cable || editor.pegando || editor.trazando) alPuntoActual();
     },
     desconectar() {
       terminarArrastre();

@@ -55,6 +55,12 @@ export interface Resultado {
     | { fase: "empezar"; id: string; lado: LadoCable; x: number; y: number; escala: number }
     | { fase: "mover"; x: number; y: number; escala: number }
     | { fase: "terminar" };
+  /**
+   * Estirar un dibujo (T65b). "empezar": sale de la capa estática y la
+   * dinámica dibuja la previa. "terminar": vuelve, después de ejecutar
+   * `comando` si lo hay.
+   */
+  estiron?: { fase: "empezar"; id: string } | { fase: "terminar" };
   /** Aviso para la barra de estado: algo que se pidió y no se puede hacer. */
   aviso?: string;
 }

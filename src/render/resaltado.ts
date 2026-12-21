@@ -122,6 +122,24 @@ export function dibujarSeleccion(
   return n + t;
 }
 
+/** Lado de un tirador en la pantalla, en px (T65b). */
+export const LADO_TIRADOR_PX = 8;
+
+/**
+ * Los tiradores del dibujo elegido (T65b), en `puntos`: cuadraditos del color
+ * del lienzo con borde de acento. Miden lo mismo con cualquier zoom, pero nunca
+ * más que la zona donde se agarran (`radio`, en unidades).
+ */
+export function dibujarTiradores(r: Renderer, info: InfoDinamico, puntos: readonly (readonly [number, number])[], radio: number): void {
+  const lado = Math.min(LADO_TIRADOR_PX / info.escala, 2 * radio);
+  r.estilo({ trazo: info.colores.acento, relleno: info.colores.fondo, grosor: 1.5 * grosorLinea(info.escala) });
+  puntos.forEach(([x, y], i) => {
+    recuadros.splice(4 * i, 4, x - lado / 2, y - lado / 2, lado, lado);
+    r.rectangulo(x - lado / 2, y - lado / 2, lado, lado, true);
+  });
+  r.rectangulos(recuadros, puntos.length);
+}
+
 /** Grosor del contorno de lo disparado, en veces el grosor de línea. */
 export const GROSOR_DISPARO = 2;
 

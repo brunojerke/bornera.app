@@ -27,17 +27,28 @@
 //   cable, y así sigue después de soltar. Esc, el botón derecho y un
 //   `pointerup` perdido cancelan sin paso y vuelven la selección de antes de
 //   apretar; un cambio del documento corta sin paso y deja la del cable.
+// - Estirar (T65b): con un solo dibujo elegido, apretar sobre un tirador
+//   (la punta de una línea o la esquina de un rectángulo) y arrastrar lo lleva
+//   de a puntos de la cuadrícula. Gana a todo lo que haya debajo, también con
+//   Mayús (D2 A, L2); apretar y soltar sin pasar el umbral es un clic como
+//   siempre sobre lo de abajo. Mayús endereza la línea. Al soltar da un solo
+//   `CambiarDibujo`; en el mismo punto, sin largo, ancho o alto, o fuera de la
+//   grilla, nada. Esc, el botón derecho y un `pointerup` perdido lo cortan.
 //
 // La selección no es parte del documento: no pasa por comandos ni se
 // deshace. La herramienta no la guarda: la lee del editor y devuelve la nueva
 // en `Resultado.seleccion`.
 
 import { Mover, type Comando } from "../../core/model/comandos";
+import { CambiarDibujo, type CamposDibujo } from "../../core/model/comandosDibujo";
+import { MENSAJE_DIBUJO_FUERA, problemasDibujo, type Dibujo } from "../../core/model/dibujos";
 import type { LadoCable } from "../../core/model/reconectar";
 import { RADIO_LIBRE, type ModoRectangulo } from "../../render/escenaEditable";
 import { cajaRectangulo, type RectanguloSeleccion } from "../../render/resaltado";
 import type { Caja } from "../../render/camara";
 import { ajustarAGrilla } from "./colocar";
+import { enAngulo, type PreviaDibujo } from "./dibujo";
+import { cursorTirador, estirar, puntoQuieto, tiradorEn, tiradores } from "./estirar";
 import { NADA, UMBRAL_ARRASTRE_PX, type EventoHerramienta, type Herramienta, type Resultado } from "./tipos";
 
 /** Distancia, en px CSS, a la que un clic todavía agarra un elemento. */
@@ -109,6 +120,16 @@ type Gesto =
       previa: ReadonlySet<string>;
     }
   | {
+      /** Se apretó sobre un tirador (T65b): clic sobre lo de abajo o estirar. */
+      tipo: "tirador";
+      /** Cuál de los tiradores del dibujo. */
+      n: number;
+      /** Cómo se apretó: si no pasa el umbral, es ese clic. */
+      ev: EventoHerramienta;
+      /** Estirón en curso (desde que pasó el umbral). */
+      estiron: Estiron | null;
+    }
+  | {
       /** Se apretó en vacío: clic o rectángulo. */
       tipo: "vacio";
       mayus: boolean;
@@ -125,12 +146,23 @@ export interface Arrastre {
   dy: number;
 }
 
+/** Un estirón en curso: el dibujo de antes, dónde está el tirador y cómo queda. */
+interface Estiron {
+  original: Dibujo;
+  x: number;
+  y: number;
+  /** null si quedaría sin largo, ancho o alto. */
+  previa: PreviaDibujo | null;
+}
+
 const VACIA: ReadonlySet<string> = Object.freeze(new Set<string>());
 
 /** Fin de un arrastre: los elementos vuelven a la capa estática. */
 const TERMINAR = { fase: "terminar" } as const;
 /** Fin de una reconexión: el cable vuelve a la capa estática. */
 const TERMINAR_RECONEXION = { fase: "terminar" } as const;
+/** Fin de un estirón: el dibujo vuelve a la capa estática. */
+const FIN_ESTIRON: Resultado = Object.freeze({ redibujar: true, estiron: { fase: "terminar" } as const });
 
 /** True si el mouse ya se movió más que el umbral desde (x0, y0). */
 function seMovio(ev: EventoHerramienta, x0: number, y0: number): boolean {
@@ -160,6 +192,8 @@ export class HerramientaSeleccionar implements Herramienta {
     private readonly crearMover: (ids: string[], dx: number, dy: number) => Comando | null = (ids, dx, dy) => new Mover(ids, dx, dy),
     /** Reconectar extremos libres (T14c); sin esto, no se agarran. */
     private readonly reconectar: Reconectar = SIN_RECONECTAR,
+    /** El dibujo que muestra sus tiradores (T65b): el único elegido, en Editar; null si no hay. */
+    private readonly estirable: () => Dibujo | null = () => null,
   ) {}
 
   /** El extremo libre agarrable bajo el cursor, sin gesto (para la pista y el cursor); null si no hay. */
@@ -167,6 +201,22 @@ export class HerramientaSeleccionar implements Herramienta {
 
   get sobreExtremo(): ExtremoAgarrable | null {
     return this.gesto ? null : this._sobre;
+  }
+
+  /** Cursor sobre un tirador, sin gesto, o estirando (T65b); "" si no hay. */
+  private _cursorTirador = "";
+
+  get cursorTirador(): string {
+    const g = this.gesto;
+    if (!g) return this._cursorTirador;
+    const e = g.tipo === "tirador" ? g.estiron : null;
+    return e && g.tipo === "tirador" ? cursorTirador(e.original, g.n, [e.x, e.y]) : "";
+  }
+
+  /** Lo que se ve estirando: cómo queda el dibujo, o el de antes si no tendría largo, ancho o alto; null si no se estira. */
+  get estirando(): PreviaDibujo | null {
+    const e = this.gesto?.tipo === "tirador" ? this.gesto.estiron : null;
+    return e && (e.previa ?? { dibujo: e.original, fuera: false });
   }
 
   /** Hay una reconexión en curso (se pasó el umbral desde un extremo libre). */
@@ -203,6 +253,18 @@ export class HerramientaSeleccionar implements Herramienta {
     }
     if (ev.boton !== 0) return NADA;
     this._sobre = null;
+    this._cursorTirador = "";
+    // Un tirador gana a lo que tenga debajo (D2 A); sin mover, al soltar se hace el clic.
+    const n = this.tirador(ev);
+    if (n >= 0) {
+      this.gesto = { tipo: "tirador", n, ev, estiron: null };
+      return NADA;
+    }
+    return this.apretar(ev);
+  }
+
+  /** Apretar el botón izquierdo, sin mirar los tiradores. */
+  private apretar(ev: EventoHerramienta): Resultado {
     const actual = this.seleccion();
     // Un extremo libre gana a todo lo demás (con Mayús no: suma o quita el cable).
     const extremo = ev.mayus ? null : this.reconectar.extremoEn(ev.x, ev.y, ev.escala);
@@ -245,6 +307,15 @@ export class HerramientaSeleccionar implements Herramienta {
       const { id, lado } = g.extremo;
       return { redibujar: true, seleccion: new Set([id]), reconexion: { fase: "empezar", id, lado, x: ev.x, y: ev.y, escala: ev.escala } };
     }
+    if (g.tipo === "tirador") {
+      if (g.estiron) return this.seguirEstiron(g.estiron, g.n, g.ev, ev) ? { redibujar: true } : NADA;
+      const original = seMovio(ev, g.ev.x, g.ev.y) ? this.estirable() : null;
+      const t = original && tiradores(original)[g.n];
+      if (!original || !t) return NADA;
+      g.estiron = { original, x: t[0], y: t[1], previa: { dibujo: original, fuera: false } };
+      this.seguirEstiron(g.estiron, g.n, g.ev, ev);
+      return { redibujar: true, estiron: { fase: "empezar", id: original.id } };
+    }
     if (g.tipo === "elemento") {
       const a = g.arrastre;
       if (a) {
@@ -286,6 +357,20 @@ export class HerramientaSeleccionar implements Herramienta {
       const comando = this.reconectar.crear(ev.x, ev.y, ev.escala);
       return comando ? { comando, redibujar: true, reconexion: TERMINAR_RECONEXION } : { redibujar: true, reconexion: TERMINAR_RECONEXION };
     }
+    if (g.tipo === "tirador") {
+      const e = g.estiron;
+      if (!e) {
+        const r = this.apretar(g.ev);
+        const fin = this.soltar(g.ev);
+        return fin.seleccion ? fin : r;
+      }
+      this.seguirEstiron(e, g.n, g.ev, ev);
+      const [x, y] = tiradores(e.original)[g.n]!;
+      if (!e.previa || (e.x === x && e.y === y)) return FIN_ESTIRON;
+      if (e.previa.fuera) return { ...FIN_ESTIRON, aviso: MENSAJE_DIBUJO_FUERA };
+      const { id, tipo: _, ...campos } = e.previa.dibujo;
+      return { ...FIN_ESTIRON, comando: new CambiarDibujo(id, campos as CamposDibujo) };
+    }
     if (g.tipo === "elemento") {
       const a = g.arrastre;
       if (a) {
@@ -317,6 +402,7 @@ export class HerramientaSeleccionar implements Herramienta {
 
   salir(): Resultado {
     this._sobre = null;
+    this._cursorTirador = "";
     return NADA; // durante un gesto el puntero está capturado: siguen llegando eventos
   }
 
@@ -348,16 +434,44 @@ export class HerramientaSeleccionar implements Herramienta {
   private descartar(g: Gesto): Resultado {
     if (g.tipo === "vacio") return g.rect ? { redibujar: true } : NADA;
     if (g.tipo === "extremo") return g.activo ? { redibujar: true, reconexion: TERMINAR_RECONEXION } : NADA;
+    if (g.tipo === "tirador") return g.estiron ? FIN_ESTIRON : NADA;
     return g.arrastre ? { redibujar: true, arrastre: TERMINAR } : NADA;
   }
 
+  /** El tirador que se agarra en `ev`; -1 si no hay. */
+  private tirador(ev: EventoHerramienta): number {
+    const d = this.estirable();
+    return d ? tiradorEn(d, ev.x, ev.y) : -1;
+  }
+
   /**
-   * Sin gesto: anota si el cursor está sobre un extremo libre agarrable (para
+   * Lleva el tirador `n` hasta `ev`, desde donde se apretó (`desde`); true si
+   * cambió de punto. El eje que no se movió queda como estaba, aunque no caiga
+   * en el paso de la cuadrícula: estirar a lo ancho no cambia el alto.
+   */
+  private seguirEstiron(e: Estiron, n: number, desde: EventoHerramienta, ev: EventoHerramienta): boolean {
+    const [tx, ty] = tiradores(e.original)[n]!;
+    const [qx, qy] = puntoQuieto(e.original, n);
+    const cursor = { x: tx + ev.x - desde.x, y: ty + ev.y - desde.y, ajuste: ev.ajuste };
+    const eje = (t: number, v: number) => (ajustarAGrilla(v - t, ev.ajuste) === 0 ? t : ajustarAGrilla(v, ev.ajuste));
+    const p = ev.mayus && e.original.tipo === "linea" ? enAngulo(qx, qy, cursor) : { x: eje(tx, cursor.x), y: eje(ty, cursor.y) };
+    if (p.x === e.x && p.y === e.y) return false;
+    e.x = p.x;
+    e.y = p.y;
+    const dibujo = estirar(e.original, n, p.x, p.y);
+    e.previa = dibujo && { dibujo, fuera: problemasDibujo(dibujo).length > 0 };
+    return true;
+  }
+
+  /**
+   * Sin gesto: anota si el cursor está sobre un tirador o un extremo libre agarrable (para
    * la pista y el cursor, que el editor lee después de cada evento). No pide
    * cuadro: no se dibuja nada.
    */
   private revisarSobre(ev: EventoHerramienta): Resultado {
-    const e = ev.mayus ? null : this.reconectar.extremoEn(ev.x, ev.y, ev.escala);
+    const n = this.tirador(ev);
+    this._cursorTirador = n >= 0 ? cursorTirador(this.estirable()!, n) : "";
+    const e = ev.mayus || n >= 0 ? null : this.reconectar.extremoEn(ev.x, ev.y, ev.escala);
     const a = this._sobre;
     if (e?.id !== a?.id || e?.lado !== a?.lado) this._sobre = e;
     return NADA;

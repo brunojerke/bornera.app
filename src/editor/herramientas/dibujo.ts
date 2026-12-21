@@ -145,7 +145,7 @@ export class HerramientaDibujo implements Herramienta {
 }
 
 /** El punto horizontal, vertical o a 45° de (x0, y0) más cercano al cursor, en la grilla. */
-function enAngulo(x0: number, y0: number, ev: EventoHerramienta): { x: number; y: number } {
+export function enAngulo(x0: number, y0: number, ev: Pick<EventoHerramienta, "x" | "y" | "ajuste">): { x: number; y: number } {
   const dx = ev.x - x0;
   const dy = ev.y - y0;
   const [ancho, alto] = [Math.abs(dx), Math.abs(dy)];

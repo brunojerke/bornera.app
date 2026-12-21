@@ -85,6 +85,12 @@
 // que no vale, Esc, el botón derecho o un cambio del documento: vuelve como
 // estaba, sin paso. Las uniones nuevas aparecen al soltar.
 //
+// Estirar (T65b): con un solo dibujo elegido, en Editar, se ven sus tiradores.
+// Al arrastrar uno, el dibujo sale de la capa estática y la dinámica dibuja cómo
+// queda; moverse pide un cuadro solo si cambió de punto. Al soltar va un
+// `CambiarDibujo` mientras sigue oculto. Ctrl+Z en el medio cancela el estirón
+// y no deshace nada más; un cambio del documento también lo cancela.
+//
 // Portapapeles (T16, docs/archivo/plan-T16.md): copiar guarda un `Recorte` de la
 // selección en el portapapeles del módulo (portapapeles.ts); cortar es
 // copiar más un `Borrar`, en un paso. Pegar abre la `HerramientaPegar`, una
@@ -107,6 +113,7 @@ import {
   type Preparacion,
   type ResultadoPlan,
 } from "../core/model/seguir";
+import { MENSAJE_DIBUJO_FUERA, type Dibujo } from "../core/model/dibujos";
 import { consultaSinCable, geometriaComponente, problemasComponente, type Conflicto } from "../core/model/trazado";
 import {
   crearDocumento,
@@ -136,7 +143,7 @@ import { grosorLinea, type ComponenteEscena } from "../render/escena";
 import { anotarTramos, EscenaEditable, type CableEscena } from "../render/escenaEditable";
 import type { Renderer } from "../render/renderer";
 import { dibujarCablesArrastre, dibujarCableEnCurso, dibujarCruces, dibujarMarcasCable, type DibujoCableEnCurso } from "../render/cableEnCurso";
-import { dibujarAnillos, dibujarDisparos, dibujarRectangulo, dibujarSeleccion } from "../render/resaltado";
+import { dibujarAnillos, dibujarDisparos, dibujarRectangulo, dibujarSeleccion, dibujarTiradores } from "../render/resaltado";
 import { dibujarCuentas } from "../render/cuentas";
 import { dibujarMarcasBornes, dibujarSimbolo } from "../render/simbolo";
 import { esDePortapapeles, type Accion, type AccionPortapapeles } from "./atajos";
@@ -152,7 +159,8 @@ import { Uniones } from "./uniones";
 import { ConsultaEscena } from "./consultaEscena";
 import { HerramientaCable } from "./herramientas/cable";
 import { HerramientaColocar, type ModoColocar, type Previa } from "./herramientas/colocar";
-import { HerramientaDibujo, type FiguraTrazo } from "./herramientas/dibujo";
+import { HerramientaDibujo, type FiguraTrazo, type PreviaDibujo } from "./herramientas/dibujo";
+import { radioTirador, tiradores } from "./herramientas/estirar";
 import { HerramientaSeleccionar, radioExtremo, TOLERANCIA_PX, type ExtremoAgarrable } from "./herramientas/seleccionar";
 import type { OpcionesSimulacion } from "../core/sim/motor";
 import { SesionSimulacion } from "./simulacion";
@@ -512,6 +520,8 @@ export class Editor {
   private arrastre: ArrastreEditor | null = null;
   /** La reconexión de un extremo libre en curso (T14c); null si no hay. */
   private reconexion: ReconexionEditor | null = null;
+  /** El dibujo que se está estirando (T65b), fuera de la capa estática; null si no hay. */
+  private estirado: string | null = null;
   /** Preparación hecha al ver si se puede arrastrar; se usa al empezar si nada cambió. */
   private preparado: { ids: ReadonlySet<string>; prep: Preparacion; cambios: number } | null = null;
   /** Se está ejecutando el `Mover` del arrastre (no es un cambio "por otra vía"). */
@@ -637,6 +647,7 @@ export class Editor {
         extremoEn: (x, y, escala) => this.extremoAgarrable(x, y, escala),
         crear: (x, y, escala) => this.comandoReconexion(x, y, escala),
       },
+      () => this.dibujoConTiradores(),
     );
   }
 
@@ -702,7 +713,25 @@ export class Editor {
    * volver a una posición que vale.
    */
   get pista(): string | null {
-    return this.cable?.pista ?? this.dibujando?.pista ?? this.colocar?.pista ?? this.pegando?.pista ?? this.pistaReconexion() ?? this.pistaArrastre();
+    return this.cable?.pista ?? this.dibujando?.pista ?? this.colocar?.pista ?? this.pegando?.pista ?? this.pistaReconexion() ?? (this.seleccionar.estirando?.fuera ? MENSAJE_DIBUJO_FUERA : this.pistaArrastre());
+  }
+
+  /** Cursor de un tirador (T65b): debajo del mouse o arrastrándose; "" si no hay o con una herramienta. */
+  get cursorTirador(): string {
+    return this.herramienta || !this.dibujoConTiradores() ? "" : this.seleccionar.cursorTirador;
+  }
+
+  /** Hay un dibujo trazándose (T65) o estirándose (T65b): Mayús y la cámara cambian lo que se ve. */
+  get trazando(): boolean {
+    return this.dibujando?.enGesto || this.estirado !== null;
+  }
+
+  /** El dibujo que muestra tiradores (T65b): el único elegido, si es una línea o un rectángulo, en Editar. */
+  private dibujoConTiradores(): Dibujo | null {
+    if (this._seleccion.size !== 1 || this._simulacion || this.escena.cantidadDibujos === 0) return null;
+    const [id] = this._seleccion;
+    const d = this.escena.obtenerDibujo(id!);
+    return d && d.tipo !== "texto" ? d : null;
   }
 
   /** Hay una reconexión de un extremo libre en curso (cursor en cruz). */
@@ -1399,6 +1428,11 @@ export class Editor {
       }
       if (a === "borrar" || h.modo === "arrastre") return false;
     } else if (this.seleccionar.enGesto) {
+      // Estirando, deshacer cancela el estirón y no toca el historial (T65b, L1).
+      if (a === "deshacer" && this.estirado !== null) {
+        this.aplicar(this.seleccionar.cancelar());
+        return true;
+      }
       return false;
     }
     switch (a) {
@@ -1778,7 +1812,7 @@ export class Editor {
    */
   cancelarHerramienta(): void {
     if (this.herramienta) this.aplicar(this.herramienta.terminar());
-    if (this.arrastre) this.aplicar(this.seleccionar.cancelar());
+    if (this.arrastre || this.estirado !== null) this.aplicar(this.seleccionar.cancelar());
     if (this.reconexion) this.cortarReconexion();
   }
 
@@ -1832,9 +1866,11 @@ export class Editor {
     const rc = r.reconexion;
     if (rc?.fase === "empezar") this.empezarReconexion(rc.id, rc.lado, rc.x, rc.y, rc.escala);
     else if (rc?.fase === "mover") this.moverReconexion(rc.x, rc.y, rc.escala);
+    if (r.estiron?.fase === "empezar") this.empezarEstiron(r.estiron.id);
     const termina = r.arrastre?.fase === "terminar";
     const terminaReconexion = rc?.fase === "terminar";
-    this.soltando = termina || terminaReconexion;
+    const terminaEstiron = r.estiron?.fase === "terminar";
+    this.soltando = termina || terminaReconexion || terminaEstiron;
     try {
       if (r.comando) this.ejecutar(r.comando);
     } finally {
@@ -1842,6 +1878,7 @@ export class Editor {
       // Aunque el comando falle, lo arrastrado no puede quedar oculto.
       if (termina) this.terminarArrastre();
       if (terminaReconexion) this.terminarReconexion();
+      if (terminaEstiron) this.terminarEstiron();
     }
     if (r.seleccion) this.seleccionarIds(r.seleccion);
     if (r.terminar && this.herramienta) {
@@ -1851,6 +1888,21 @@ export class Editor {
     this.avisarTramo();
     this.avisarPista();
     if (r.redibujar || r.terminar) this.vista?.invalidar();
+  }
+
+  /** Estirar (T65b): el dibujo sale de la capa estática (se rehace lo que pisaba su trazo). */
+  private empezarEstiron(id: string): void {
+    this.terminarEstiron();
+    this.limpiarCruces();
+    this.estirado = id;
+    for (const k of this.escena.ocultarDibujo(id)) this.vista?.invalidarRegion(k);
+  }
+
+  /** El dibujo estirado vuelve a la capa estática, como esté ahora. */
+  private terminarEstiron(): void {
+    const id = this.estirado;
+    this.estirado = null;
+    if (id !== null) for (const k of this.escena.mostrarDibujo(id)) this.vista?.invalidarRegion(k);
   }
 
   /**
@@ -2044,7 +2096,8 @@ export class Editor {
 
   /**
    * El documento cambió por otra vía en medio de un arrastre: el plan ya no
-   * vale. Se cancela como con Esc (todo vuelve, sin paso) y se avisa.
+   * vale. Se cancela como con Esc (todo vuelve, sin paso) y se avisa. También
+   * un estirón (T65b).
    */
   private cancelarArrastrePorCambio(): void {
     this.alAvisar?.(AVISO_ARRASTRE_CANCELADO);
@@ -2170,7 +2223,11 @@ export class Editor {
         return { cable: plan?.cambiados.get(id) ?? c, dx: 0, dy: 0 };
       });
     } else if (this._seleccion.size > 0) {
-      dibujarSeleccion(r, info, this.escena, this._seleccion);
+      const e = this.seleccionar.estirando;
+      if (e) this.dibujarEstiron(r, info, e);
+      else dibujarSeleccion(r, info, this.escena, this._seleccion);
+      const d = e ? e.dibujo : this.herramienta ? null : this.dibujoConTiradores();
+      if (d) dibujarTiradores(r, info, tiradores(d), radioTirador(d));
       // Anillos (T19, opción C): solo con un único seleccionado y con los bornes visibles.
       if (this._seleccion.size === 1 && nivelDetalle(info.escala).bornes) dibujarAnillos(r, info, this.anillosSeleccion());
     }
@@ -2212,6 +2269,14 @@ export class Editor {
     if (detalle.bornes) dibujarMarcasBornes(r, p.def, c);
     if (!valida) dibujarCruces(r, info, p.conflictos);
   };
+
+  /** Cómo queda el dibujo que se estira (T65b), con su resaltado; fuera de la grilla, en conflicto y sin él. */
+  private dibujarEstiron(r: Renderer, info: InfoDinamico, { dibujo, fuera }: PreviaDibujo): void {
+    const escena = new DibujosEscena([dibujo]);
+    escena.dibujar(r, { ...info, detalle: nivelDetalle(info.escala) }, { color: fuera ? info.colores.conflicto : undefined, limite: 0 });
+    const k = fuera ? null : escena.resalte(dibujo.id);
+    if (k && "puntos" in k) dibujarSeleccion(r, info, this.escena, [dibujo.id], 0, 0, () => ({ cable: { puntos: k.puntos, libres: [] }, dx: 0, dy: 0 }));
+  }
 
   /**
    * Bornes en `v` para las marcas de la herramienta W: libres (huecos) y con
@@ -2324,7 +2389,7 @@ export class Editor {
     this.notaRenombre = this.notaPendiente;
     this.notaPendiente = null;
     // Un cambio por otra vía en medio de un arrastre: el plan de la previa ya no vale.
-    if (this.arrastre && !this.soltando) this.cancelarArrastrePorCambio();
+    if ((this.arrastre || this.estirado !== null) && !this.soltando) this.cancelarArrastrePorCambio();
     if (this.reconexion && !this.soltando) this.cancelarReconexionPorCambio();
     this.limpiarCruces();
     this._cambios++;

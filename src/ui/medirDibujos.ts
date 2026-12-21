@@ -1,6 +1,6 @@
 // Escena G en la app (T62; docs/plan-T62.md §3): G1 a G4, con y sin dibujos,
-// intercalados, y G5 (T65), un cuadro con y sin la previa de un trazo. No toca
-// la hoja.
+// intercalados, G5 (T65), un cuadro con y sin la previa de un trazo, y G6
+// (T65b), lo mismo estirando. No toca la hoja.
 //
 // probarInterfaz.ts lo trae con `import()`: este archivo, la escena y las filas
 // no están en el JS de arranque. Como medirFase6c.ts, recibe lo que ya está
@@ -13,7 +13,7 @@ import type { armarNetlist } from "../core/sim/netlist";
 import { escenaDibujos } from "../editor/bancoDibujos";
 import type { Editor } from "../editor/editor";
 import type { FilaEvaluada } from "./fase3b";
-import { CLICS_G2, filasG, IDS_G, IDS_G2, IDS_G5, notasG, VUELTAS_G, type IdG, type MuestrasG, type ParG } from "./filasG";
+import { CLICS_G2, filasG, IDS_G, IDS_G2, IDS_G5, IDS_G6, notasG, VUELTAS_G, type IdG, type MuestrasG, type ParG } from "./filasG";
 import type { DiscoMedicion, medirArchivo } from "./medirArchivo";
 import type { esperarR11, lienzoAl31 } from "./medirMando";
 
@@ -80,6 +80,9 @@ type Punto = readonly [number, number];
 /** Un punto del trazo, lejos de las esquinas, o del texto. */
 const enElTrazo = (d: Dibujo): Punto => (d.tipo === "linea" ? [d.x1 + (d.x2 - d.x1) * 0.37, d.y1 + (d.y2 - d.y1) * 0.37] : d.tipo === "rectangulo" ? [d.x + d.ancho * 0.37, d.y] : [d.x + 0.5, d.y]);
 
+/** Un punto de donde se estira (T65b): la segunda punta o la esquina de abajo a la derecha. */
+const tirador = (d: Dibujo): Punto => (d.tipo === "linea" ? [d.x2, d.y2] : d.tipo === "rectangulo" ? [d.x + d.ancho, d.y + d.alto] : [NaN, NaN]);
+
 /**
  * Los puntos de G2, los mismos para las dos escenas: donde se elige un símbolo
  * (igual en las dos), donde se elige un dibujo (en la otra, nada) y donde no
@@ -102,7 +105,7 @@ export function puntosG2(lados: Record<Lado, Editor>, docs: Record<Lado, Documen
   return puntos;
 }
 
-/** Mide G1 a G5 sobre `base` (2000 + cables), que no cambia. */
+/** Mide G1 a G6 sobre `base` (2000 + cables), que no cambia. */
 export async function medirDibujos(partes: PartesG, base: Documento, ancho: number, alto: number, progreso: (paso: string) => void = () => {}): Promise<MuestrasG> {
   const docs = escenaDibujos(base);
   const tiempos = Object.fromEntries(IDS_G.map((id) => [id, par()])) as Record<IdG, ParG>;
@@ -114,7 +117,7 @@ export async function medirDibujos(partes: PartesG, base: Documento, ancho: numb
   const camaras = [lienzos.con.camara, lienzos.sin.camara];
   if (camaras[0]!.x !== camaras[1]!.x || camaras[0]!.y !== camaras[1]!.y) throw new Error("G: las dos escenas no tienen la misma vista.");
   let enVista = 0;
-  const maximos = Object.fromEntries([...IDS_G2, ...IDS_G5].map((id) => [id, { con: 0, sin: 0 }])) as MuestrasG["maximos"];
+  const maximos = Object.fromEntries([...IDS_G2, ...IDS_G5, ...IDS_G6].map((id) => [id, { con: 0, sin: 0 }])) as MuestrasG["maximos"];
   try {
     progreso("G1: la escena con dibujos, hasta nítido");
     const { escala, x, y } = lienzos.con.camara;
@@ -194,6 +197,41 @@ export async function medirDibujos(partes: PartesG, base: Documento, ancho: numb
       }
       ed.cancelarHerramienta();
     }
+
+    progreso("G6: la previa al estirar");
+    // Una línea y un rectángulo de la vista: estirándolo y, en la otra vuelta,
+    // elegido y quieto. Empezar y cancelar, que rehacen mosaicos, no se miden.
+    for (const [n, tipo] of (["linea", "rectangulo"] as const).entries()) {
+      const id = IDS_G6[n]!;
+      const d = docs.con.hojas[0]!.dibujos!.find((k) => {
+        const [px, py] = tirador(k);
+        return k.tipo === tipo && px > x && py > y && px < x + ancho / escala && py < y + alto / escala;
+      });
+      if (!d) throw new Error(`${id}: no hay qué estirar en la vista.`);
+      const [tx, ty] = tirador(d);
+      const toma = { ...en(0, 0), x: tx, y: ty };
+      ed.seleccionarIds([d.id]);
+      for (let i = 0; i <= VUELTAS_G.G6; i++) {
+        for (const q of orden(i)) {
+          await respirar();
+          if (q === "con") {
+            ed.aplicar(ed.activa.presionar(toma));
+            ed.aplicar(ed.activa.mover(en(ancho * 0.5, alto * 0.5)));
+          }
+          l.hastaNitido("G6");
+          const t0 = performance.now();
+          ed.aplicar(ed.activa.mover(en(ancho * 0.8 - i * 2 * escala, alto * 0.9 - i * escala)));
+          l.hastaNitido("G6");
+          const ms = performance.now() - t0;
+          if (ed.trazando !== (q === "con")) throw new Error("G6: no se estaba estirando lo que se pidió.");
+          if (q === "con") ed.aplicar(ed.seleccionar.cancelar()); // la hoja no cambia
+          if (i === 0) continue;
+          tiempos[id][q].push(ms);
+          maximos[id][q] = Math.max(maximos[id][q], ms);
+        }
+      }
+    }
+    ed.seleccionarIds([]);
   } finally {
     for (const q of ["con", "sin"] as const) {
       lados[q].vista = null;

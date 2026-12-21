@@ -212,6 +212,12 @@ export class DibujosEscena {
     return this.lugar(id) !== undefined;
   }
 
+  /** El dibujo con ese id, como está en la escena (no se cambia); undefined si no está. */
+  obtener(id: string): Dibujo | undefined {
+    const i = this.lugar(id);
+    return i === undefined ? undefined : this.lista[i];
+  }
+
   /** Las cajas a rehacer si cambia lo que pinta ese dibujo; vacío si no está. */
   cajasRehacer(id: string): Caja[] {
     const i = this.lugar(id);
