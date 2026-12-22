@@ -380,13 +380,14 @@ describe("Editor: selección", () => {
     editor.ejecutar(a);
     const b = colocar(editor.documento, datos(10, 0, "K2"));
     editor.ejecutar(b);
-    expect(editor.resumenSeleccion()).toEqual({ cantidad: 0, componentes: 0, cables: 0, dibujos: 0, cable: null, unico: null, varios: null });
+    expect(editor.resumenSeleccion()).toEqual({ cantidad: 0, componentes: 0, cables: 0, dibujos: 0, texto: null, cable: null, unico: null, varios: null });
     editor.seleccionarIds([a.id]);
     expect(editor.resumenSeleccion()).toEqual({
       cantidad: 1,
       componentes: 1,
       cables: 0,
       dibujos: 0,
+      texto: null,
       cable: null,
       unico: {
         id: a.id,
@@ -418,6 +419,7 @@ describe("Editor: selección", () => {
       componentes: 2,
       cables: 0,
       dibujos: 0,
+      texto: null,
       cable: null,
       unico: null,
       varios: { etiqueta: null, rot: null },

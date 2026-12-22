@@ -236,6 +236,11 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
 - **Dato (plan de T63, 2026-12-19):** un pulsador en x = 9999 movido 50 queda en 10 049; `Mover` lo acepta y `deserializar` lo rechaza. Los dibujos ya se rechazan en el comando (D-T63-2 A); falta lo mismo para componentes y cables (mover, girar, espejar, colocar, cablear y pegar).
 - **Cuándo:** tarea corta, antes de C1 de la fase Dibujo y documentación (Bruno, 2026-12-19).
 
+## Recortar el JS estable (fase Dibujo y documentación)
+- **Qué:** con T66 (+10,1 KB) la fase va en ≈ +40 KB de JS estable. Ver qué se puede achicar o pasar a un trozo aparte.
+- **De dónde salen los 10 149 bytes de T66** (mapas de fuente, contra `82681e8`): `editor.ts` 4149 (el borrador, confirmar y revertir, la previa, el doble clic) · `CampoTexto.svelte` 1858, más parte de los 1428 de código que genera Svelte sin archivo asignado · `herramientas/texto.ts` 1492 · el resto, 1222: barra 249, punteros 219, Propiedades 209, ícono 200, ventana 181, lienzo 123, menú y atajos 63.
+- **Cuándo:** antes de C1 de la fase Dibujo y documentación (Bruno, 2026-12-21).
+
 ## Quitar el paso vacío cuando nada cambia, para todo
 - **Qué:** quitar el paso vacío cuando nada cambia, para todo. Girar un texto solo, espejar un rectángulo solo o un cable libre vertical deja la hoja igual y suma un paso de deshacer que no hace nada.
 - **De dónde sale:** D-T63-3 B (Bruno, 2026-12-19): en T63 los dibujos quedan como hoy los cables, para cambiarlo de una vez en todos.

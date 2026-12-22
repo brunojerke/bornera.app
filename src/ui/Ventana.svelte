@@ -8,7 +8,7 @@
   import BarraSuperior from "./BarraSuperior.svelte";
   import type { IdOpcion } from "./menu";
   import type { Accion } from "../editor/atajos";
-  import type { FiguraTrazo } from "../editor/herramientas/dibujo";
+  import type { HerramientaFigura } from "../editor/herramientas/dibujo";
   import Paleta from "./Paleta.svelte";
   import Lienzo from "./Lienzo.svelte";
   import PanelPropiedades from "./PanelPropiedades.svelte";
@@ -17,7 +17,7 @@
   import { escenaReposo, esAtajoBanco, siguienteEscenaBanco } from "./escenas";
   import type { Punto } from "../render/camara";
   import { OPCIONES_OPTIMIZADAS, type OpcionesCapas } from "../render/capas";
-  import { SIN_SELECCION, type DiagnosticoArrastre, type ResumenSeleccion } from "../editor/editor";
+  import { SIN_SELECCION, type DiagnosticoArrastre, type ResumenSeleccion, type ResumenTexto } from "../editor/editor";
   import { abrirAlSeleccionar, DURACION_AVISO_MS } from "./propiedades";
   import type { EstadoComponente } from "../editor/estadoComponente";
   import { atajoSimulacion, botonesSimulacion, esAtajoModo, f5CambiaModo, otroModo, type EstadoSesion } from "./modo";
@@ -115,7 +115,9 @@
   /** La herramienta cable está activa (para resaltar su botón en la paleta). */
   let cableActivo = $state(false);
   /** La herramienta Línea o Rectángulo puesta (T65), para marcar su botón. */
-  let dibujando = $state<FiguraTrazo | null>(null);
+  let dibujando = $state<HerramientaFigura | null>(null);
+  /** El texto que se escribe en Propiedades (T66); null si no hay. */
+  let textoEdicion = $state<ResumenTexto | null>(null);
   /** Pista de la herramienta para la barra de estado. */
   let pista = $state<string | null>(null);
   let puedeDeshacer = $state(false);
@@ -672,6 +674,13 @@
     });
   }
 
+  /** Empezó un texto (T66, aj. 1): Propiedades se abre aunque esté plegado, y su campo toma el foco. */
+  async function pedirTexto() {
+    propiedadesAbierto = true;
+    await tick();
+    panel?.enfocarTexto();
+  }
+
   function alCambiarSeleccion(r: ResumenSeleccion) {
     if (abrirAlSeleccionar(seleccion.cantidad, r.cantidad, propiedadesPlegadoPorUsuario, modo === "simular")) propiedadesAbierto = true;
     seleccion = r;
@@ -756,6 +765,7 @@
       case "cable":
       case "linea":
       case "rectangulo":
+      case "texto":
       case "seleccionarTodo":
         return true;
     }
@@ -1028,6 +1038,7 @@
         bind:colocando
         bind:cableActivo
         bind:dibujando
+        bind:textoEdicion
         bind:pista
         bind:puedeDeshacer
         bind:puedeRehacer
@@ -1050,6 +1061,7 @@
         onaviso={avisar}
         onquitaraviso={quitarAviso}
         oncambiodocumento={() => autoguardado?.alCambiar()}
+        onpedirtexto={pedirTexto}
       />
       {#if hojas}
         <PestanasHojas
@@ -1074,6 +1086,7 @@
       editor={editorActivo}
       soloLectura={modo === "simular"}
       estado={modo === "simular" ? estadoComponente : null}
+      texto={textoEdicion}
       onalternar={(abierto) => (propiedadesPlegadoPorUsuario = !abierto)}
     />
   </main>

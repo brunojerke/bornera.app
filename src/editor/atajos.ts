@@ -11,8 +11,9 @@
 //   Windows); Mayús+Retroceso, nada. Retroceso es otra acción ("borrarAtras"): con la herramienta cable y un
 //   tramo en curso, quita el último codo.
 // - W: herramienta cable (T13). Mayús+W y Ctrl+W, nada.
-// - L y E: herramientas Línea y Rectángulo (T65; la R ya es girar). Con Mayús
-//   o Ctrl, nada. La T queda reservada para Texto (T66).
+// - L y E: herramientas Línea y Rectángulo (T65; la R ya es girar); T, Texto
+//   (T66). Con Mayús o Ctrl, nada. Escribiendo en el campo del texto, las
+//   letras son del campo: no llegan acá.
 // - Ctrl+Z deshace; Ctrl+Y y Ctrl+Mayús+Z rehacen.
 // - Portapapeles (T16): Ctrl+C y Ctrl+Insert copian; Ctrl+X y Mayús+Supr
 //   cortan; Ctrl+V y Mayús+Insert pegan; Ctrl+D duplica. Con Ctrl+Mayús+letra,
@@ -22,7 +23,7 @@
 //   un campo de texto no llega acá: hace lo del campo.
 // - Con Alt o Meta (Windows, Cmd), nada: son del sistema. Ctrl+R tampoco
 //   (recarga en desarrollo).
-// - R, M, W, L, E, Supr y Retroceso no se repiten al mantener la tecla apretada:
+// - R, M, W, L, E, T, Supr y Retroceso no se repiten al mantener la tecla apretada:
 //   llenarían el historial de pasos. Deshacer y rehacer sí, como en
 //   cualquier programa.
 
@@ -37,6 +38,7 @@ export type Accion =
   | "cable"
   | "linea"
   | "rectangulo"
+  | "texto"
   | "seleccionarTodo"
   | AccionPortapapeles;
 
@@ -112,5 +114,6 @@ export function accionDeTecla(t: Tecla): Accion | null {
   if (l === "w" && !t.mayus) return "cable";
   if (l === "l" && !t.mayus) return "linea";
   if (l === "e" && !t.mayus) return "rectangulo";
+  if (l === "t" && !t.mayus) return "texto";
   return null;
 }

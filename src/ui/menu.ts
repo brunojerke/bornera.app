@@ -43,6 +43,7 @@ export type IdOpcion =
   | "cable"
   | "linea"
   | "rectangulo"
+  | "texto"
   | "hojaNueva"
   | "renombrarHoja"
   | "borrarHoja"
@@ -145,6 +146,7 @@ export function menus(recientes: readonly string[] | null): Menu[] {
         "separador",
         { id: "linea", texto: "Línea", atajo: "L" },
         { id: "rectangulo", texto: "Rectángulo", atajo: "E" },
+        { id: "texto", texto: "Texto", atajo: "T" },
       ],
     },
     {

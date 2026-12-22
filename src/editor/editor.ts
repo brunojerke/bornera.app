@@ -113,7 +113,7 @@ import {
   type Preparacion,
   type ResultadoPlan,
 } from "../core/model/seguir";
-import { MENSAJE_DIBUJO_FUERA, type Dibujo } from "../core/model/dibujos";
+import { MENSAJE_DIBUJO_FUERA, type Dibujo, type TamanoTexto } from "../core/model/dibujos";
 import { consultaSinCable, geometriaComponente, problemasComponente, type Conflicto } from "../core/model/trazado";
 import {
   crearDocumento,
@@ -143,7 +143,7 @@ import { grosorLinea, type ComponenteEscena } from "../render/escena";
 import { anotarTramos, EscenaEditable, type CableEscena } from "../render/escenaEditable";
 import type { Renderer } from "../render/renderer";
 import { dibujarCablesArrastre, dibujarCableEnCurso, dibujarCruces, dibujarMarcasCable, type DibujoCableEnCurso } from "../render/cableEnCurso";
-import { dibujarAnillos, dibujarDisparos, dibujarRectangulo, dibujarSeleccion, dibujarTiradores } from "../render/resaltado";
+import { dibujarAnillos, dibujarDisparos, dibujarRectangulo, dibujarSeleccion, dibujarTiradores, MARGEN_RESALTADO } from "../render/resaltado";
 import { dibujarCuentas } from "../render/cuentas";
 import { dibujarMarcasBornes, dibujarSimbolo } from "../render/simbolo";
 import { esDePortapapeles, type Accion, type AccionPortapapeles } from "./atajos";
@@ -161,6 +161,7 @@ import { HerramientaCable } from "./herramientas/cable";
 import { HerramientaColocar, type ModoColocar, type Previa } from "./herramientas/colocar";
 import { HerramientaDibujo, type FiguraTrazo, type PreviaDibujo } from "./herramientas/dibujo";
 import { radioTirador, tiradores } from "./herramientas/estirar";
+import { AVISO_TEXTO_LIMITE, comandoDeBorrador, cuentaTexto, dibujoDeBorrador, ERROR_TEXTO_LIMITE, HerramientaTexto, normalizarSaltos, pasaLimite, type BorradorTexto } from "./herramientas/texto";
 import { HerramientaSeleccionar, radioExtremo, TOLERANCIA_PX, type ExtremoAgarrable } from "./herramientas/seleccionar";
 import type { OpcionesSimulacion } from "../core/sim/motor";
 import { SesionSimulacion } from "./simulacion";
@@ -222,8 +223,10 @@ export interface ResumenSeleccion {
   cantidad: number;
   componentes: number;
   cables: number;
-  /** Líneas, rectángulos y textos (T64): el panel solo los cuenta (T67). */
+  /** Líneas, rectángulos y textos (T64): el panel los cuenta; un texto solo, además, se edita (T66). */
   dibujos: number;
+  /** Con un solo texto seleccionado (y nada más), sus datos (T66); si no, null. */
+  texto: { id: string; texto: string; tamano: TamanoTexto } | null;
   /** Con un solo cable seleccionado (y nada más), sus extremos; si no, null. */
   cable: {
     id: string;
@@ -275,6 +278,22 @@ export interface ResumenSeleccion {
   varios: { etiqueta: string | null; rot: number | null } | null;
 }
 
+/** El texto que se escribe en Propiedades (T66), para el panel. */
+export interface ResumenTexto {
+  /** Todavía no está en la hoja. */
+  nuevo: boolean;
+  texto: string;
+  tamano: TamanoTexto;
+  /** Como los cuenta el lector: `length` con los saltos, y líneas. */
+  caracteres: number;
+  lineas: number;
+  /** Pasa el tope (D3 A); null si no. */
+  error: string | null;
+}
+
+/** Cómo terminó `confirmarTexto` (como `FinEdicion` del panel). */
+export type FinTexto = "nada" | "aplicado" | "sinCambios" | "error" | "revertido";
+
 /** El tiempo de un KT para el panel (T58). */
 export interface ResumenTiempo {
   /** Como está en el `.brn` («2.5»); null en un contacto sin una única bobina KT. */
@@ -303,6 +322,7 @@ export const SIN_SELECCION: ResumenSeleccion = Object.freeze({
   componentes: 0,
   cables: 0,
   dibujos: 0,
+  texto: null,
   cable: null,
   unico: null,
   varios: null,
@@ -481,7 +501,7 @@ export class Editor {
   /** Vista que muestra la escena; null si no se está mostrando (no hay nada que invalidar). */
   vista: DestinoVista | null = null;
   /** Herramienta elegida (Colocar, Cable o Pegar); null si no hay ninguna y está la de selección. */
-  herramienta: HerramientaColocar | HerramientaCable | HerramientaPegar | HerramientaDibujo | null = null;
+  herramienta: HerramientaColocar | HerramientaCable | HerramientaPegar | HerramientaDibujo | HerramientaTexto | null = null;
   /** Se avisa cuando empieza o termina una herramienta (para la paleta). */
   alCambiarHerramienta: (() => void) | null = null;
   /**
@@ -498,6 +518,11 @@ export class Editor {
   alAvisar: ((texto: string) => void) | null = null;
   /** Se avisa cuando cambia la pista de la herramienta (para la barra de estado). */
   alCambiarPista: ((pista: string | null) => void) | null = null;
+  /**
+   * Se avisa cuando empieza, cambia o termina el texto que se escribe (T66),
+   * para el panel. `foco`: empezó ahora y el campo tiene que tomar el foco.
+   */
+  alCambiarTexto: ((foco: boolean) => void) | null = null;
   /** Qué bornes tienen cable (marcas de la herramienta W). Al día con cada cambio. */
   readonly bornesConCable: BornesConCable;
   /** Puntos de unión de la hoja (T14b). Al día con cada cambio de cables. */
@@ -526,6 +551,12 @@ export class Editor {
   private preparado: { ids: ReadonlySet<string>; prep: Preparacion; cambios: number } | null = null;
   /** Se está ejecutando el `Mover` del arrastre (no es un cambio "por otra vía"). */
   private soltando = false;
+  /** El texto que se escribe en Propiedades (T66); null si no hay. Uno de la hoja va fuera de la capa estática. */
+  private borrador: BorradorTexto | null = null;
+  /** El tamaño de un texto nuevo: el último elegido (al abrir, chico). */
+  private tamanoNuevo: TamanoTexto = "chico";
+  /** Se ejecuta el comando del borrador (no es un cambio "por otra vía"). */
+  private confirmandoTexto = false;
   /** ✕ del último R o M rechazado; se borran con el próximo cambio. */
   private crucesRechazo: readonly { x: number; y: number }[] = [];
   /** Tramos de los cables del arrastre en el cuadro en curso (x0, y0, x1, y1 seguidos): se reusa. */
@@ -683,6 +714,11 @@ export class Editor {
     return this.herramienta instanceof HerramientaDibujo ? this.herramienta : null;
   }
 
+  /** La herramienta Texto (T66), si es la activa. */
+  get escribiendo(): HerramientaTexto | null {
+    return this.herramienta instanceof HerramientaTexto ? this.herramienta : null;
+  }
+
   /** Hay un cable en curso con la herramienta W. */
   get enTramo(): boolean {
     return this.cable?.enTramo ?? false;
@@ -713,7 +749,7 @@ export class Editor {
    * volver a una posición que vale.
    */
   get pista(): string | null {
-    return this.cable?.pista ?? this.dibujando?.pista ?? this.colocar?.pista ?? this.pegando?.pista ?? this.pistaReconexion() ?? (this.seleccionar.estirando?.fuera ? MENSAJE_DIBUJO_FUERA : this.pistaArrastre());
+    return this.cable?.pista ?? this.dibujando?.pista ?? this.escribiendo?.pista ?? this.colocar?.pista ?? this.pegando?.pista ?? this.pistaReconexion() ?? (this.seleccionar.estirando?.fuera ? MENSAJE_DIBUJO_FUERA : this.pistaArrastre());
   }
 
   /** Cursor de un tirador (T65b): debajo del mouse o arrastrándose; "" si no hay o con una herramienta. */
@@ -808,8 +844,13 @@ export class Editor {
       if (cables === 0) unicoCable = w;
       cables++;
     }
-    const base = { cantidad, componentes, cables, dibujos: cantidad - componentes - cables, cable: null, unico: null, varios: null };
+    const base = { cantidad, componentes, cables, dibujos: cantidad - componentes - cables, texto: null, cable: null, unico: null, varios: null };
     if (cantidad > 1) return { ...base, varios: { etiqueta, rot } };
+    if (base.dibujos === 1) {
+      const [id] = this._seleccion;
+      const d = this.escena.obtenerDibujo(id!);
+      return d?.tipo === "texto" ? { ...base, texto: { id: d.id, texto: d.texto, tamano: d.tamano } } : base;
+    }
     if (unicoCable) {
       const w = unicoCable;
       return {
@@ -896,6 +937,8 @@ export class Editor {
    * en `entrarSimulacion`. Con `opciones.pausada` entra en Pausa (I1b, D9 A).
    */
   entrarSimulacion(marcar?: () => void, opciones: OpcionesSimulacion = {}): readonly Aviso[] | null {
+    // Lo que se escribía en un texto (T66) se confirma; pasado del tope, se revierte y avisa (aj. 3).
+    this.confirmarTexto("salir");
     this.cancelarHerramienta();
     // T57: el tiempo corre con el reloj de la ventana (el del parpadeo); sin él (bancos, tests), no corre.
     const r = SesionSimulacion.entrar(hojasUnidas(this.documento), opciones, marcar, this.relojParpadeo);
@@ -1233,6 +1276,151 @@ export class Editor {
     return true;
   }
 
+  // ── Texto (T66, docs/plan-T66.md) ─────────────────────────────────────────
+  // El borrador vive acá: la capa dinámica lo dibuja y el panel le pasa cada
+  // tecla. Escribir no toca el documento; confirmar es un paso (o ninguno).
+
+  /** El texto que se escribe; null si no hay. */
+  get textoEnEdicion(): ResumenTexto | null {
+    const b = this.borrador;
+    if (!b) return null;
+    const { caracteres, lineas } = cuentaTexto(b.texto);
+    return { nuevo: b.id === null, texto: b.texto, tamano: b.tamano, caracteres, lineas, error: pasaLimite(b.texto) ? ERROR_TEXTO_LIMITE : null };
+  }
+
+  /** Hay un texto que se escribe. */
+  get enEdicionTexto(): boolean {
+    return this.borrador !== null;
+  }
+
+  /** El tamaño con que empieza un texto nuevo: el último elegido. */
+  get tamanoTextoNuevo(): TamanoTexto {
+    return this.tamanoNuevo;
+  }
+
+  /** `id` es un texto de la hoja. */
+  esTexto(id: string): boolean {
+    return this.escena.obtenerDibujo(id)?.tipo === "texto";
+  }
+
+  /** Empieza un texto nuevo con el ancla en (x, y), ya en la grilla. Lo que se escribía antes se confirma. */
+  empezarTexto(x: number, y: number): boolean {
+    if (this._simulacion || this.enGesto) return false;
+    if (this.borrador) this.confirmarTexto("salir");
+    this.borrador = { id: null, x, y, texto: "", tamano: this.tamanoNuevo, base: null };
+    this.vista?.invalidar();
+    this.alCambiarTexto?.(true);
+    return true;
+  }
+
+  /**
+   * Empieza a editar el texto `id` de la hoja: sale de la capa estática y la
+   * dinámica dibuja el borrador. `foco`: el campo del panel tiene que tomarlo
+   * (doble clic, herramienta); no, si ya lo tiene. False si no es un texto.
+   */
+  editarTexto(id: string, foco = true): boolean {
+    if (this._simulacion || this.enGesto) return false;
+    if (this.borrador?.id === id) {
+      if (foco) this.alCambiarTexto?.(true);
+      return true;
+    }
+    const d = this.escena.obtenerDibujo(id);
+    if (d?.tipo !== "texto") return false;
+    if (this.borrador) this.confirmarTexto("salir");
+    this.borrador = { id, x: d.x, y: d.y, texto: d.texto, tamano: d.tamano, base: { texto: d.texto, tamano: d.tamano } };
+    for (const k of this.escena.ocultarDibujo(id)) this.vista?.invalidarRegion(k);
+    this.vista?.invalidar();
+    this.alCambiarTexto?.(foco);
+    return true;
+  }
+
+  /** Lo escrito en el campo (cada tecla): solo el borrador y un cuadro de la capa dinámica. */
+  escribirTexto(texto: string): void {
+    const b = this.borrador;
+    if (!b) return;
+    const t = normalizarSaltos(texto);
+    if (t === b.texto) return;
+    b.texto = t;
+    this.vista?.invalidar();
+    this.alCambiarTexto?.(false);
+  }
+
+  /** Elige el tamaño del borrador; también es el de los textos nuevos que siguen. */
+  elegirTamanoTexto(t: TamanoTexto): void {
+    this.tamanoNuevo = t;
+    const b = this.borrador;
+    if (!b || b.tamano === t) return;
+    b.tamano = t;
+    this.vista?.invalidar();
+    this.alCambiarTexto?.(false);
+  }
+
+  /** El tamaño de un texto de la hoja sin estar escribiéndolo: un `CambiarDibujo`, un paso. */
+  cambiarTamanoTexto(id: string, t: TamanoTexto): boolean {
+    if (!this.editarTexto(id, false)) return false;
+    this.elegirTamanoTexto(t);
+    return this.confirmarTexto("enter") === "aplicado";
+  }
+
+  /**
+   * Deja lo escrito en la hoja: un `colocarDibujo` o un `CambiarDibujo`, un
+   * paso; igual o en blanco, ninguno (D4 A). Pasado del tope (D3 A): con
+   * "enter" sigue la edición; con "salir" (perder el foco, entrar a Simular,
+   * cambiar de hoja) se revierte y avisa (aj. 3).
+   */
+  confirmarTexto(modo: "enter" | "salir"): FinTexto {
+    const b = this.borrador;
+    if (!b) return "nada";
+    if (pasaLimite(b.texto)) {
+      if (modo === "enter") return "error";
+      this.terminarBorrador();
+      this.alAvisar?.(AVISO_TEXTO_LIMITE);
+      return "revertido";
+    }
+    const comando = comandoDeBorrador(this.documento, this.hoja, b);
+    if (!comando) {
+      this.terminarBorrador();
+      return b.base && b.texto !== b.base.texto ? "revertido" : "sinCambios";
+    }
+    this.confirmandoTexto = true;
+    try {
+      this.ejecutar(comando);
+    } finally {
+      this.confirmandoTexto = false;
+      this.terminarBorrador();
+    }
+    return "aplicado";
+  }
+
+  /** Esc: nada queda; el texto de la hoja vuelve a verse como estaba (aj. 6). */
+  cancelarTexto(): boolean {
+    if (!this.borrador) return false;
+    this.terminarBorrador();
+    return true;
+  }
+
+  private terminarBorrador(): void {
+    const b = this.borrador;
+    if (!b) return;
+    this.borrador = null;
+    if (b.id !== null) for (const k of this.escena.mostrarDibujo(b.id)) this.vista?.invalidarRegion(k);
+    this.vista?.invalidar();
+    this.alCambiarTexto?.(false);
+  }
+
+  /**
+   * Doble clic en Editar (T66, D-DD-6 A): si el clic lo gana un texto (cable >
+   * símbolo > dibujo), queda elegido y se edita en el panel. Si gana otra
+   * cosa, nada. Con una herramienta, en Simular o en un gesto, nada.
+   */
+  dobleClic(x: number, y: number, escala: number): boolean {
+    if (this._simulacion || this.herramienta || this.enGesto) return false;
+    const id = this.escena.idEnPunto(x, y, TOLERANCIA_PX / escala);
+    if (id === null || !this.esTexto(id)) return false;
+    this.seleccionarIds([id]);
+    return this.editarTexto(id);
+  }
+
   /**
    * El tiempo que muestra el panel (T58, D-T58-1 A): en una bobina KT, el
    * suyo; en un contacto que sigue a una bobina, el de la única bobina KT con
@@ -1361,6 +1549,13 @@ export class Editor {
     this.limpiarCruces();
     if (a === "cable") return this.alternarCable();
     if (a === "linea" || a === "rectangulo") return this.alternarDibujo(a);
+    if (a === "texto") return this.alternarTexto();
+    if (this.escribiendo) {
+      // Con la herramienta Texto, deshacer y rehacer normales; lo demás, nada.
+      if (a === "deshacer") return this.deshacer() !== null;
+      if (a === "rehacer") return this.rehacer() !== null;
+      return false;
+    }
     const d = this.dibujando;
     if (d) {
       // Con un trazo en curso, nada; sin trazo, deshacer y rehacer normales (T65, aj. 3).
@@ -1795,6 +1990,25 @@ export class Editor {
     return true;
   }
 
+  /** T: activa la herramienta Texto, o la termina si ya está. Vacía la selección, como L y E. */
+  private alternarTexto(): boolean {
+    const t = this.escribiendo;
+    if (t) {
+      this.aplicar(t.terminar());
+      return true;
+    }
+    if (this._simulacion || this.seleccionar.enGesto || this.arrastre || this.colocar?.modo === "arrastre" || this.dibujando?.enGesto) return false;
+    if (this.cable?.enTramo || this.cable?.enGesto) {
+      this.alAvisar?.(AVISO_ESC_CABLE);
+      return false;
+    }
+    this.seleccionarIds([]);
+    const elegibles = { idEnPunto: (x: number, y: number, t: number) => this.escena.idEnPunto(x, y, t), esTexto: (id: string) => this.esTexto(id) };
+    this.ponerHerramienta(new HerramientaTexto(elegibles, TOLERANCIA_PX));
+    this.vista?.invalidar();
+    return true;
+  }
+
   /** Cambia la herramienta activa y avisa (la paleta, los botones de deshacer y la pista). */
   private ponerHerramienta(h: NonNullable<Editor["herramienta"]>): void {
     const habiaEnCurso = this.cable !== null || this.dibujando !== null;
@@ -1881,6 +2095,10 @@ export class Editor {
       if (terminaEstiron) this.terminarEstiron();
     }
     if (r.seleccion) this.seleccionarIds(r.seleccion);
+    if (r.texto) {
+      if (r.texto.fase === "nuevo") this.empezarTexto(r.texto.x, r.texto.y);
+      else this.editarTexto(r.texto.id);
+    }
     if (r.terminar && this.herramienta) {
       this.herramienta = null;
       this.alCambiarHerramienta?.();
@@ -2225,7 +2443,7 @@ export class Editor {
     } else if (this._seleccion.size > 0) {
       const e = this.seleccionar.estirando;
       if (e) this.dibujarEstiron(r, info, e);
-      else dibujarSeleccion(r, info, this.escena, this._seleccion);
+      else dibujarSeleccion(r, info, this.escena, this.seleccionSinBorrador());
       const d = e ? e.dibujo : this.herramienta ? null : this.dibujoConTiradores();
       if (d) dibujarTiradores(r, info, tiradores(d), radioTirador(d));
       // Anillos (T19, opción C): solo con un único seleccionado y con los bornes visibles.
@@ -2234,6 +2452,7 @@ export class Editor {
     if (this.crucesRechazo.length > 0) dibujarCruces(r, info, this.crucesRechazo);
     const rect = this.seleccionar.rectangulo;
     if (rect) dibujarRectangulo(r, info, rect);
+    if (this.borrador) this.dibujarBorrador(r, info, this.borrador);
     const w = this.cable;
     if (w) {
       if (nivelDetalle(info.escala).bornes) {
@@ -2269,6 +2488,34 @@ export class Editor {
     if (detalle.bornes) dibujarMarcasBornes(r, p.def, c);
     if (!valida) dibujarCruces(r, info, p.conflictos);
   };
+
+  /** La selección sin el texto que se escribe: su caja es la del borrador. */
+  private seleccionSinBorrador(): ReadonlySet<string> {
+    const id = this.borrador?.id;
+    if (!id || !this._seleccion.has(id)) return this._seleccion;
+    const s = new Set(this._seleccion);
+    s.delete(id);
+    return s;
+  }
+
+  /**
+   * El texto que se escribe (T66), como va a quedar, con su caja de acento;
+   * pasado del tope, en conflicto. Vacío, la caja del alto de la letra marca
+   * el ancla. Sin cursor: el del campo lo pone el panel (nada de bucle).
+   */
+  private dibujarBorrador(r: Renderer, info: InfoDinamico, b: BorradorTexto): void {
+    const d = dibujoDeBorrador(b);
+    const escena = new DibujosEscena([d]);
+    const conflicto = pasaLimite(b.texto);
+    escena.dibujar(r, { ...info, detalle: nivelDetalle(info.escala) }, { color: conflicto ? info.colores.conflicto : undefined, limite: Infinity });
+    const k = escena.resalte(d.id);
+    if (!k || !("caja" in k)) return;
+    const m = MARGEN_RESALTADO;
+    const ancho = Math.max(k.caja.ancho, k.caja.alto / 2);
+    const color = conflicto ? (info.colores.conflicto ?? info.colores.acento) : info.colores.acento;
+    r.estilo({ trazo: color, relleno: color, grosor: 1.5 * grosorLinea(info.escala) });
+    r.rectangulos([k.caja.x - m, k.caja.y - m, ancho + 2 * m, k.caja.alto + 2 * m], 1);
+  }
 
   /** Cómo queda el dibujo que se estira (T65b), con su resaltado; fuera de la grilla, en conflicto y sin él. */
   private dibujarEstiron(r: Renderer, info: InfoDinamico, { dibujo, fuera }: PreviaDibujo): void {
@@ -2391,6 +2638,9 @@ export class Editor {
     // Un cambio por otra vía en medio de un arrastre: el plan de la previa ya no vale.
     if ((this.arrastre || this.estirado !== null) && !this.soltando) this.cancelarArrastrePorCambio();
     if (this.reconexion && !this.soltando) this.cancelarReconexionPorCambio();
+    // Otro cambio del texto que se escribe (no debería pasar con el foco en el campo): se suelta sin paso.
+    const b = this.borrador;
+    if (b?.id && !this.confirmandoTexto && cambio.dibujos?.includes(b.id)) this.terminarBorrador();
     this.limpiarCruces();
     this._cambios++;
     const tocaDibujos = cambio.dibujos !== undefined && this.reflejarDibujos(cambio.dibujos);

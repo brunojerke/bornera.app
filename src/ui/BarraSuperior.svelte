@@ -25,6 +25,7 @@
   import Cable from "@lucide/svelte/icons/cable";
   import Slash from "@lucide/svelte/icons/slash";
   import RectangleHorizontal from "@lucide/svelte/icons/rectangle-horizontal";
+  import TypeIcon from "@lucide/svelte/icons/type";
   import ZoomOut from "@lucide/svelte/icons/zoom-out";
   import ZoomIn from "@lucide/svelte/icons/zoom-in";
   import Scan from "@lucide/svelte/icons/scan";
@@ -37,7 +38,7 @@
   import type { OpcionesCapas } from "../render/capas";
   import type { DiagnosticoArrastre } from "../editor/editor";
   import type { Accion } from "../editor/atajos";
-  import type { FiguraTrazo } from "../editor/herramientas/dibujo";
+  import type { HerramientaFigura } from "../editor/herramientas/dibujo";
   import type { EscenaDesarrollo, Modo } from "./tipos";
   import type { botonesSimulacion } from "./modo";
   import { mostrarMenuDesarrollo, VERSION } from "./version";
@@ -131,7 +132,7 @@
     /** La herramienta cable está puesta. */
     cableActivo?: boolean;
     /** La herramienta Línea o Rectángulo puesta (T65). */
-    dibujando?: FiguraTrazo | null;
+    dibujando?: HerramientaFigura | null;
     puedeCable?: boolean;
     oncable?: () => void;
     /** Menú de desarrollo (en `npm run dev` / `tauri dev` y en las prereleases). */
@@ -274,6 +275,17 @@
       onclick={() => onaccion?.("rectangulo")}
     >
       <RectangleHorizontal size={TAM} strokeWidth={TRAZO} absoluteStrokeWidth />
+    </button>
+    <button
+      class="boton-icono"
+      class:marcado={dibujando === "texto"}
+      title="Texto (T)"
+      aria-label="Texto"
+      aria-pressed={dibujando === "texto"}
+      disabled={!habilitada("texto")}
+      onclick={() => onaccion?.("texto")}
+    >
+      <TypeIcon size={TAM} strokeWidth={TRAZO} absoluteStrokeWidth />
     </button>
   </div>
 
@@ -420,6 +432,13 @@
   @media (max-width: 899px) {
     .edicion {
       display: none;
+    }
+  }
+
+  /* T66 (un botón más): debajo de 1024 px, los botones de ícono van de 27 px (el ícono sigue de 20). */
+  @media (max-width: 1023px) {
+    .barra .boton-icono {
+      width: 27px;
     }
   }
 

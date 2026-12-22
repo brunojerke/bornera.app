@@ -5,6 +5,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { colocar } from "../core/model/comandos";
+import { colocarDibujo } from "../core/model/comandosDibujo";
 import type { Camara } from "../render/camara";
 import { documentoNuevo, Editor } from "./editor";
 import { conectarHerramientas } from "./punteros";
@@ -216,10 +217,49 @@ describe("Línea y Rectángulo (T65)", () => {
     }
   });
 
-  it("la T no hace nada: queda para Texto (T66)", () => {
+  it("T66: escribiendo en el campo del texto, las letras, Supr y Ctrl+Z/Y son del campo: ni atajos ni historial (aj. 4)", () => {
+    const { editor, accion, teclado } = armar();
+    editor.accion("texto");
+    accion.mockClear();
+    const area = new ElementoFalso("TEXTAREA");
+    const pasos = editor.historial["hechos"].length;
+    for (const [k, mods] of [["t", {}], ["r", {}], ["w", {}], ["l", {}], ["Delete", {}], ["z", { ctrl: true }], ["y", { ctrl: true }], ["z", { ctrl: true, mayus: true }], ["Escape", {}]] as const) {
+      const e = tecla(k, area, mods);
+      teclado(e);
+      expect(e.preventDefault, k).not.toHaveBeenCalled();
+    }
+    expect([accion.mock.calls.length, editor.escribiendo !== null, editor.historial["hechos"].length, editor.documento.hojas[0]!.componentes.length]).toEqual([0, true, pasos, 1]);
+  });
+
+  it("T66: doble clic sobre un texto lo edita; en Simular o con una herramienta, nada", () => {
+    const a = armar();
+    a.editor.ejecutar(colocarDibujo(a.editor.documento, { tipo: "texto", x: 20, y: 20, texto: "Hola", tamano: "chico" }));
+    a.puntero("dblclick", raton(21, 20));
+    expect(a.editor.textoEnEdicion?.texto).toBe("Hola");
+    a.editor.cancelarTexto();
+    a.editor.accion("texto");
+    a.puntero("dblclick", raton(21, 20));
+    expect(a.editor.textoEnEdicion).toBeNull();
+    const s = armar(() => false);
+    s.editor.ejecutar(colocarDibujo(s.editor.documento, { tipo: "texto", x: 20, y: 20, texto: "Hola", tamano: "chico" }));
+    s.puntero("dblclick", raton(21, 20));
+    expect(s.editor.textoEnEdicion).toBeNull();
+  });
+
+  it("T66: apretar en el lienzo confirma el texto que se escribía", () => {
+    const { editor, puntero } = armar();
+    editor.accion("texto");
+    editor.empezarTexto(40, 40);
+    editor.escribirTexto("Uno");
+    puntero("pointerdown", raton(0, 60));
+    expect(editor.documento.hojas[0]!.dibujos).toMatchObject([{ tipo: "texto", x: 40, y: 40, texto: "Uno" }]);
+    expect(editor.textoEnEdicion).toMatchObject({ nuevo: true, texto: "" });
+  });
+
+  it("la T pone la herramienta Texto (T66)", () => {
     const { editor, accion, teclado } = armar();
     teclado(tecla("t", cuerpo(), {}));
-    expect([accion.mock.calls.length, editor.herramienta]).toEqual([0, null]);
+    expect([accion.mock.calls.length, editor.escribiendo !== null]).toEqual([1, true]);
   });
 
   it("con el mouse: apretar, mover y soltar traza; Ctrl+Z en el medio no deshace nada", () => {

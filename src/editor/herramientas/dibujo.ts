@@ -26,6 +26,8 @@ import { NADA, UMBRAL_ARRASTRE_PX, type EventoHerramienta, type Herramienta, typ
 
 /** Lo que se traza arrastrando. */
 export type FiguraTrazo = "linea" | "rectangulo";
+/** La herramienta de dibujo puesta, para marcar su botón: una figura o Texto (T66). */
+export type HerramientaFigura = FiguraTrazo | "texto";
 
 /** Lo que dibuja la previa. */
 export interface PreviaDibujo {

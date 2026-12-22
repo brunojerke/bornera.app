@@ -131,8 +131,11 @@ async function probar(p, comprobar) {
     comprobar(`Insertar › ${texto}, con su letra`, (o?.texto.endsWith(atajo) ?? false) && (await figura()) === f, JSON.stringify(o));
   }
   await p.esc();
+  const sinHerramienta = (await figura()) === null;
   await tecla(T);
-  comprobar("Esc la saca, y la T no hace nada (queda para Texto)", (await figura()) === null);
+  const conTexto = await p.evaluar("bornera.activo().escribiendo !== null");
+  await p.esc();
+  comprobar("Esc la saca, y la T pone Texto (T66)", sinHerramienta && conTexto && (await p.evaluar("bornera.activo().herramienta === null")));
 
   // ── 3. Trazar ──
   await quieto();

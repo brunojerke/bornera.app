@@ -126,6 +126,8 @@ export function conectarHerramientas(canvas: HTMLCanvasElement, op: OpcionesHerr
       ? cursorSimulacion
       : editor.cable || editor.dibujando
       ? "crosshair"
+      : editor.escribiendo
+      ? "text"
       : editor.herramienta
         ? "copy"
         : editor.reconectando
@@ -164,6 +166,8 @@ export function conectarHerramientas(canvas: HTMLCanvasElement, op: OpcionesHerr
 
   const alPresionar = (e: PointerEvent) => {
     soltarFocoDeCampo();
+    // Un texto que se escribía sin el foco en su campo (T66): el clic en el lienzo lo confirma igual.
+    if (editor.enEdicionTexto) editor.confirmarTexto("salir");
     if (!arrastrando && !e.defaultPrevented && e.button === 0 && simulando()) {
       e.preventDefault();
       const ev = evento(e);
@@ -232,6 +236,14 @@ export function conectarHerramientas(canvas: HTMLCanvasElement, op: OpcionesHerr
       actualizarCursor();
     }
     if (!arrastrando && editando()) editor.aplicar(editor.activa.salir());
+  };
+
+  // Doble clic (T66): un texto se edita en el panel. Llega después de los dos
+  // pointerup (el primer clic ya lo eligió); en Simular o con una herramienta, nada.
+  const alDobleClic = (e: MouseEvent) => {
+    if (arrastrando || e.button !== 0 || !editando() || simulando()) return;
+    const ev = evento(e);
+    editor.dobleClic(ev.x, ev.y, ev.escala);
   };
 
   // Con una herramienta activa, el botón derecho la termina; con el izquierdo
@@ -363,6 +375,7 @@ export function conectarHerramientas(canvas: HTMLCanvasElement, op: OpcionesHerr
   canvas.addEventListener("pointercancel", alCortar);
   canvas.addEventListener("pointerleave", alSalir);
   canvas.addEventListener("contextmenu", alMenu);
+  canvas.addEventListener("dblclick", alDobleClic);
   canvas.addEventListener("lostpointercapture", alPerderCaptura);
   window.addEventListener("keydown", alTecla);
   window.addEventListener("keyup", alSoltarTecla);
@@ -387,6 +400,7 @@ export function conectarHerramientas(canvas: HTMLCanvasElement, op: OpcionesHerr
       canvas.removeEventListener("pointercancel", alCortar);
       canvas.removeEventListener("pointerleave", alSalir);
       canvas.removeEventListener("contextmenu", alMenu);
+      canvas.removeEventListener("dblclick", alDobleClic);
       canvas.removeEventListener("lostpointercapture", alPerderCaptura);
       window.removeEventListener("keydown", alTecla);
       window.removeEventListener("keyup", alSoltarTecla);

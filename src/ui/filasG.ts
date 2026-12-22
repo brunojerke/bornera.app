@@ -1,4 +1,4 @@
-// Las filas G1 a G4 (y G5 y G6, las previas de T65 y T65b) de «Probar la fase Interfaz» (T62; topes en
+// Las filas G1 a G4 (y G5, G6 y G7, las previas de T65, T65b y T66) de «Probar la fase Interfaz» (T62; topes en
 // docs/plan-fase-dibujo.md §4): la escena G con y sin dibujos, en el mismo exe
 // y la misma corrida; deciden las medianas. Van en el trozo de medirDibujos.ts,
 // fuera del JS de arranque. Puro, sin DOM: lo prueban los tests en Node.
@@ -17,7 +17,9 @@ export const IDS_G2 = ["G2a", "G2b", "G2c"] as const;
 export const IDS_G5 = ["G5a", "G5b"] as const;
 /** G6 (T65b): un cuadro estirando una línea (a) o un rectángulo (b), contra uno con el mismo dibujo elegido y quieto. */
 export const IDS_G6 = ["G6a", "G6b"] as const;
-export const IDS_G = ["G1", ...IDS_G2, "G3a", "G3b", "G4a", "G4b", ...IDS_G5, ...IDS_G6] as const;
+/** G7 (T66): un cuadro por tecla escribiendo un texto de 200 caracteres y 10 líneas, contra uno sin texto en edición. */
+export const IDS_G7 = ["G7"] as const;
+export const IDS_G = ["G1", ...IDS_G2, "G3a", "G3b", "G4a", "G4b", ...IDS_G5, ...IDS_G6, ...IDS_G7] as const;
 export type IdG = (typeof IDS_G)[number];
 
 /** Con − sin ≤ máx(1 ms, `parte` × sin); y con ≤ el tope de la netbook (null: sin tope propio). */
@@ -34,10 +36,11 @@ export const TOPES_G: Record<IdG, { parte: number; netbook: number | null }> = {
   G5b: { parte: 0, netbook: null },
   G6a: { parte: 0, netbook: null },
   G6b: { parte: 0, netbook: null },
+  G7: { parte: 0, netbook: null },
 };
 
 /** Vueltas medidas, después de una sin medir. */
-export const VUELTAS_G = { G1: 10, G2: 20, G3: 5, G4: 10, G5: 40, G6: 40, frio: 3 } as const;
+export const VUELTAS_G = { G1: 10, G2: 20, G3: 5, G4: 10, G5: 40, G6: 40, G7: 40, frio: 3 } as const;
 /** Clics de cada vuelta de G2: el valor es el de un clic. */
 export const CLICS_G2 = 20;
 
@@ -53,7 +56,7 @@ export interface MuestrasG {
   /** Dibujos que tocan la vista de G1. */
   enVista: number;
   /** El clic más largo de cada fila de G2, de a uno (informa). */
-  maximos: Record<(typeof IDS_G2 | typeof IDS_G5 | typeof IDS_G6)[number], { con: number; sin: number }>;
+  maximos: Record<(typeof IDS_G2 | typeof IDS_G5 | typeof IDS_G6 | typeof IDS_G7)[number], { con: number; sin: number }>;
 }
 
 const ESCENARIOS: Record<IdG, string> = {
@@ -69,6 +72,7 @@ const ESCENARIOS: Record<IdG, string> = {
   G5b: "Escena G al 31 %: un cuadro trazando un rectángulo",
   G6a: "Escena G al 31 %: un cuadro estirando una línea",
   G6b: "Escena G al 31 %: un cuadro estirando un rectángulo",
+  G7: "Escena G al 31 %: un cuadro por tecla, texto de 200 caracteres y 10 líneas",
 };
 
 const entero = new Intl.NumberFormat("es-AR", { useGrouping: false });
@@ -82,7 +86,7 @@ export function filasG(m: MuestrasG, mediana: (xs: readonly number[]) => number)
     const { parte, netbook } = TOPES_G[id];
     const [a, b] = [mediana(con), mediana(sin)];
     const limite = Math.max(1, parte * b);
-    const previa = /^G[56]/.test(id);
+    const previa = /^G[567]/.test(id);
     const bien = con.length > 0 && a - b <= limite && (netbook === null || a <= netbook) && (m.netlistIgual || !id.startsWith("G4"));
     return {
       id,
@@ -102,6 +106,7 @@ export function notasG(m: MuestrasG, mediana: (xs: readonly number[]) => number)
     `G2, el clic más largo, con / sin (informa): ${IDS_G2.map((id) => `${id} ${v(m.maximos[id].con)} / ${v(m.maximos[id].sin)}`).join(" · ")}.`,
     `G5, el cuadro más largo, con / sin previa (informa): ${IDS_G5.map((id) => `${id} ${v(m.maximos[id].con)} / ${v(m.maximos[id].sin)}`).join(" · ")}.`,
     `G6, el cuadro más largo, con / sin previa (informa): ${IDS_G6.map((id) => `${id} ${v(m.maximos[id].con)} / ${v(m.maximos[id].sin)}`).join(" · ")}.`,
+    `G7, el cuadro más largo, con / sin texto en edición (informa): ${IDS_G7.map((id) => `${id} ${v(m.maximos[id].con)} / ${v(m.maximos[id].sin)}`).join(" · ")}.`,
     `G4: la netlist con y sin dibujos ${m.netlistIgual ? "es idéntica" : "NO es idéntica (MAL)"}.`,
   ];
 }

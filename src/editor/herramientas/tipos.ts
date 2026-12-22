@@ -61,6 +61,8 @@ export interface Resultado {
    * `comando` si lo hay.
    */
   estiron?: { fase: "empezar"; id: string } | { fase: "terminar" };
+  /** Empezar a escribir un texto (T66): uno nuevo con el ancla en (x, y), o el `id` de la hoja. */
+  texto?: { fase: "nuevo"; x: number; y: number } | { fase: "editar"; id: string };
   /** Aviso para la barra de estado: algo que se pidió y no se puede hacer. */
   aviso?: string;
 }

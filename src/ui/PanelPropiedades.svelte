@@ -39,6 +39,9 @@
   // con su propio borrador (coma o punto; fuera de 0,1 a 3600 s no se aplica:
   // Enter avisa y sigue, salir vuelve); en el 15-16-18, el de su bobina, solo
   // para ver. Se muestra con coma; el `.brn` lo guarda con punto.
+  //
+  // Texto libre (T66, L1): con un texto nuevo que se escribe o un texto solo
+  // elegido, `CampoTexto` (lo escrito, la cuenta y el tamaño).
   import PanelRightClose from "@lucide/svelte/icons/panel-right-close";
   import PanelRightOpen from "@lucide/svelte/icons/panel-right-open";
   import MousePointer2 from "@lucide/svelte/icons/mouse-pointer-2";
@@ -46,10 +49,11 @@
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
   import FlipHorizontal2 from "@lucide/svelte/icons/flip-horizontal-2";
   import { untrack } from "svelte";
-  import { SIN_SELECCION, type Editor, type ResumenSeleccion } from "../editor/editor";
+  import { SIN_SELECCION, type Editor, type ResumenSeleccion, type ResumenTexto } from "../editor/editor";
   import type { Accion } from "../editor/atajos";
   import { normalizarEtiqueta } from "../core/model/etiquetas";
   import { EdicionCampo, EdicionEtiqueta, REGLAS_TIEMPO } from "./edicionEtiqueta";
+  import CampoTexto from "./CampoTexto.svelte";
   import {
     ETIQUETAR_VACIOS,
     NOTA_RED,
@@ -78,6 +82,7 @@
     editor = null,
     soloLectura = false,
     estado = null,
+    texto: borradorTexto = null,
     onalternar,
   }: {
     abierto?: boolean;
@@ -88,11 +93,19 @@
     soloLectura?: boolean;
     /** En Simular (I3): el estado del único componente seleccionado; null si no hay. */
     estado?: EstadoComponente | null;
+    /** El texto que se escribe (T66); null si no hay. */
+    texto?: ResumenTexto | null;
     /** El usuario lo abrió o lo plegó con el botón. */
     onalternar?: (abierto: boolean) => void;
   } = $props();
 
   const edicion = new EdicionEtiqueta();
+  let campoTexto = $state<ReturnType<typeof CampoTexto> | undefined>();
+
+  /** El campo del texto toma el foco (T66: herramienta Texto o doble clic). */
+  export function enfocarTexto() {
+    campoTexto?.enfocar();
+  }
   let campo = $state<HTMLInputElement | null>(null);
   /** Lo que muestra el campo: el borrador mientras se edita, si no la etiqueta confirmada. */
   let texto = $state("");
@@ -203,6 +216,8 @@
    * de modo o de escena. Se puede llamar de más: confirma una sola vez.
    */
   export function confirmar() {
+    campoTexto?.confirmar();
+    editor?.confirmarTexto("salir");
     confirmarTiempo();
     if (edicion.activa) {
       edicion.confirmar("salir");
@@ -329,7 +344,9 @@
       </button>
     </div>
 
-    {#if seleccion.cable}
+    {#if borradorTexto || seleccion.texto}
+      <CampoTexto bind:this={campoTexto} {editor} borrador={borradorTexto} elegido={seleccion.texto} {soloLectura} />
+    {:else if seleccion.cable}
       {@const w = seleccion.cable}
       <div class="datos">
         <p class="nombre">Cable</p>

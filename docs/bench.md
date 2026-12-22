@@ -21,6 +21,42 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - **Escena oficial nueva desde `codosBanco` (2026-11-22).** La escena con cables (2000 + 3030) se tiende entera como W: 0 conexiones aparentes (antes 10 250) y ningún cable entra por el cuerpo (antes 1670). La usan B1–B14, B16, F1–F3 y S5, `npm run bench` (escenarios con cables), F1 de T23 y los `*-node.mjs`. **Un ABBA de un commit desde este contra uno anterior no compara la misma escena: se juzga con el criterio J-A** (`docs/plan-codosBanco.md`): B15 y S1–S4 con la regla de siempre (son el control); las filas con la escena, solo por su tope en A, y A − B informa.
 - **Desde T48 (2026-12-07), la carga previa va igualada por defecto en `probar-webview2.mjs`.** La 1.ª corrida (la fría) corre el ítem de B en los dos exes, y antes de cada corrida se fuerza la GC (2× `HeapProfiler.collectGarbage` y 1 s de espera). Se informa el heap usado antes de cada corrida. Un ABBA igualado no se compara con las filas de antes de T48: para eso hace falta `--sin-igualar`, que repite lo de antes. Con el mismo ítem en A y en B solo agrega la GC. Las filas mantienen nombre y sentido (`docs/plan-T48.md`).
 
+## Herramienta Texto (Dibujo y documentación, T66) — 2026-12-21
+
+**Criterio escrito antes de medir** (`docs/plan-T66.md` §6): G7, la previa al escribir, mediana con − sin ≤ 1 ms. ABBA en WebView2 contra `82681e8` (worktree), `--interfaz --base-interfaz`, carga igualada, 3 bloques. Deciden B1, B2, B4, B5, B7, B10, B12, B15, B16, S1–S4, G1 y G2 con mediana A ≤ B + máx(1 ms, 10 %) (lentos ±1); el resto, tope en A. `npm run bench` (Seleccionar, Arrastrar, Soltar) y `simular-node` (S6n–X4), misma regla. Si algo falla, se repite una vez y decide esa.
+
+**Resultado: pasa, salvo 1 fila del banco que Bruno aceptó como ruido con dato** (ver abajo). Solo PC (enchufada, «Equilibrado»); la netbook va en C1. Exes `0.1.10-t66a.0` y `0.1.10-t66b.0` (solo en el build), textos y crudos en `bornera-exes\t66`. Decide la corrida 3: 20:51–21:09.
+
+- **Corrida 1:** cortada al empezar, sin medir (el banco estaba ocupado).
+- **Corrida 2, no cuenta el ABBA:** la app de Claude llegó a 10,8 % de un núcleo en una muestra de 30 s, y la regla corta en 10 %. Daba todo «pasa». Su banco cuenta como la 1.ª vez.
+- **Turbo de la corrida 3** (`% Processor Performance`, cada 5 s): 135 % con la carga corta de antes; en WebView2, mediana 128 % y peor mediana de 30 s 125 %; en Node y el banco, 133 % y 129 %. Ninguna ventana con carga bajo 115 %.
+- **Procesos ajenos:** durante la medición, ninguno sobre el 10 % de un núcleo (Claude, hasta 8,2 %; tuvo 14,6 % en la carga corta de antes, que no se mide). Las aperturas tardaron 64–66 s.
+
+| Mediana, ms | B (`82681e8`) | A (T66) | Límite |
+|---|---:|---:|---:|
+| B1 1.º | 47,1 | 47,2 | 51,8 |
+| B2 1.º / 2.º | 10,9 / 12,1 | 10,7 / 11,2 | 12,0 / 13,3 |
+| B4 1.º | 6,0 | 6,2 | 7,0 |
+| B5 1.º / 2.º | 1,8 / 2,0 | 1,8 / 2,0 | 2,8 / 3,0 |
+| B7 | 0,9 | 0,9 | 1,9 |
+| B10 | 21,8 | 22,1 | 24,0 |
+| B12 | 1,2 | 1,2 | 2,2 |
+| B15 máx. | 6,3 | 6,3 | 7,3 |
+| B16 por gesto | 9,3 | 9,3 | 10,3 |
+| S1 | 17,9 | 17,9 | 19,6 |
+| S2 mediana / máx. | 0,3 / 0,4 | 0,2 / 0,4 | 1,3 / 1,4 |
+| S3 | 3,8 | 3,5 | 4,8 |
+| S4 cuadro / gesto | 2,0 / 2,3 | 2,2 / 2,4 | 3,0 / 3,3 |
+| G1 con dibujos | 24,6 | 24,3 | 27,0 |
+| G2a / G2b / G2c | 0,01 | 0,01 | 1,0 |
+
+- **G7, nueva** (escena G al 31 %, una tecla y su cuadro, con un texto de 200 caracteres y 10 líneas en edición y sin él): 0,6 / 0,5 ms. Pasa.
+- Resto en A: S5–S14, P1 y P2 pasan por tope y sin regresión; escena G (con / sin): G1 24,3 / 22,0 · G3a 27,7 / 26,6 · G3b 52,1 / 49,8 · G4a 3,8 / 3,5 · G4b 5,8 / 5,9 · G5 0,9 / 0,8 y 0,8 / 0,8 · G6 0,5 / 0,5; netlist idéntica.
+- **`simular-node`: pasan los 16** (A/B, ms): S6n 6,20/6,05 · S8n 8,24/8,32 · Y1 9,39/9,30 · Y2 8,99/8,75 · Z1 11,72/11,65 · Z2 15,59/15,79 · W1 3,38/3,46 · W2 6,10/6,03 · X1 5,68/5,84 · X2 9,93/10,09 · X3 3,07/3,06 · X4 12,49/12,59 · FF1–FF4 pasan.
+- **`npm run bench`** (a b b a a b b a, mediana de 4 por exe; 60 filas deciden). En la 1.ª (corrida 2) fallaron 6. En la que decide pasan todas menos una: **«Arrastre al 31 %, 100» por gesto, B 31,1 · A 34,6 · límite 34,2 ms: no pasa, ruido con dato** (decisión de Bruno, 2026-12-21, igual que en T65b). También había fallado en la 1.ª (41,8 / 51,7).
+  Por qué es ruido: no pasa por código de T66; el gesto solo mueve la cámara, sin capa dinámica ni editor, y `src/render` y `src/core` son iguales en A y en B. **Control B contra B** (mismo código, mismo orden, 21:09): marca 2 filas que deciden fuera de la regla («Arrastrar 40 en contornos, 100» y «Mover 1, 500»), y la fila en cuestión va de 29,3 a 42,6 ms entre corridas.
+- **JS:** 744 961 bytes contra 733 923 (+11 038; gzip +3089). Estable +10 149 (el trozo del editor +5687, el de la ventana +4459; reparto por archivo en `docs/ideas.md`, «Recortar el JS estable»); G7, 889 más en el trozo de la escena G, que solo baja al medir. Pasa el aviso de +1,5 KB, que es solo aviso; se habían estimado 3 KB.
+
 ## Estirar líneas y rectángulos (Dibujo y documentación, T65b) — 2026-12-20
 
 **Criterio escrito antes de medir** (`docs/plan-T65b.md` §6): G6, la previa del estirón, mediana con − sin ≤ 1 ms. ABBA en WebView2 contra `12197b9` (worktree), `--interfaz --base-interfaz`, carga igualada, 3 bloques. Deciden B1, B2, B4, B5, B7, B10, B12, B15, B16, S1–S4 y G2 con mediana A ≤ B + máx(1 ms, 10 %) (lentos ±1); el resto, tope en A. `npm run bench` (Seleccionar, Arrastrar, Soltar) y `simular-node` (S6n–X4), misma regla. Si algo falla, se repite una vez y decide esa.

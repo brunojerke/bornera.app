@@ -1,6 +1,7 @@
 // Escena G en la app (T62; docs/plan-T62.md §3): G1 a G4, con y sin dibujos,
-// intercalados, G5 (T65), un cuadro con y sin la previa de un trazo, y G6
-// (T65b), lo mismo estirando. No toca la hoja.
+// intercalados, G5 (T65), un cuadro con y sin la previa de un trazo, G6
+// (T65b), lo mismo estirando, y G7 (T66), un cuadro por tecla escribiendo un
+// texto. No toca la hoja.
 //
 // probarInterfaz.ts lo trae con `import()`: este archivo, la escena y las filas
 // no están en el JS de arranque. Como medirFase6c.ts, recibe lo que ya está
@@ -13,7 +14,7 @@ import type { armarNetlist } from "../core/sim/netlist";
 import { escenaDibujos } from "../editor/bancoDibujos";
 import type { Editor } from "../editor/editor";
 import type { FilaEvaluada } from "./fase3b";
-import { CLICS_G2, filasG, IDS_G, IDS_G2, IDS_G5, IDS_G6, notasG, VUELTAS_G, type IdG, type MuestrasG, type ParG } from "./filasG";
+import { CLICS_G2, filasG, IDS_G, IDS_G2, IDS_G5, IDS_G6, IDS_G7, notasG, VUELTAS_G, type IdG, type MuestrasG, type ParG } from "./filasG";
 import type { DiscoMedicion, medirArchivo } from "./medirArchivo";
 import type { esperarR11, lienzoAl31 } from "./medirMando";
 
@@ -117,7 +118,7 @@ export async function medirDibujos(partes: PartesG, base: Documento, ancho: numb
   const camaras = [lienzos.con.camara, lienzos.sin.camara];
   if (camaras[0]!.x !== camaras[1]!.x || camaras[0]!.y !== camaras[1]!.y) throw new Error("G: las dos escenas no tienen la misma vista.");
   let enVista = 0;
-  const maximos = Object.fromEntries([...IDS_G2, ...IDS_G5, ...IDS_G6].map((id) => [id, { con: 0, sin: 0 }])) as MuestrasG["maximos"];
+  const maximos = Object.fromEntries([...IDS_G2, ...IDS_G5, ...IDS_G6, ...IDS_G7].map((id) => [id, { con: 0, sin: 0 }])) as MuestrasG["maximos"];
   try {
     progreso("G1: la escena con dibujos, hasta nítido");
     const { escala, x, y } = lienzos.con.camara;
@@ -232,6 +233,35 @@ export async function medirDibujos(partes: PartesG, base: Documento, ancho: numb
       }
     }
     ed.seleccionarIds([]);
+
+    progreso("G7: escribir un texto");
+    // Un texto de 200 caracteres y 10 líneas en la vista, con la herramienta
+    // Texto: un cuadro después de una tecla (con) contra un cuadro sin texto en
+    // edición (sin). Empezar y cancelar no se miden; la hoja no cambia.
+    const id7 = IDS_G7[0];
+    const texto = Array.from({ length: 10 }, () => "Tablero TS-1 línea ").join("\n"); // 199
+    const [ax, ay] = [Math.round(x + ancho / escala / 3), Math.round(y + alto / escala / 3)];
+    ed.accion("texto");
+    for (let i = 0; i <= VUELTAS_G.G7; i++) {
+      for (const q of orden(i)) {
+        await respirar();
+        if (q === "con") {
+          ed.empezarTexto(ax, ay);
+          ed.escribirTexto(texto);
+        }
+        l.hastaNitido("G7");
+        const t0 = performance.now();
+        if (q === "con") ed.escribirTexto(texto + String(i % 10)); // la tecla 200
+        l.hastaNitido("G7");
+        const ms = performance.now() - t0;
+        if (ed.enEdicionTexto !== (q === "con")) throw new Error("G7: no se estaba escribiendo lo que se pidió.");
+        if (q === "con") ed.cancelarTexto();
+        if (i === 0) continue;
+        tiempos[id7][q].push(ms);
+        maximos[id7][q] = Math.max(maximos[id7][q], ms);
+      }
+    }
+    ed.cancelarHerramienta();
   } finally {
     for (const q of ["con", "sin"] as const) {
       lados[q].vista = null;
