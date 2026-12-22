@@ -1,7 +1,7 @@
 // Resaltado de la selección en la capa dinámica: un rectángulo de acento
 // alrededor de cada componente seleccionado que está en pantalla, sus tramos
 // trazados de nuevo, más gruesos, en cada cable seleccionado (y en cada línea y
-// rectángulo dibujado, T64; un texto, su caja), y el
+// rectángulo dibujado, T64, con sus rayas si las tiene, T68; un texto, su caja), y el
 // rectángulo de selección mientras se arrastra.
 //
 // La capa dinámica se dibuja en cada cuadro (también al desplazar la vista):
@@ -11,6 +11,7 @@
 
 import type { Caja } from "./camara";
 import type { InfoDinamico } from "./capas";
+import { anotarTrazo, type DibujoTrazado } from "./dibujos";
 import { grosorLinea, MARGEN_CONTORNO } from "./escena";
 import { anotarTramos, type CableEscena, type EscenaEditable, type ModoRectangulo } from "./escenaEditable";
 import type { Renderer } from "./renderer";
@@ -52,6 +53,22 @@ const tramosSeleccion: number[] = [];
  */
 export type CableResaltado = (id: string) => { cable: CableEscena; dx: number; dy: number } | null;
 
+/** Los `t` tramos anotados en `tramosSeleccion`, en un trazo de acento. */
+function pintarTramos(r: Renderer, info: InfoDinamico, t: number): void {
+  const color = info.colores.acento;
+  r.estilo({ trazo: color, relleno: color, grosor: GROSOR_RESALTADO_CABLE * grosorLinea(info.escala) });
+  r.lineas(tramosSeleccion, t);
+}
+
+/** Lo que se acorta cada raya: lo que el resaltado sobresale de más que el trazo, sin dejarla en nada. */
+const corteRaya = (escala: number) => ((GROSOR_RESALTADO_CABLE - 1) / 2) * grosorLinea(escala);
+
+/** El resaltado de una sola línea o rectángulo (el que se estira, T65b). */
+export function dibujarResalte(r: Renderer, info: InfoDinamico, d: DibujoTrazado): void {
+  const t = anotarTrazo(d, info.visible, 0, tramosSeleccion, corteRaya(info.escala));
+  if (t > 0) pintarTramos(r, info, t);
+}
+
 /**
  * Dibuja el recuadro de cada componente seleccionado visible, todos en un
  * solo trazo, y los tramos visibles de cada cable seleccionado, en otro.
@@ -91,8 +108,14 @@ export function dibujarSeleccion(
       // Un dibujo (T64): su trazo más grueso, como un cable, o la caja de un texto.
       const d = escena.resalteDibujo(id);
       if (!d) continue;
-      if ("puntos" in d) {
-        t = anotarTramos({ puntos: d.puntos, libres: [] }, v, tramosSeleccion, t, dx, dy);
+      if ("trazado" in d) {
+        // La vista, corrida al revés; los tramos, al derecho.
+        const desde = 4 * t;
+        t = anotarTrazo(d.trazado, dx === 0 && dy === 0 ? v : { ...v, x: v.x - dx, y: v.y - dy }, t, tramosSeleccion, corteRaya(info.escala));
+        for (let j = desde; j < 4 * t; j += 2) {
+          tramosSeleccion[j]! += dx;
+          tramosSeleccion[j + 1]! += dy;
+        }
         continue;
       }
       k = d.caja;
@@ -111,10 +134,7 @@ export function dibujarSeleccion(
   if (n === 0 && t === 0) return 0;
   const color = info.colores.acento;
   const g = grosorLinea(info.escala);
-  if (t > 0) {
-    r.estilo({ trazo: color, relleno: color, grosor: GROSOR_RESALTADO_CABLE * g });
-    r.lineas(tramosSeleccion, t);
-  }
+  if (t > 0) pintarTramos(r, info, t);
   if (n > 0) {
     r.estilo({ trazo: color, relleno: color, grosor: 1.5 * g });
     r.rectangulos(recuadros, n);

@@ -58,7 +58,8 @@
   import { EdicionCampo, EdicionEtiqueta, REGLAS_TIEMPO } from "./edicionEtiqueta";
   import CampoTexto from "./CampoTexto.svelte";
   import FichaDocumento from "./FichaDocumento.svelte";
-  import type { CambiarDato } from "./ficha";
+  import type { CambiarDato, Papel } from "./ficha";
+  import type { Plano } from "../core/model/dibujos";
   import type { EstadoHojas } from "./tipos";
   import type { Meta } from "../core/model/documento";
   import {
@@ -92,7 +93,9 @@
     texto: borradorTexto = null,
     meta = null,
     hojas = null,
+    plano = null,
     oncambiardato,
+    onmarco,
     onalternar,
   }: {
     abierto?: boolean;
@@ -109,7 +112,10 @@
     meta?: Meta | null;
     /** Las hojas; null en las escenas del banco: ahí no se muestran los datos. */
     hojas?: EstadoHojas | null;
+    /** El marco de la hoja a la vista (T68). */
+    plano?: Plano | null;
     oncambiardato?: CambiarDato;
+    onmarco?: (papel: Papel | null) => void;
     /** El usuario lo abrió o lo plegó con el botón. */
     onalternar?: (abierto: boolean) => void;
   } = $props();
@@ -550,8 +556,8 @@
     {:else}
       <div class="datos">
         <p class="nota">Nada seleccionado</p>
-        {#if editor && meta && hojas && oncambiardato}
-          <FichaDocumento bind:this={ficha} documento={editor.documento} {meta} {hojas} {soloLectura} oncambiar={oncambiardato} />
+        {#if editor && meta && hojas && oncambiardato && onmarco}
+          <FichaDocumento bind:this={ficha} documento={editor.documento} {meta} {hojas} {plano} {soloLectura} oncambiar={oncambiardato} {onmarco} />
           {#if soloLectura}
             <p class="nota">Solo lectura en Simular</p>
           {/if}

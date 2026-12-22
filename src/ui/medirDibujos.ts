@@ -1,7 +1,7 @@
 // Escena G en la app (T62; docs/plan-T62.md §3): G1 a G4, con y sin dibujos,
 // intercalados, G5 (T65), un cuadro con y sin la previa de un trazo, G6
-// (T65b), lo mismo estirando, y G7 (T66), un cuadro por tecla escribiendo un
-// texto. No toca la hoja.
+// (T65b), lo mismo estirando, G7 (T66), un cuadro por tecla escribiendo un
+// texto, y G8 (T68), un cuadro con todos los dibujos elegidos. No toca la hoja.
 //
 // probarInterfaz.ts lo trae con `import()`: este archivo, la escena y las filas
 // no están en el JS de arranque. Como medirFase6c.ts, recibe lo que ya está
@@ -14,7 +14,7 @@ import type { armarNetlist } from "../core/sim/netlist";
 import { escenaDibujos } from "../editor/bancoDibujos";
 import type { Editor } from "../editor/editor";
 import type { FilaEvaluada } from "./fase3b";
-import { CLICS_G2, filasG, IDS_G, IDS_G2, IDS_G5, IDS_G6, IDS_G7, notasG, VUELTAS_G, type IdG, type MuestrasG, type ParG } from "./filasG";
+import { CLICS_G2, filasG, IDS_G, IDS_G2, IDS_G5, IDS_G6, IDS_G7, IDS_G8, notasG, VUELTAS_G, type IdG, type MuestrasG, type ParG } from "./filasG";
 import type { DiscoMedicion, medirArchivo } from "./medirArchivo";
 import type { esperarR11, lienzoAl31 } from "./medirMando";
 
@@ -111,6 +111,7 @@ export async function medirDibujos(partes: PartesG, base: Documento, ancho: numb
   const docs = escenaDibujos(base);
   const tiempos = Object.fromEntries(IDS_G.map((id) => [id, par()])) as Record<IdG, ParG>;
   const frio = par();
+  const marco = par();
   const lados = { con: new partes.Editor(docs.con), sin: new partes.Editor(docs.sin) };
   await partes.esperarR11(lados.con);
   await partes.esperarR11(lados.sin);
@@ -118,7 +119,7 @@ export async function medirDibujos(partes: PartesG, base: Documento, ancho: numb
   const camaras = [lienzos.con.camara, lienzos.sin.camara];
   if (camaras[0]!.x !== camaras[1]!.x || camaras[0]!.y !== camaras[1]!.y) throw new Error("G: las dos escenas no tienen la misma vista.");
   let enVista = 0;
-  const maximos = Object.fromEntries([...IDS_G2, ...IDS_G5, ...IDS_G6, ...IDS_G7].map((id) => [id, { con: 0, sin: 0 }])) as MuestrasG["maximos"];
+  const maximos = Object.fromEntries([...IDS_G2, ...IDS_G5, ...IDS_G6, ...IDS_G7, ...IDS_G8].map((id) => [id, { con: 0, sin: 0 }])) as MuestrasG["maximos"];
   try {
     progreso("G1: la escena con dibujos, hasta nítido");
     const { escala, x, y } = lienzos.con.camara;
@@ -142,6 +143,18 @@ export async function medirDibujos(partes: PartesG, base: Documento, ancho: numb
         if (i > 0) tiempos.G1[q].push(ms);
       }
     }
+
+    // El marco solo (informa): la escena sin dibujos, con el de la otra y sin él.
+    const solo = lados.sin.escena;
+    const datos = Array.from({ length: 8 }, (_, i) => `Tablero principal ${i}`);
+    for (let i = 0; i <= VUELTAS_G.G1; i++) {
+      for (const q of orden(i)) {
+        solo.ponerPlano(q === "con" ? lados.con.escena.plano : null, () => datos);
+        const ms = await cuadro("sin", () => lienzos.sin.capas.invalidarEstatica());
+        if (i > 0) marco[q].push(ms);
+      }
+    }
+    solo.ponerPlano(null, () => datos);
 
     progreso("G2: elegir por clic");
     const puntos = puntosG2(lados, docs, escala);
@@ -262,6 +275,27 @@ export async function medirDibujos(partes: PartesG, base: Documento, ancho: numb
       }
     }
     ed.cancelarHerramienta();
+
+    progreso("G8: el resaltado a rayas");
+    // Todos los dibujos elegidos: como están (un tercio a rayas) y todos
+    // continuos. Cambiar el trazo, deshacerlo y rehacer la estática no se miden.
+    const id8 = IDS_G8[0];
+    ed.seleccionarIds(docs.con.hojas[0]!.dibujos!.map((d) => d.id));
+    for (let i = 0; i <= VUELTAS_G.G8; i++) {
+      for (const q of orden(i)) {
+        await respirar();
+        if (q === "sin") ed.cambiarTrazo("continuo");
+        l.hastaNitido("G8");
+        const t0 = performance.now();
+        l.hastaNitido("G8");
+        const ms = performance.now() - t0;
+        if (q === "sin") ed.deshacer();
+        if (i === 0) continue;
+        tiempos[id8][q].push(ms);
+        maximos[id8][q] = Math.max(maximos[id8][q], ms);
+      }
+    }
+    ed.seleccionarIds([]);
   } finally {
     for (const q of ["con", "sin"] as const) {
       lados[q].vista = null;
@@ -285,7 +319,7 @@ export async function medirDibujos(partes: PartesG, base: Documento, ancho: numb
   tiempos.G4a = g4.a;
   tiempos.G4b = g4.b;
   const h = docs.con.hojas[0]!;
-  return { tiempos, frio, netlistIgual: g4.igual, componentes: h.componentes.length, cables: h.cables.length, dibujos: h.dibujos!.length, enVista, maximos };
+  return { tiempos, frio, marco, netlistIgual: g4.igual, componentes: h.componentes.length, cables: h.cables.length, dibujos: h.dibujos!.length, enVista, maximos };
 }
 
 /** Lo que va al final de «Probar la fase Interfaz»: las filas G y sus notas. */

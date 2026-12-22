@@ -75,6 +75,7 @@ async function probar(p, comprobar, carpeta, descargas) {
 
   // ── El archivo: d1 rectángulo a rayas, d2 texto, d3 línea y d4 rectángulo grande ──
   const doc = JSON.parse(readFileSync(CORPUS, "utf8"));
+  doc.hojas[0].plano = null; // desde T68, F mostraría el marco entero, con los textos ocultos por el zoom
   doc.hojas[0].dibujos.push(
     { id: "d3", tipo: "linea", x1: 28, y1: 0, x2: 36, y2: 8, trazo: "continuo" },
     { id: "d4", tipo: "rectangulo", x: -10, y: -13, ancho: 49, alto: 49, trazo: "continuo" },

@@ -113,8 +113,9 @@ import {
   type Preparacion,
   type ResultadoPlan,
 } from "../core/model/seguir";
-import { MENSAJE_DIBUJO_FUERA, type Dibujo, type DibujoTexto, type TamanoTexto, type Trazo } from "../core/model/dibujos";
+import { MENSAJE_DIBUJO_FUERA, type Dibujo, type DibujoTexto, type Plano, type TamanoTexto, type Trazo } from "../core/model/dibujos";
 import { CambiarDibujo } from "../core/model/comandosDibujo";
+import { cajaRotulo, CambiarPlano, planoCentrado } from "../core/model/plano";
 import { CambiarMeta } from "../core/model/meta";
 import { fechaLocal } from "./fecha";
 import { consultaSinCable, geometriaComponente, problemasComponente, type Conflicto } from "../core/model/trazado";
@@ -143,10 +144,11 @@ import type { InfoDinamico } from "../render/capas";
 import { nivelDetalle } from "../render/detalle";
 import { DibujosEscena } from "../render/dibujos";
 import { grosorLinea, type ComponenteEscena } from "../render/escena";
+import { datosRotulo } from "../render/rotulo";
 import { anotarTramos, EscenaEditable, type CableEscena } from "../render/escenaEditable";
 import type { Renderer } from "../render/renderer";
 import { dibujarCablesArrastre, dibujarCableEnCurso, dibujarCruces, dibujarMarcasCable, type DibujoCableEnCurso } from "../render/cableEnCurso";
-import { dibujarAnillos, dibujarDisparos, dibujarRectangulo, dibujarSeleccion, dibujarTiradores, MARGEN_RESALTADO } from "../render/resaltado";
+import { dibujarAnillos, dibujarDisparos, dibujarRectangulo, dibujarResalte, dibujarSeleccion, dibujarTiradores, MARGEN_RESALTADO } from "../render/resaltado";
 import { dibujarCuentas } from "../render/cuentas";
 import { dibujarMarcasBornes, dibujarSimbolo } from "../render/simbolo";
 import { esDePortapapeles, type Accion, type AccionPortapapeles } from "./atajos";
@@ -671,6 +673,7 @@ export class Editor {
     }
     for (const u of this.uniones.todas()) this.escena.ponerUnion(u);
     this.escena.ponerDibujos(h?.dibujos ?? []);
+    this.reflejarPlano();
     // R11 (T29): con la escena armada, la hoja entera por su índice espacial, en reposo (D6-A). Sin contornos que rehacer.
     this.avisos.alTerminarR11 = (c) => this.alTerminarR11(c);
     this.avisos.iniciarR11(this.indiceHoja, this.consulta);
@@ -1315,6 +1318,36 @@ export class Editor {
     if (comandos.length === 0) return false;
     this.agrupar(comandos);
     return true;
+  }
+
+  // ── El marco (T68) ───────────────────────────────────────────────────────
+
+  /**
+   * Pone el marco con ese papel, centrado en lo dibujado, o lo saca (null), en
+   * un paso; con el papel que ya tiene, solo lo centra. Devuelve si hubo un
+   * paso: si queda igual, no.
+   */
+  cambiarMarco(papel: Pick<Plano, "tamano" | "orientacion"> | null): boolean {
+    const h = this.hojaActual();
+    if (this._simulacion || this.enGesto || !h) return false;
+    const antes = h.plano ?? null;
+    const p = papel && planoCentrado(papel.tamano, papel.orientacion, this.escena.cajaOcupada());
+    if (p === antes || (p && antes && p.tamano === antes.tamano && p.orientacion === antes.orientacion && p.x === antes.x && p.y === antes.y)) return false;
+    this.ejecutar(new CambiarPlano(p, this.hoja));
+    return true;
+  }
+
+  /** Lleva a la escena el marco del documento, si es otro, y rehace lo que pisaba y lo que pisa. */
+  private reflejarPlano(): void {
+    const h = this.hojaActual();
+    const plano = h?.plano ?? null;
+    if (plano === this.escena.plano) return;
+    for (const k of this.escena.ponerPlano(plano, () => datosRotulo(this.documento, h!))) this.vista?.invalidarRegion(k);
+  }
+
+  /** Cambió un dato del rótulo (del documento o de sus hojas): se rehace solo su caja. Sin marco, nada. */
+  refrescarRotulo(): void {
+    if (this.escena.plano) this.vista?.invalidarRegion(cajaRotulo(this.escena.plano));
   }
 
   /** Hay un texto que se escribe. */
@@ -2551,7 +2584,7 @@ export class Editor {
     const escena = new DibujosEscena([dibujo]);
     escena.dibujar(r, { ...info, detalle: nivelDetalle(info.escala) }, { color: fuera ? info.colores.conflicto : undefined, limite: 0 });
     const k = fuera ? null : escena.resalte(dibujo.id);
-    if (k && "puntos" in k) dibujarSeleccion(r, info, this.escena, [dibujo.id], 0, 0, () => ({ cable: { puntos: k.puntos, libres: [] }, dx: 0, dy: 0 }));
+    if (k && "trazado" in k) dibujarResalte(r, info, k.trazado);
   }
 
   /**
@@ -2672,6 +2705,7 @@ export class Editor {
     if (b?.id && !this.confirmandoTexto && cambio.dibujos?.includes(b.id)) this.terminarBorrador();
     this.limpiarCruces();
     this._cambios++;
+    this.reflejarPlano();
     const tocaDibujos = cambio.dibujos !== undefined && this.reflejarDibujos(cambio.dibujos);
     if (cambio.componentes.length === 0 && cambio.cables.length === 0) {
       // Solo dibujos (T64): ni índices ni avisos que poner al día.

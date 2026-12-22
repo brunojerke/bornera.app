@@ -41,9 +41,9 @@ Una por sesión; cierran con `bornera-cierre` y humo; detalle en `plan-TNN.md`.
 | T65b | Estirar una línea por la punta y un rectángulo por la esquina (usa `CambiarDibujo`, de T63). Antes de C1 (separada de T65 por Bruno, 2026-12-19). **Cerrada (2026-12-21)**, JS estable +5,2 KB | alto | sí |
 | T66 | Herramienta Texto: varias líneas, tamaño, tope, Propiedades y doble clic. **Cerrada (2026-12-21)**, JS estable +10,1 KB | alto | sí |
 | T67 | Datos del documento y de la hoja en Propiedades, por Comando (la edición del texto ya está en T66, L1); fecha local; trazo a rayas de una línea o un rectángulo (D-T65-5 A); un texto con `\r` se normaliza a `\n` (el lector lo rechaza, T61); en un campo de una línea, a un espacio (L1). **Cerrada (2026-12-22)**, JS estable +5,0 KB | alto | no |
-| T68 | Marco y rótulo A4/A3; «hoja N de M» al día al agregar, mover o borrar hojas. El rótulo recorta lo que no entra: los archivos viejos no tienen tope y el 0,7 por letra es supuesto (T67, aj. 4) | alto | sí |
+| T68 | Marco y rótulo A4/A3; «hoja N de M» al día al agregar, mover o borrar hojas. El rótulo recorta lo que no entra: los archivos viejos no tienen tope y el 0,7 por letra es supuesto (T67, aj. 4). **Cerrada (2026-12-22)**, JS estable +6,9 KB (la fase, ≈ +52 KB) | alto | sí |
 | T69 | Tiempo del KT en el lienzo | alto | sí |
-| C1 | Antes, tarea corta: un símbolo o cable puede salir de ±10 000 (`ideas.md`). Circuito a mano, ABBA contra `cd8d6b6`, `.brn` nuevo en la 0.1.10 instalada, R12 en PC, notas. A mano en la netbook, con el touchpad: agarrar un tirador (T65b) al 31 %, que son 4,7 px | alto | sí |
+| C1 | Antes, tarea corta: un símbolo o cable puede salir de ±10 000 (`ideas.md`). También antes: «Recortar el JS estable», sí o sí, y medir S12 sola (`ideas.md`). Circuito a mano, ABBA contra `cd8d6b6`, `.brn` nuevo en la 0.1.10 instalada, R12 en PC y, con marco, en WebView2, notas. A mano en la netbook, con el touchpad: agarrar un tirador (T65b) al 31 %, que son 4,7 px | alto | sí |
 | C2 | `0.1.11-alpha.1` sin publicar; netbook con calentamiento | alto | sí |
 | C3 | `0.1.11` con notas y docs | alto | no |
 

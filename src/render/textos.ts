@@ -25,6 +25,7 @@
 // primero se escribe, después se lee.
 
 import type { CrearContexto } from "./capas";
+import { anchoTexto } from "./simbolo";
 
 /** Fuente de todos los textos: Helvetica, para que la pantalla se parezca al PDF. */
 export const FUENTE = "Helvetica, Arial, sans-serif";
@@ -229,6 +230,23 @@ export class CacheTextos {
     this.paginas.push(p);
     return p;
   }
+}
+
+let medidor: CanvasRenderingContext2D | null = null;
+
+/**
+ * Ancho de una línea de texto, en altos de letra. Se mide siempre con la fuente
+ * de TAMANO_BASE_TEXTO, sin mirar el zoom. Sin canvas (los tests en Node), el
+ * ancho aproximado por exceso de `anchoTexto`.
+ */
+export function medirTexto(texto: string): number {
+  if (typeof document === "undefined") return anchoTexto(texto, 1);
+  if (!medidor) {
+    medidor = document.createElement("canvas").getContext("2d");
+    if (!medidor) return anchoTexto(texto, 1);
+    prepararFuente(medidor);
+  }
+  return medidor.measureText(texto).width / TAMANO_BASE_TEXTO;
 }
 
 /** Fuente y anclaje de todos los textos (cambiar el tamaño de un canvas los reinicia). */

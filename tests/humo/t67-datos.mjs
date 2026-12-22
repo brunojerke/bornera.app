@@ -197,7 +197,7 @@ async function probar(p, comprobar) {
   await elegirTrazo(2);
   comprobar("el mismo trazo otra vez: sin paso", (await pasos()) === p7 + 1);
   for (const tema of ["claro", "oscuro"]) {
-    // Sin elegir: el resaltado de lo elegido es continuo y tapa el trazo (T64).
+    // Sin elegir: acá se mira el dibujo; el resaltado a rayas, en t68.
     await p.tema(tema);
     await elegir(false);
     const conRayas = await imagen();

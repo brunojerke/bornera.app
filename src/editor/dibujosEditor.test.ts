@@ -264,13 +264,16 @@ describe("en la capa dinámica", () => {
     expect(a.pedidos.filter((p) => p.que === "lineas").map((p) => [p.color, p.dx, p.args[0]])).toEqual([["#d", 3, [200, 0, 210, 0]], ["#a", 0, [203, 0, 213, 0]]]);
   });
 
-  it("elegidos: el trazo de la línea y los cuatro lados, y la caja del texto", () => {
+  it("elegidos: el trazo de la línea, las rayas de los cuatro lados (T68) y la caja del texto", () => {
     const { editor } = armar();
     editor.accion("seleccionarTodo");
     const a = anotador();
     editor.dibujarDinamico(a.r, info(vista));
     expect(a.pedidos.map((p) => p.que).sort()).toEqual(["lineas", "rectangulos"]);
-    expect((a.pedidos.find((p) => p.que === "lineas")!.args[0] as number[]).length).toBe(4 * 5);
+    // El rectángulo va a rayas: una de cada 2 unidades, en 30 + 20 + 30 + 20.
+    const tramos = a.pedidos.find((p) => p.que === "lineas")!.args[0] as number[];
+    expect(tramos.slice(0, 4)).toEqual([200, 0, 210, 0]);
+    expect(tramos.length).toBe(4 * (1 + 15 + 10 + 15 + 10));
   });
 
   it("la previa de pegar dibuja los dibujos, con el color de la previa (aj. 3)", () => {
@@ -287,6 +290,83 @@ describe("en la capa dinámica", () => {
     expect(lineas.slice(0, 4)).toEqual([200, 0, 210, 0]);
     expect(lineas.length).toBeGreaterThan(8);
     expect(previa.filter((p) => p.que === "texto").map((p) => p.args[2])).toEqual(["Tablero", "Mando"]);
+  });
+});
+
+describe("el resaltado respeta el trazo (T68, aj. 7)", () => {
+  const vista: Caja = { x: 190, y: -10, ancho: 80, alto: 80 };
+  /** Los tramos de acento del próximo cuadro, y su grosor. */
+  function resaltado(editor: Editor, escala = 20) {
+    let [color, grosor] = ["", 0];
+    const tramos: number[][] = [];
+    const r = new Proxy({} as Renderer, {
+      get: (_, que: string) => (...a: unknown[]) => {
+        if (que === "estilo") ({ trazo: color, grosor } = a[0] as { trazo: string; grosor: number });
+        if (que === "lineas" && color === "#a") for (let i = 0; i < (a[1] as number); i++) tramos.push([0, 1, 2, 3].map((k) => (a[0] as number[])[4 * i + k]!));
+      },
+    });
+    editor.dibujarDinamico(r, { escala, dpr: 1, visible: vista, colores: { simbolo: "#s", borne: "#b", dibujo: "#d", acento: "#a", conflicto: "#c", fondo: "#f" }, detalle: DETALLE_COMPLETO } as unknown as InfoDinamico);
+    return { tramos, grosor };
+  }
+  /** Los tramos que pinta el dibujo en la capa estática. */
+  function pintados(editor: Editor, escala = 20): number[][] {
+    const tramos: number[][] = [];
+    const r = new Proxy({} as Renderer, {
+      get: (_, que: string) => (...a: unknown[]) => {
+        if (que === "lineas") for (let i = 0; i < (a[1] as number); i++) tramos.push([0, 1, 2, 3].map((k) => (a[0] as number[])[4 * i + k]!));
+      },
+    });
+    editor.escena.dibujar(r, { escala, visible: vista, colores: { simbolo: "#s", borne: "#b", dibujo: "#d" }, detalle: DETALLE_COMPLETO });
+    return tramos;
+  }
+
+  it.each([["línea", LINEA], ["rectángulo", { ...RECT, trazo: "continuo" }]] as const)("%s elegida: a rayas y vuelta cambian el cuadro siguiente, sin mover el ratón", (_n, d) => {
+    const { editor, vista: v, ids: [id] } = armar(false, [d]);
+    editor.seleccionarIds([id]);
+    const continuo = resaltado(editor).tramos;
+    expect(continuo).toEqual(pintados(editor));
+    for (const [trazo, hay] of [["rayas", false], ["continuo", true]] as const) {
+      v.cuadros = 0;
+      expect(editor.cambiarTrazo(trazo)).toBe(true);
+      expect(v.cuadros).toBeGreaterThan(0);
+      expect(JSON.stringify(resaltado(editor).tramos) === JSON.stringify(continuo)).toBe(hay);
+    }
+    editor.deshacer();
+    expect(resaltado(editor).tramos.length).toBeGreaterThan(continuo.length);
+  });
+
+  it.each([3, 6.2, 20, 80])("a %f px por unidad: cada raya sobre la suya, más gruesa, y con el mismo hueco", (escala) => {
+    const { editor, ids } = armar(false, [{ ...LINEA, trazo: "rayas" }, RECT, { tipo: "linea", x1: 200, y1: 45, x2: 217, y2: 58, trazo: "rayas" }]);
+    editor.seleccionarIds(ids);
+    const { tramos, grosor } = resaltado(editor, escala);
+    const base = pintados(editor, escala);
+    expect(tramos.length).toBe(base.length);
+    const fino = Math.max(0.1, 1 / escala);
+    expect(grosor).toBeCloseTo(3 * fino);
+    tramos.forEach(([ax, ay, bx, by], i) => {
+      const [cx, cy, dx, dy] = base[i]!;
+      expect((ax! + bx!) / 2).toBeCloseTo((cx! + dx!) / 2);
+      expect((ay! + by!) / 2).toBeCloseTo((cy! + dy!) / 2);
+      const [largo, suyo] = [Math.hypot(bx! - ax!, by! - ay!), Math.hypot(dx! - cx!, dy! - cy!)];
+      expect(largo).toBeGreaterThan(0);
+      // Con el tope cuadrado de cada uno, ocupan lo mismo.
+      if (suyo > 0.99) expect(largo + grosor).toBeCloseTo(suyo + fino);
+    });
+  });
+
+  it("al arrastrar y al estirar también van a rayas", () => {
+    const { editor } = armar(false, [{ ...LINEA, trazo: "rayas" }]);
+    editor.aplicar(editor.activa.presionar(ev(204.5, 0)));
+    editor.aplicar(editor.activa.mover(ev(207.5, 0)));
+    expect(editor.enGesto).toBe(true);
+    const corridos = resaltado(editor).tramos;
+    expect(corridos.length).toBe(5);
+    expect(corridos[0]).toEqual([203.1, 0, 203.9, 0].map((x) => expect.closeTo(x)));
+    editor.aplicar(editor.activa.soltar(ev(207.5, 0, { botones: 0 })));
+    editor.aplicar(editor.activa.presionar(ev(213, 0)));
+    editor.aplicar(editor.activa.mover(ev(223, 0)));
+    expect(editor.trazando).toBe(true);
+    expect(resaltado(editor).tramos.length).toBe(10);
   });
 });
 

@@ -60,6 +60,7 @@ async function probar(p, comprobar, carpeta) {
   // ── El archivo ──
   const doc = JSON.parse(readFileSync(CORPUS, "utf8"));
   const hoja = doc.hojas[0];
+  hoja.plano = null; // desde T68, F mostraría el marco entero, con los textos ocultos por el zoom
   hoja.dibujos.push(
     { id: "d3", tipo: "linea", x1: -5, y1: 18, x2: 9, y2: 18, trazo: "continuo" },
     { id: "d4", tipo: "linea", x1: 26, y1: -8, x2: 40, y2: 10, trazo: "rayas" },

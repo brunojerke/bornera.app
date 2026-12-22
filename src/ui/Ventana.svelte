@@ -29,6 +29,7 @@
   import DialogoRenumerar from "./DialogoRenumerar.svelte";
   import { AVISO_RENUMERAR_NADA, textoRenumerarRepetida } from "../editor/armarEtiquetas";
   import type { RenumerarTodo } from "../core/model/comandos";
+  import type { Plano } from "../core/model/dibujos";
   import type { Meta } from "../core/model/documento";
   import { atajoHoja, hojaVacia, hojaVecina, textoContenidoHoja } from "./hojas";
   import { esCampoEditable } from "../editor/navegacion";
@@ -127,6 +128,8 @@
   let modificado = $state(false);
   /** Los datos del documento (T67): el título va en el de la ventana si no hay archivo actual. */
   let meta = $state.raw<Meta | null>(null);
+  /** El marco de la hoja a la vista (T68). */
+  let plano = $state.raw<Plano | null>(null);
   const tituloDocumento = $derived(meta?.titulo ?? "");
   /** Errores y avisos de las validaciones (T19) del editor a la vista; null en las escenas que no se editan. */
   let cuentaAvisos = $state.raw<{ errores: number; avisos: number } | null>(null);
@@ -1046,6 +1049,7 @@
         bind:puedeRehacer
         bind:modificado
         bind:meta
+        bind:plano
         bind:cuentaAvisos
         bind:estadoSimulacion
         bind:sesion
@@ -1091,7 +1095,9 @@
       texto={textoEdicion}
       {meta}
       {hojas}
+      {plano}
       oncambiardato={(campo, valor, hoja) => lienzo.cambiarDato(campo, valor, hoja)}
+      onmarco={(papel) => lienzo.cambiarMarco(papel)}
       onalternar={(abierto) => (propiedadesPlegadoPorUsuario = !abierto)}
     />
   </main>

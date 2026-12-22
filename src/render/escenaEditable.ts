@@ -33,12 +33,15 @@
 
 import { ampliarCaja, seTocan, unirCajas, type Caja } from "./camara";
 import { diametroPunto, grosorEnPixeles, sobranteAlineado, TOPE_PUNTO_AL_PIXEL } from "./canvas2d";
-import type { Dibujo } from "../core/model/dibujos";
-import { DibujosEscena } from "./dibujos";
+import type { Dibujo, Plano } from "../core/model/dibujos";
+import { cajaMarco, cajaRotulo } from "../core/model/plano";
+import { ALTO_TEXTO, DibujosEscena, INTERLINEADO, recorrido, segmentoToca } from "./dibujos";
 import { dibujarComponentes, grosorLinea, type ComponenteEscena, type Contenido, type InfoDibujo, type OpcionesEscena } from "./escena";
 import { IndiceEspacial } from "./indiceEspacial";
 import type { Renderer } from "./renderer";
-import { cajaDibujo, cajaEtiqueta, cajaSimbolo } from "./simbolo";
+import { dibujosRotulo } from "./rotulo";
+import { cajaDibujo, cajaEtiqueta, cajaReferencias, cajaSimbolo } from "./simbolo";
+import { medirTexto } from "./textos";
 
 /**
  * Cómo se elige un elemento con el mouse, en unidades de grilla.
@@ -604,6 +607,11 @@ export class EscenaEditable implements Contenido {
   private readonly uniones = new PuntosUnion();
   /** Los dibujos de la hoja (T62); null sin ninguno. */
   private dibujos: DibujosEscena | null = null;
+  /** El marco de la hoja (T68), el mismo objeto del documento; null sin marco. */
+  private _plano: Plano | null = null;
+  private datosPlano: () => string[] = () => [];
+  /** El marco y el rótulo, con los datos con que se armaron. */
+  private rotulo: { datos: string[]; dibujos: DibujosEscena } | null = null;
   /**
    * Dibujar los puntos de unión. Solo para comparar en el humo (T14b):
    * apagado, la escena sale como sin uniones. Quien lo cambia rehace la capa
@@ -636,6 +644,8 @@ export class EscenaEditable implements Contenido {
       for (const lista of this.cables.cajas) if (lista) for (const k of lista) total = total ? unirCajas(total, k) : k;
       const d = this.dibujos?.caja;
       if (d) total = total ? unirCajas(total, d) : d;
+      const m = this._plano && cajaMarco(this._plano);
+      if (m) total = total ? unirCajas(total, m) : m;
       this.cajaTotal = total;
     }
     return this.cajaTotal;
@@ -727,6 +737,87 @@ export class EscenaEditable implements Contenido {
     const antes = this.dibujos;
     this.dibujos = lista.length > 0 ? new DibujosEscena(lista) : null;
     if (antes || this.dibujos) this.cajaTotal = undefined;
+  }
+
+  get plano(): Plano | null {
+    return this._plano;
+  }
+
+  /**
+   * Pone, cambia o saca el marco (T68). `datos` da los del rótulo: se piden en
+   * cada mosaico, así nunca quedan viejos (también en una hoja que no se veía).
+   * Devuelve las cajas a rehacer: los lados y el rótulo, los de antes y los de
+   * ahora.
+   */
+  ponerPlano(plano: Plano | null, datos: () => string[]): Caja[] {
+    const cajas = [this._plano, plano].flatMap((p) => (p ? [cajaRotulo(p), ...new DibujosEscena([{ id: "", tipo: "rectangulo", trazo: "continuo", ...cajaMarco(p) }]).cajasRehacer("")] : []));
+    this._plano = plano;
+    this.datosPlano = datos;
+    this.rotulo = null;
+    this.cajaTotal = undefined;
+    return cajas;
+  }
+
+  /** El marco y el rótulo con los datos de ahora; se arman de nuevo solo si cambiaron. */
+  private rotuloAlDia(): DibujosEscena | null {
+    if (!this._plano) return null;
+    const datos = this.datosPlano();
+    if (!this.rotulo || datos.some((d, i) => d !== this.rotulo!.datos[i])) this.rotulo = { datos, dibujos: new DibujosEscena(dibujosRotulo(this._plano, datos)) };
+    return this.rotulo.dibujos;
+  }
+
+  /**
+   * Recorre lo que ocupa de verdad cada cosa de la hoja, sin los márgenes de
+   * las cajas de dibujo: cajas (símbolos, etiquetas, textos) y tramos (cables,
+   * líneas y lados de rectángulos), de (x0, y0) a (x1, y1).
+   */
+  private recorrerOcupado(f: (x0: number, y0: number, x1: number, y1: number, tramo: boolean) => void): void {
+    const caja = (k: Caja | null) => k && f(k.x, k.y, k.x + k.ancho, k.y + k.alto, false);
+    const tramos = (p: readonly number[]) => {
+      for (let i = 0; i + 3 < p.length; i += 2) f(p[i]!, p[i + 1]!, p[i + 2]!, p[i + 3]!, true);
+    };
+    for (const c of this.lugares) {
+      if (!c) continue;
+      caja(cajaSimbolo(c.def, c));
+      caja(cajaEtiqueta(c.def, c, c.etiqueta));
+      caja(cajaReferencias(c.def, c, c.referencias));
+    }
+    for (const w of this.cables.lugares) if (w) tramos(w.puntos);
+    for (const d of this.dibujos?.todos ?? []) {
+      if (d.tipo !== "texto") {
+        tramos(recorrido(d)!);
+        continue;
+      }
+      const alto = ALTO_TEXTO[d.tamano];
+      const lineas = d.texto.split("\n");
+      f(d.x, d.y - alto / 2, d.x + alto * Math.max(...lineas.map(medirTexto)), d.y + alto / 2 + (lineas.length - 1) * alto * INTERLINEADO, false);
+    }
+  }
+
+  /** La caja de lo dibujado, sin el marco ni márgenes (para centrarlo, T68); null si no hay nada. */
+  cajaOcupada(): Caja | null {
+    let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+    this.recorrerOcupado((ax, ay, bx, by) => {
+      x0 = Math.min(x0, ax, bx);
+      y0 = Math.min(y0, ay, by);
+      x1 = Math.max(x1, ax, bx);
+      y1 = Math.max(y1, ay, by);
+    });
+    return x1 < x0 ? null : { x: x0, y: y0, ancho: x1 - x0, alto: y1 - y0 };
+  }
+
+  /** Con marco: algo queda afuera, o pisa la caja del rótulo (T68, D2 A). Tocar el borde no cuenta. */
+  noEntraEnMarco(): boolean {
+    if (!this._plano) return false;
+    const e = 1e-6;
+    const m = ampliarCaja(cajaMarco(this._plano), e);
+    const r = ampliarCaja(cajaRotulo(this._plano), -e);
+    let mal = false;
+    this.recorrerOcupado((ax, ay, bx, by, tramo) => {
+      const k = { x: Math.min(ax, bx), y: Math.min(ay, by), ancho: Math.abs(bx - ax), alto: Math.abs(by - ay) };
+      mal ||= !contieneCaja(m, k) || (tramo ? segmentoToca(ax, ay, bx, by, r) : seTocan(k, r));
+    });
+    return mal;
   }
 
   /**
@@ -1102,6 +1193,7 @@ export class EscenaEditable implements Contenido {
   }
 
   dibujar(r: Renderer, info: InfoDibujo): number {
+    this.rotuloAlDia()?.dibujar(r, info);
     this.dibujos?.dibujar(r, info);
     this.cables.dibujar(r, info);
     const visibles = this.indice.enCaja(info.visible, this.visibles);

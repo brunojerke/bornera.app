@@ -1,7 +1,7 @@
 // Escena G del banco (T62, docs/plan-T62.md; topes en docs/plan-fase-dibujo.md
 // §4): el banco de 2000 + cables con 500 dibujos (250 líneas, 150 rectángulos y
-// 100 textos), marco y rótulo en los datos, y 3 hojas más con marco. El marco
-// todavía no se dibuja (T68).
+// 100 textos), marco y rótulo, y 3 hojas más con marco y rótulo. Desde T68 se
+// dibujan, con el rótulo en el medio de la vista de G1.
 //
 // Va en el trozo de medirDibujos.ts, fuera del JS de arranque: no importa nada
 // al ejecutarse (lo explica medirFase6c.ts) y recibe el banco ya armado.
@@ -84,7 +84,8 @@ export function escenaDibujos(base: Documento, semilla = 1): { con: Documento; s
   }
   h.dibujos = dibujos;
   con.contadores.d = dibujos.length + 1;
-  const plano: Plano = { tamano: "a3", orientacion: "horizontal", x: x0, y: y0 };
+  // El rótulo de un A3 horizontal va de (92, 98) a (164, 114): su centro, en el de la escena.
+  const plano: Plano = { tamano: "a3", orientacion: "horizontal", x: Math.round((x0 + x1) / 2) - 128, y: Math.round((y0 + y1) / 2) - 106 };
   for (const hoja of con.hojas) hoja.plano = { ...plano };
   Object.assign(con.meta, { cliente: "Escuela Técnica", numero: "G-01", revision: "A" });
   return { con, sin };

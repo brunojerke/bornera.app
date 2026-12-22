@@ -3,6 +3,7 @@
 // FichaDocumento.svelte.
 
 import { motivoNombreHoja } from "../core/model/comandosHoja";
+import type { Orientacion, Plano, TamanoPlano } from "../core/model/dibujos";
 import type { Documento, Meta } from "../core/model/documento";
 import { esFechaIso, motivoMeta, TOPES_META, unaLinea, type CampoMeta } from "../core/model/meta";
 import type { ReglasCampo } from "./edicionEtiqueta";
@@ -22,6 +23,28 @@ export const CAMPOS_DOCUMENTO: readonly (readonly [CampoFicha, string])[] = [
   ["revision", "Revisión"],
 ];
 export const CAMPOS_HOJA: readonly (readonly [CampoFicha, string])[] = [["hoja", "Nombre"]];
+
+/** El papel del marco (T68): tamaño y orientación. */
+export type Papel = Pick<Plano, "tamano" | "orientacion">;
+
+/** Los marcos que se pueden elegir, con su clave para la lista; "" es sin marco. */
+export const MARCOS: readonly (readonly [clave: string, nombre: string])[] = [
+  ["", "Sin marco"],
+  ["a4 horizontal", "A4 horiz."],
+  ["a4 vertical", "A4 vert."],
+  ["a3 horizontal", "A3 horiz."],
+  ["a3 vertical", "A3 vert."],
+];
+
+export const claveMarco = (p: Papel | null): string => (p ? `${p.tamano} ${p.orientacion}` : "");
+
+export function papelDe(clave: string): Papel | null {
+  const [tamano, orientacion] = clave.split(" ");
+  return orientacion ? { tamano: tamano as TamanoPlano, orientacion: orientacion as Orientacion } : null;
+}
+
+/** El aviso al poner o centrar un marco en el que lo dibujado no entra (T68, D2 A). */
+export const avisoMarco = (p: Papel): string => `Lo dibujado no entra en ${p.tamano.toUpperCase()} ${p.orientacion}: algo queda fuera del marco o pisa el rótulo`;
 
 /** El tope al escribir; el de la hoja, como en su pestaña. */
 export const topeDato = (campo: CampoFicha): number => (campo === "hoja" ? 60 : TOPES_META[campo]);

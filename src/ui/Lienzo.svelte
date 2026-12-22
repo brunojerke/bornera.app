@@ -41,7 +41,8 @@
   import { CONFIG_POR_DEFECTO, pasoAjuste, type Configuracion } from "./configuracion";
   import { FUENTE_REGLAS, FUENTE_REGLAS_SISTEMA } from "./reglas";
   import type { EscenaDesarrollo, EstadoHojas, Modo } from "./tipos";
-  import type { CampoFicha } from "./ficha";
+  import { avisoMarco, type CampoFicha, type Papel } from "./ficha";
+  import type { Plano } from "../core/model/dibujos";
   import { fechaHoraLocal } from "../editor/fecha";
 
   let {
@@ -56,6 +57,7 @@
     puedeRehacer = $bindable(false),
     modificado = $bindable(false),
     meta = $bindable(null),
+    plano = $bindable(null),
     cuentaAvisos = $bindable(null),
     estadoSimulacion = $bindable(null),
     sesion = $bindable(null),
@@ -102,6 +104,8 @@
     modificado?: boolean;
     /** Los datos del documento (T67), también para el título de la ventana: otro objeto si cambiaron. Solo lectura desde afuera. */
     meta?: Meta | null;
+    /** El marco de la hoja a la vista (T68): otro objeto si cambió. Solo lectura desde afuera. */
+    plano?: Plano | null;
     /**
      * Errores y avisos de las validaciones (T19) del editor a la vista; null en
      * las escenas que no se editan. Solo lectura desde afuera.
@@ -218,6 +222,7 @@
     const historial = () => {
       puedeDeshacer = ed?.puedeDeshacer ?? false;
       puedeRehacer = ed?.puedeRehacer ?? false;
+      plano = ed?.escena.plano ?? null;
       if (ed && ed.documento === documentoAbierto.documento) {
         modificado = ed.modificado;
         meta = ed.documento.meta;
@@ -660,6 +665,13 @@
   export function cambiarDato(campo: CampoFicha, valor: string, hoja: number): boolean {
     if (campo === "hoja") return renombrarHoja(hoja, valor) === null;
     return modo === "editar" && escena === "documento" && documentoAbierto.cambiarMeta(campo, valor);
+  }
+
+  /** Pone el marco en la hoja a la vista, centrado, o lo saca (T68); avisa si lo dibujado no entra. */
+  export function cambiarMarco(papel: Papel | null) {
+    if (modo !== "editar" || escena !== "documento" || !editor) return;
+    editor.cambiarMarco(papel);
+    if (papel && editor.escena.noEntraEnMarco()) onaviso?.(avisoMarco(papel));
   }
 
   /** Borra la hoja `i` (quien llama ya preguntó, si hacía falta). */

@@ -277,6 +277,24 @@ describe("aviso del formato 2 (T64)", () => {
     expect(p.avisos.slice(3)).toEqual(["Guardado", "Guardado", "Guardado"]);
   });
 
+  it("poner el marco pasa a 2 con el aviso, y quitarlo vuelve al mismo 1, byte a byte (T68, aj. 8)", async () => {
+    const p = preparar();
+    const texto = async () => {
+      const d = await desempaquetar(p.archivos.escritos.at(-1)!.bytes);
+      return d.ok ? d.texto : d.error;
+    };
+    await p.ops.guardar();
+    const uno = await texto();
+    expect(p.editor.cambiarMarco({ tamano: "a4", orientacion: "horizontal" })).toBe(true);
+    await p.ops.guardar();
+    expect((JSON.parse(await texto()) as { version: number }).version).toBe(2);
+    expect(p.editor.cambiarMarco(null)).toBe(true);
+    await p.ops.guardar();
+    expect(await texto()).toBe(uno);
+    expect((JSON.parse(uno) as { version: number }).version).toBe(1);
+    expect(p.avisos).toEqual(["Guardado", V2, "Guardado"]);
+  });
+
   it("un archivo nuevo con dibujos también avisa (L1), y con el tiempo cuando se mide", async () => {
     const p = preparar();
     p.medir = true;

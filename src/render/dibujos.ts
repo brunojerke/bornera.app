@@ -10,7 +10,7 @@
 // cambiar uno son cajas a lo largo de su trazo (`cajasRehacer`), no la caja
 // entera: un marco grande marcaría toda la hoja.
 
-import type { Dibujo, DibujoTexto, TamanoTexto } from "../core/model/dibujos";
+import type { Dibujo, DibujoLinea, DibujoRectangulo, DibujoTexto, TamanoTexto } from "../core/model/dibujos";
 import { seTocan, unirCajas, type Caja } from "./camara";
 import { grosorLinea, type InfoDibujo } from "./escena";
 import type { Renderer } from "./renderer";
@@ -30,6 +30,8 @@ export const RAYA_DIBUJO = 1;
 export const MARGEN_DIBUJO = 1;
 /** Largo de cada pedazo en que se parte una línea inclinada para rehacerla, en unidades. */
 const PEDAZO = 32;
+/** Un dibujo con trazo: lo que no es un texto. */
+export type DibujoTrazado = DibujoLinea | DibujoRectangulo;
 /** En cuántos pedazos, como mucho. */
 const PEDAZOS_MAXIMOS = 64;
 
@@ -49,7 +51,7 @@ function cajaTexto(d: DibujoTexto, lineas: readonly string[], porExceso: boolean
 }
 
 /** Caja de una línea o un rectángulo, agrandada `m` hacia cada lado. */
-function cajaTrazo(d: Exclude<Dibujo, DibujoTexto>, m: number): Caja {
+function cajaTrazo(d: DibujoTrazado, m: number): Caja {
   if (d.tipo === "rectangulo") return { x: d.x - m, y: d.y - m, ancho: d.ancho + 2 * m, alto: d.alto + 2 * m };
   return { x: Math.min(d.x1, d.x2) - m, y: Math.min(d.y1, d.y2) - m, ancho: Math.abs(d.x2 - d.x1) + 2 * m, alto: Math.abs(d.y2 - d.y1) + 2 * m };
 }
@@ -58,7 +60,7 @@ function cajaTrazo(d: Exclude<Dibujo, DibujoTexto>, m: number): Caja {
  * El recorrido de una línea o un rectángulo (x, y de cada punto seguidos), como
  * el de un cable; null en un texto.
  */
-function recorrido(d: Dibujo): number[] | null {
+export function recorrido(d: Dibujo): number[] | null {
   if (d.tipo === "linea") return [d.x1, d.y1, d.x2, d.y2];
   if (d.tipo === "texto") return null;
   const bx = d.x + d.ancho;
@@ -88,7 +90,7 @@ function cajasTrazo(puntos: readonly number[]): Caja[] {
 }
 
 /** True si el segmento de (ax, ay) a (bx, by) toca la caja (bordes incluidos). */
-function segmentoToca(ax: number, ay: number, bx: number, by: number, k: Caja): boolean {
+export function segmentoToca(ax: number, ay: number, bx: number, by: number, k: Caja): boolean {
   let t0 = 0;
   let t1 = 1;
   for (let eje = 0; eje < 2; eje++) {
@@ -122,9 +124,10 @@ const cajasTextos: number[] = [];
 /**
  * Anota el lado de (ax, ay) a (bx, by) si toca `v` (con el margen del trazo).
  * Continuo va entero. A rayas, solo las que tocan `v`, contadas desde (ax, ay):
- * caen en el mismo lugar en todos los mosaicos. Devuelve la cuenta nueva.
+ * caen en el mismo lugar en todos los mosaicos. `corte` acorta cada raya en
+ * las dos puntas (el resaltado). Devuelve la cuenta nueva.
  */
-function anotarLado(ax: number, ay: number, bx: number, by: number, rayas: boolean, v: Caja, n: number): number {
+function anotarLado(ax: number, ay: number, bx: number, by: number, rayas: boolean, v: Caja, n: number, salida: number[], corte: number): number {
   const dx = bx - ax;
   const dy = by - ay;
   // Parte del lado dentro de la caja, de 0 a 1 (Liang–Barsky).
@@ -146,10 +149,10 @@ function anotarLado(ax: number, ay: number, bx: number, by: number, rayas: boole
   if (t0 > t1) return n;
   if (!rayas) {
     const j = n * 4;
-    tramos[j] = ax;
-    tramos[j + 1] = ay;
-    tramos[j + 2] = bx;
-    tramos[j + 3] = by;
+    salida[j] = ax;
+    salida[j + 1] = ay;
+    salida[j + 2] = bx;
+    salida[j + 3] = by;
     return n + 1;
   }
   const largo = Math.hypot(dx, dy);
@@ -158,14 +161,34 @@ function anotarLado(ax: number, ay: number, bx: number, by: number, rayas: boole
   const paso = 2 * RAYA_DIBUJO;
   for (let s = Math.floor((t0 * largo) / paso) * paso; s < largo && s <= t1 * largo; s += paso) {
     const e = Math.min(s + RAYA_DIBUJO, largo);
+    // Siempre queda al menos `corte` de raya (1 px o más): una sin largo no se pinta.
+    const c = Math.max(0, Math.min(corte, (e - s - corte) / 2));
     const j = n * 4;
-    tramos[j] = ax + ux * s;
-    tramos[j + 1] = ay + uy * s;
-    tramos[j + 2] = ax + ux * e;
-    tramos[j + 3] = ay + uy * e;
+    salida[j] = ax + ux * (s + c);
+    salida[j + 1] = ay + uy * (s + c);
+    salida[j + 2] = ax + ux * (e - c);
+    salida[j + 3] = ay + uy * (e - c);
     n++;
   }
   return n;
+}
+
+/**
+ * Anota en `salida`, desde el tramo `n`, lo que se ve en `v` de una línea o un
+ * rectángulo, con su trazo. Con `corte`, las rayas del resaltado (T68), más
+ * gruesas: cada una en el lugar de la suya, acortada para que el tope cuadrado
+ * no se coma el hueco. Devuelve la cuenta nueva.
+ */
+export function anotarTrazo(d: DibujoTrazado, v: Caja, n: number, salida: number[], corte = 0): number {
+  const rayas = d.trazo === "rayas";
+  if (d.tipo === "linea") return anotarLado(d.x1, d.y1, d.x2, d.y2, rayas, v, n, salida, corte);
+  const { x, y } = d;
+  const bx = x + d.ancho;
+  const by = y + d.alto;
+  n = anotarLado(x, y, bx, y, rayas, v, n, salida, corte);
+  n = anotarLado(bx, y, bx, by, rayas, v, n, salida, corte);
+  n = anotarLado(x, by, bx, by, rayas, v, n, salida, corte);
+  return anotarLado(x, y, x, by, rayas, v, n, salida, corte);
 }
 
 export class DibujosEscena {
@@ -229,12 +252,17 @@ export class DibujosEscena {
     return [{ x: c[j]!, y: c[j + 1]!, ancho: c[j + 2]! - c[j]!, alto: c[j + 3]! - c[j + 1]! }];
   }
 
-  /** Cómo se resalta: el recorrido de una línea o un rectángulo, o la caja de un texto; null si no está. */
-  resalte(id: string): { puntos: readonly number[] } | { caja: Caja } | null {
+  /** Cómo se resalta: la línea o el rectángulo, con su trazo (T68), o la caja de un texto; null si no está. */
+  resalte(id: string): { trazado: DibujoTrazado } | { caja: Caja } | null {
     const i = this.lugar(id);
     if (i === undefined) return null;
-    const puntos = recorrido(this.lista[i]!);
-    return puntos ? { puntos } : { caja: this.cajaElegir(i) };
+    const d = this.lista[i]!;
+    return d.tipo === "texto" ? { caja: this.cajaElegir(i) } : { trazado: d };
+  }
+
+  /** Los dibujos, en orden (no se cambian). */
+  get todos(): readonly Dibujo[] {
+    return this.lista;
   }
 
   /** La caja de un texto con el ancho promedio: la que se toca y se resalta. */
@@ -312,16 +340,7 @@ export class DibujosEscena {
       tocan++;
       const d = lista[i]!;
       if (d.tipo === "texto") textos++;
-      else if (d.tipo === "linea") n = anotarLado(d.x1, d.y1, d.x2, d.y2, d.trazo === "rayas", v, n);
-      else {
-        const rayas = d.trazo === "rayas";
-        const bx = d.x + d.ancho;
-        const by = d.y + d.alto;
-        n = anotarLado(d.x, d.y, bx, d.y, rayas, v, n);
-        n = anotarLado(bx, d.y, bx, by, rayas, v, n);
-        n = anotarLado(d.x, by, bx, by, rayas, v, n);
-        n = anotarLado(d.x, d.y, d.x, by, rayas, v, n);
-      }
+      else n = anotarTrazo(d, v, n, tramos);
     }
     const conTextos = textos > 0 && detalle.textos;
     if (n === 0 && !conTextos) return tocan;

@@ -3,25 +3,33 @@
   // elegido (T67, D1 A, docs/plan-T67.md). Un solo borrador (`EdicionCampo`):
   // Enter o salir confirman (un paso), Esc cancela; con un error, Enter sigue
   // y salir vuelve. Ctrl+Z es del campo. En Simular, deshabilitados.
+  // Abajo, el marco de la hoja (T68, D1 A): elegirlo o centrarlo es un paso.
   import { onDestroy } from "svelte";
+  import type { Plano } from "../core/model/dibujos";
   import type { Documento, Meta } from "../core/model/documento";
   import { EdicionCampo, type ModoConfirmar } from "./edicionEtiqueta";
-  import { CAMPOS_DOCUMENTO, CAMPOS_HOJA, fechaRara, mostrarDato, reglasDato, topeDato, type CambiarDato, type CampoFicha } from "./ficha";
+  import { CAMPOS_DOCUMENTO, CAMPOS_HOJA, claveMarco, fechaRara, MARCOS, mostrarDato, papelDe, reglasDato, topeDato, type CambiarDato, type CampoFicha, type Papel } from "./ficha";
   import type { EstadoHojas } from "./tipos";
 
   let {
     documento,
     meta,
     hojas,
+    plano,
     soloLectura,
     oncambiar,
+    onmarco,
   }: {
     documento: Documento;
     /** `documento.meta`: aparte, porque cada cambio pone otro objeto. */
     meta: Meta;
     hojas: EstadoHojas;
+    /** El marco de la hoja a la vista (T68): otro objeto si cambió. */
+    plano: Plano | null;
     soloLectura: boolean;
     oncambiar: CambiarDato;
+    /** Pone el marco, centrado, o lo saca (null). */
+    onmarco: (papel: Papel | null) => void;
   } = $props();
 
   let edicion: EdicionCampo<CambiarDato> | null = null;
@@ -64,6 +72,12 @@
     // También si el valor no cambió: una fecha a medias sigue a la vista.
     el.value = mostrar(c);
     el.blur();
+  }
+
+  /** Suelta la lista: con el foco ahí, las teclas del editor elegirían otro marco. */
+  function elegirMarco(e: Event & { currentTarget: HTMLSelectElement }) {
+    onmarco(papelDe(e.currentTarget.value));
+    e.currentTarget.blur();
   }
 
   function alTecla(e: KeyboardEvent) {
@@ -115,6 +129,15 @@
 
 {@render lista("Documento", CAMPOS_DOCUMENTO)}
 {@render lista("Hoja", CAMPOS_HOJA)}
+<div class="marco">
+  <label for="marco">Marco</label>
+  <select id="marco" disabled={soloLectura} value={claveMarco(plano)} onchange={elegirMarco}>
+    {#each MARCOS as [clave, nombre] (clave)}
+      <option value={clave}>{nombre}</option>
+    {/each}
+  </select>
+  <button title="Centrar el marco en lo dibujado" disabled={soloLectura || !plano} onclick={() => onmarco(plano)}>Centrar</button>
+</div>
 
 <style>
   h3 {
@@ -126,7 +149,8 @@
     color: var(--texto-suave);
   }
 
-  label {
+  label,
+  .marco {
     display: flex;
     align-items: center;
     min-height: 30px;
@@ -138,7 +162,15 @@
     color: var(--texto-suave);
   }
 
-  input {
+  /* Angosto, para que en la fila entre el nombre entero del marco (aj. 1). */
+  .marco label {
+    margin-right: 8px;
+    color: var(--texto-suave);
+  }
+
+  input,
+  select,
+  button {
     box-sizing: border-box;
     flex: 1;
     min-width: 0;
@@ -151,7 +183,26 @@
     border-radius: 4px;
   }
 
-  input:focus {
+  .marco > * {
+    padding: 0 4px;
+  }
+
+  .marco label {
+    padding: 0;
+  }
+
+  button {
+    flex: none;
+    margin-left: 4px;
+    cursor: pointer;
+  }
+
+  button:hover {
+    background: var(--hover);
+  }
+
+  input:focus,
+  select:focus {
     outline: 2px solid var(--acento);
     outline-offset: -1px;
   }
@@ -161,8 +212,9 @@
     outline-color: var(--error, #d33);
   }
 
-  input:disabled {
+  :disabled {
     opacity: 0.7;
+    cursor: default;
   }
 
   p {

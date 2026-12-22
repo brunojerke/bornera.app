@@ -241,8 +241,9 @@ export class DocumentoAbierto {
       return cambio;
     }
     if (comando instanceof CambiarMeta) {
-      // De todo el documento (T67): no cambia de hoja, ni hay nada que redibujar.
+      // De todo el documento (T67): no cambia de hoja; se redibuja el rótulo, si hay (T68).
       const cambio = accion === "deshacer" ? h.deshacer() : h.rehacer();
+      this.editor.refrescarRotulo();
       this.alCambiarHistorial?.();
       return cambio;
     }
@@ -309,12 +310,13 @@ export class DocumentoAbierto {
 
   /**
    * Cambia un dato del documento (título, autor…): un paso, que no es de
-   * ninguna hoja ni redibuja. Igual, o en Simular, nada. Devuelve si hubo un
+   * ninguna hoja y redibuja solo el rótulo, si hay (T68). Igual, o en Simular, nada. Devuelve si hubo un
    * paso. Tira si el valor no se puede escribir (`motivoMeta`).
    */
   cambiarMeta(campo: CampoMeta, valor: string): boolean {
     if (this.bloqueado || valor === (this.documento.meta[campo] ?? "")) return false;
     this.historial.ejecutar(new CambiarMeta(campo, valor));
+    this.editor.refrescarRotulo();
     this.alCambiarHistorial?.();
     return true;
   }
@@ -391,6 +393,8 @@ export class DocumentoAbierto {
     else {
       this.editor.etiquetas.invalidar();
       this.editor.ponerAlDiaOtrasHojas();
+      // Su nombre, su lugar o cuántas hay (T68); las que no se ven, al volver a verse.
+      this.editor.refrescarRotulo();
     }
     this.alCambiarHistorial?.();
   }
