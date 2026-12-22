@@ -125,6 +125,15 @@ export interface InfoDinamico {
    * copias de 1 px: usarlo solo en los cuadros que se quieren medir.
    */
   medir(dibujar: () => void): number;
+  /** Número de este cuadro, para `alDia` (T69). */
+  cuadro: number;
+  /**
+   * False si en `caja` se ve un mosaico sucio dibujado antes del cuadro
+   * `desde`: muestra algo que ya no está (T69: el tiempo de un KT que empezó a
+   * contar). Ese mosaico se rehace seguro en el próximo cuadro, que ya está
+   * pedido porque quedan sucios.
+   */
+  alDia(caja: Caja, desde: number): boolean;
 }
 
 /** Dibuja la capa dinámica, en unidades de grilla. */
@@ -145,7 +154,8 @@ export function contextoNuevo(transparente: boolean): CanvasRenderingContext2D {
 /** Reloj en ms para medir el presupuesto de cada cuadro (los tests usan uno falso). */
 export type Reloj = () => number;
 
-/** Prioridad (menor, antes) de un mosaico visible sucio, de uno visible que falta y de uno del margen. */
+/** Prioridad (menor, antes) de un mosaico visible que una cuenta espera (T69), de uno visible sucio, de uno visible que falta y de uno del margen. */
+const PRIORIDAD_URGENTE = -2e6;
 const PRIORIDAD_SUCIO = -1e6;
 const PRIORIDAD_FALTA = 0;
 const PRIORIDAD_MARGEN = 1e6;
@@ -218,7 +228,7 @@ export class Capas {
       const c = crearContexto(false);
       c.canvas.width = TAM_MOSAICO;
       c.canvas.height = TAM_MOSAICO;
-      return { ctx: c, r: new RendererCanvas(c), k: NaN, i: 0, j: 0, usado: 0, sucio: false };
+      return { ctx: c, r: new RendererCanvas(c), k: NaN, i: 0, j: 0, usado: 0, sucio: false, hecho: 0, urgente: false };
     });
     this.sonda = crearContexto(true);
     this.sonda.canvas.width = 1;
@@ -383,7 +393,7 @@ export class Capas {
           medida.dinamica += ms;
           return ms;
         };
-        this.dinamico(r, { escala: camara.escala, colores: this.colores, visible: pantalla, medir });
+        this.dinamico(r, { escala: camara.escala, colores: this.colores, visible: pantalla, medir, cuadro: this.cuadro, alDia: (caja, desde) => this.alDia(caja, desde, k, pantalla) });
         r.restaurar();
         r.volcarTextos();
         r.textos = null;
@@ -489,7 +499,7 @@ export class Capas {
           if (!m.sucio) continue;
         }
         const fuera = i < vi0 || i > vi1 || j < vj0 || j > vj1;
-        const base = fuera ? PRIORIDAD_MARGEN : m ? PRIORIDAD_SUCIO : PRIORIDAD_FALTA;
+        const base = fuera ? PRIORIDAD_MARGEN : m ? (m.urgente ? PRIORIDAD_URGENTE : PRIORIDAD_SUCIO) : PRIORIDAD_FALTA;
         pendientes.push({ i, j, prioridad: base + (i - ci) ** 2 + (j - cj) ** 2 });
       }
     }
@@ -501,7 +511,7 @@ export class Capas {
     const t0 = this.reloj();
     let hechos = 0;
     for (const p of pendientes) {
-      if (hechos > 0 && this.reloj() - t0 + this.estimadoMosaico > presupuesto) break;
+      if (hechos > 0 && p.prioridad >= PRIORIDAD_SUCIO && this.reloj() - t0 + this.estimadoMosaico > presupuesto) break;
       const t = this.reloj();
       this.dibujarMosaico(p.i, p.j, k, dpr);
       this.estimadoMosaico = 0.7 * this.estimadoMosaico + 0.3 * (this.reloj() - t);
@@ -509,6 +519,28 @@ export class Capas {
     }
     medida.mosaicos = hechos;
     return pendientes.length - hechos;
+  }
+
+  /**
+   * `InfoDinamico.alDia` con el nivel `k` de la cámara. Con otro nivel en
+   * pantalla (zoom en curso) los sucios no se muestran: al día. Solo mira lo
+   * que se ve (`v`): un mosaico fuera del margen queda sucio sin rehacerse.
+   */
+  private alDia(caja: Caja, desde: number, k: number, v: Caja): boolean {
+    const mos = this.mosaicos;
+    if (!this._opciones.cache || k !== mos.k) return true;
+    const lado = TAM_MOSAICO / k;
+    const x0 = Math.max(caja.x, v.x);
+    const y0 = Math.max(caja.y, v.y);
+    const x1 = Math.min(caja.x + caja.ancho, v.x + v.ancho);
+    const y1 = Math.min(caja.y + caja.alto, v.y + v.alto);
+    let bien = true;
+    for (const m of mos.actuales.values()) {
+      if (!m.sucio || m.hecho >= desde || m.i * lado >= x1 || (m.i + 1) * lado <= x0 || m.j * lado >= y1 || (m.j + 1) * lado <= y0) continue;
+      m.urgente = true;
+      bien = false;
+    }
+    return bien;
   }
 
   private dibujarMosaico(i: number, j: number, k: number, dpr: number): void {

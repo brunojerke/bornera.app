@@ -225,6 +225,8 @@ function rendererFalso(): { r: Renderer; llamadas: string[]; estilos: unknown[] 
 }
 
 const COLORES = { acento: "#06f" } as Colores;
+/** Los mosaicos, siempre al día (T69). */
+const AL_DIA = { cuadro: 1, alDia: () => true };
 /** `medir` de la capa dinámica: dibuja y dice que tardó 7 ms (sin sonda de verdad). */
 const MEDIR = (dibujar: () => void): number => {
   dibujar();
@@ -287,11 +289,11 @@ describe("Editor con la herramienta Colocar", () => {
   it("la capa dinámica dibuja la vista previa con el color de acento, y nada sin herramienta", () => {
     const { editor } = armar();
     const f = rendererFalso();
-    editor.dibujarDinamico(f.r, { escala: 20, colores: COLORES, medir: MEDIR, visible: TODO });
+    editor.dibujarDinamico(f.r, { escala: 20, colores: COLORES, medir: MEDIR, ...AL_DIA, visible: TODO });
     expect(f.llamadas).toEqual([]);
 
     editor.aplicar(editor.iniciarColocar(SIMBOLOS[0]!, "clic")!.mover(ev(0, 0)));
-    editor.dibujarDinamico(f.r, { escala: 20, colores: COLORES, medir: MEDIR, visible: TODO });
+    editor.dibujarDinamico(f.r, { escala: 20, colores: COLORES, medir: MEDIR, ...AL_DIA, visible: TODO });
     expect(f.estilos[0]).toMatchObject({ trazo: "#06f", relleno: "#06f" });
     expect(f.llamadas).toContain("simbolo");
   });
@@ -439,7 +441,7 @@ describe("Editor: selección", () => {
       get: (obj, nombre, recv) =>
         nombre === "rectangulos" ? (_: ArrayLike<number>, n: number) => (dibujados = n) : Reflect.get(obj, nombre, recv),
     });
-    editor.dibujarDinamico(r, { escala: 20, colores: COLORES, medir: MEDIR, visible: { x: -20, y: -20, ancho: 40, alto: 40 } });
+    editor.dibujarDinamico(r, { escala: 20, colores: COLORES, medir: MEDIR, ...AL_DIA, visible: { x: -20, y: -20, ancho: 40, alto: 40 } });
     // Un solo trazo, con un recuadro: el de 'b' está fuera de pantalla.
     expect(dibujados).toBe(1);
     expect(f.llamadas.filter((l) => l === "rectangulo")).toHaveLength(0);
@@ -569,7 +571,7 @@ describe("Editor: mover arrastrando", () => {
   it("la capa dinámica dibuja lo arrastrado corrido, con su resaltado", () => {
     const { editor } = conUno();
     const f = rendererFalso();
-    const pantalla = { visible: { x: 40, y: -20, ancho: 40, alto: 40 }, escala: 20, colores: COLORES, medir: MEDIR };
+    const pantalla = { visible: { x: 40, y: -20, ancho: 40, alto: 40 }, escala: 20, colores: COLORES, medir: MEDIR, ...AL_DIA };
     editor.dibujarDinamico(f.r, pantalla);
     expect(f.llamadas).toEqual([]); // el componente está en 0, fuera de pantalla
 
@@ -592,7 +594,7 @@ describe("Editor: diagnóstico del arrastre (alpha.2)", () => {
     editor.aplicar(editor.activa.presionar(ev(0, 0)));
     editor.aplicar(editor.activa.mover(ev(3, 0)));
     const f = rendererFalso();
-    editor.dibujarDinamico(f.r, { escala: 20, colores: COLORES, medir: MEDIR, visible: TODO });
+    editor.dibujarDinamico(f.r, { escala: 20, colores: COLORES, medir: MEDIR, ...AL_DIA, visible: TODO });
     return f.llamadas;
   }
 
@@ -630,7 +632,7 @@ describe("Editor: diagnóstico del arrastre (alpha.2)", () => {
       editor.aplicar(editor.activa.presionar(ev(0, 0)));
       editor.aplicar(editor.activa.mover(ev(3, 0)));
       const f = rendererFalso();
-      editor.dibujarDinamico(f.r, { escala: 20, colores: COLORES, medir: MEDIR, visible: TODO });
+      editor.dibujarDinamico(f.r, { escala: 20, colores: COLORES, medir: MEDIR, ...AL_DIA, visible: TODO });
       return f.llamadas;
     };
     const ochenta = dibujar(80);
@@ -658,7 +660,7 @@ describe("Editor: diagnóstico del arrastre (alpha.2)", () => {
       dibujar();
       return 2.5;
     };
-    const info = { escala: 20, colores: COLORES, medir, visible: TODO };
+    const info = { escala: 20, colores: COLORES, medir, ...AL_DIA, visible: TODO };
 
     for (const sonda of [false, true]) {
       editor.diagnostico = { modo: "completos", sonda };
@@ -857,7 +859,7 @@ describe("Editor: atajos (T10)", () => {
     // La previa se dibuja con esa orientación…
     const g: unknown[][] = [];
     const r = new Proxy({} as Renderer, { get: (_, nombre) => (...a: unknown[]) => g.push([nombre, ...a]) });
-    editor.dibujarDinamico(r, { escala: 20, colores: COLORES, medir: MEDIR, visible: TODO });
+    editor.dibujarDinamico(r, { escala: 20, colores: COLORES, medir: MEDIR, ...AL_DIA, visible: TODO });
     expect(g).toContainEqual(["rotar", 180]);
     expect(g).toContainEqual(["escalar", -1, 1]);
     // …y es la que queda en el documento.

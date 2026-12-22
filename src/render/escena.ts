@@ -78,6 +78,10 @@ export interface ComponenteEscena extends Colocacion {
   etiqueta?: string;
   /** Lista de referencias cruzadas de una bobina (T18), ya armada; sin lista, undefined. */
   referencias?: readonly string[];
+  /** El tiempo de una bobina KT (T69), ya escrito: "5 s". */
+  tiempo?: string;
+  /** En Simular (T69): la bobina KT cuenta; la cuenta va en la capa dinámica y `tiempo` no se dibuja. */
+  cuenta?: true;
   /**
    * Lleva el contorno a rayas de una validación de etiqueta (T19: R1 a R6 y
    * R9), ya resuelto por el editor: el dibujo no sabe de reglas.
@@ -123,7 +127,7 @@ export class Escena implements Contenido {
     this.visibles = new Uint32Array(componentes.length);
     let total: Caja | null = null;
     componentes.forEach((c, i) => {
-      const k = cajaDibujo(c.def, c, c.etiqueta, c.referencias);
+      const k = cajaDibujo(c.def, c, c.etiqueta, c.referencias, c.tiempo);
       this.cajas.set([k.x, k.y, k.x + k.ancho, k.y + k.alto], i * 4);
       total = total ? unirCajas(total, k) : k;
     });
@@ -245,7 +249,7 @@ export function dibujarComponentes(
     const c = componentes[indices[i]!]!;
     if (c.encendido === true) rellenarCuerpo(r, c, colores.encendida ?? colores.borne);
     const def = c.accionado === true ? definicionAccionada(c.def) : c.giro !== undefined ? definicionGirando(c.def, c.giro, c.espejado) : c.def;
-    dibujarSimbolo(r, def, c, { etiqueta: c.etiqueta, textos: detalle.textos, referencias: c.referencias });
+    dibujarSimbolo(r, def, c, { etiqueta: c.etiqueta, textos: detalle.textos, referencias: c.referencias, tiempo: c.cuenta ? undefined : c.tiempo });
   }
 
   // El umbral antes que nada: debajo de él, marcas y contornos no cuestan ni una lectura (T19, agregado 1).

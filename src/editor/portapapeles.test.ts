@@ -427,7 +427,7 @@ describe("Editor: conflictos del ajuste 2 con Ctrl+V y Ctrl+D (T16)", () => {
 describe("Editor: la previa de pegar (T16)", () => {
   /** Renderer que solo cuenta llamadas. */
   const renderer = () => new Proxy({} as Renderer, { get: () => () => undefined });
-  const info = { escala: 20, colores: { acento: "#06f", aviso: "#f60" } as Colores, medir: (d: () => void) => (d(), 0), visible: { x: -1e6, y: -1e6, ancho: 2e6, alto: 2e6 } };
+  const info = { escala: 20, colores: { acento: "#06f", aviso: "#f60" } as Colores, medir: (d: () => void) => (d(), 0), cuadro: 1, alDia: () => true, visible: { x: -1e6, y: -1e6, ancho: 2e6, alto: 2e6 } };
 
   it("moverla no invalida mosaicos: solo pide un cuadro por punto de grilla nuevo", () => {
     const { editor, vista, poner, tender } = armar();

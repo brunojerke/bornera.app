@@ -149,7 +149,7 @@ import { anotarTramos, EscenaEditable, type CableEscena } from "../render/escena
 import type { Renderer } from "../render/renderer";
 import { dibujarCablesArrastre, dibujarCableEnCurso, dibujarCruces, dibujarMarcasCable, type DibujoCableEnCurso } from "../render/cableEnCurso";
 import { dibujarAnillos, dibujarDisparos, dibujarRectangulo, dibujarResalte, dibujarSeleccion, dibujarTiradores, MARGEN_RESALTADO } from "../render/resaltado";
-import { dibujarCuentas } from "../render/cuentas";
+import { dibujarCuentas, type CuentasVistas } from "../render/cuentas";
 import { dibujarMarcasBornes, dibujarSimbolo } from "../render/simbolo";
 import { esDePortapapeles, type Accion, type AccionPortapapeles } from "./atajos";
 import { armarDibujoPegado, dibujarPegado, type DibujoPegado } from "./dibujoPegar";
@@ -175,7 +175,7 @@ import { estadoDe, indiceEstado, type EstadoComponente, type IndiceEstado } from
 import type { FilaReferencia, Ubicacion } from "../core/model/referencias";
 import type { ReferenciasDocumento } from "../core/model/referenciasDocumento";
 import { Parpadeo, type RelojParpadeo } from "./parpadeo";
-import { RefrescoCuenta, textoCuenta, type FuenteCuenta } from "./cuentaKT";
+import { RefrescoCuenta, textoCuenta, textoTiempoKT, type FuenteCuenta } from "./cuentaKT";
 import { objetivoEn, radioBorne, type Objetivo } from "./objetivo";
 import type { Herramienta, Resultado } from "./herramientas/tipos";
 
@@ -622,6 +622,8 @@ export class Editor {
   };
   /** Un turno para todas las cuentas a la vista (T59): pide un cuadro cuando cambia un texto. */
   private readonly refrescoCuenta = new RefrescoCuenta(() => this.vista?.invalidar());
+  /** Las cuentas del último cuadro (T69): una nueva espera a que su mosaico deje de mostrar el tiempo. */
+  private cuentasVistas: CuentasVistas = new Map();
   /** Anillos de la selección única (R7, R8 y R11): x, y seguidos, y de qué cambio y selección son. */
   private anillos: { clave: string; puntos: number[] } = { clave: "", puntos: [] };
   /** La nota del último renombrado, con el id del componente; se borra con el próximo cambio o selección. */
@@ -2463,7 +2465,9 @@ export class Editor {
   readonly dibujarDinamico = (r: Renderer, info: InfoDinamico): void => {
     if (this._disparados.length > 0 && nivelDetalle(info.escala).bornes) dibujarDisparos(r, info, this.escena, this._disparados, this.ocultaParpadeo);
     // T59: la cuenta de los KT, como las etiquetas (sin textos con zoom muy alejado).
-    if (this._simulacion && this._simulacion.sim.vencen.length > 0 && nivelDetalle(info.escala).textos) dibujarCuentas(r, info, this.escena, this.textosCuenta());
+    const conCuentas = this._simulacion && this._simulacion.sim.vencen.length > 0 && nivelDetalle(info.escala).textos;
+    if (conCuentas) this.cuentasVistas = dibujarCuentas(r, info, this.escena, this.textosCuenta(), this.cuentasVistas);
+    else if (this.cuentasVistas.size > 0) this.cuentasVistas = new Map();
     const ae = this.arrastre;
     const a = ae && this.seleccionar.arrastre;
     const rc = this.reconexion;
@@ -2674,6 +2678,7 @@ export class Editor {
     const e: ComponenteEscena = { def, x: c.x, y: c.y, rotacion: c.rot, espejado: c.espejado, etiqueta: c.etiqueta || undefined };
     const referencias = this.referencias.lineas(c.id);
     if (referencias) e.referencias = referencias;
+    if (esBobina(def) && def.temporizador !== undefined) e.tiempo = textoTiempoKT(c.params["tiempo"]);
     if (this.avisos.conContorno(c.id)) e.conAviso = true;
     return e;
   }

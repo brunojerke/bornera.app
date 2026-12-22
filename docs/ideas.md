@@ -59,8 +59,10 @@ Lista única (C1 de la fase Temporizadores, 2026-12-16): estas letras son las qu
 
 ## Cómo juzgar B15 con el banco igualado
 - **Qué:** revisar cómo se juzga B15 máx. (encuadrar con F, 500) con el banco igualado: cae en dos grupos, cerca de 6 y de 9 ms, en los dos exes, y la mediana de 6 calientes salta de uno al otro. En C1 de la 6c no pasó (7,4 contra 6,1, tope 7,1): «ruido con dato». En T48, igualado, dio ~9 con el mismo exe en los dos lados; las frías siguen en ~6. Datos en `docs/bench.md` (C1 de la 6c y T48).
-- **Causa:** sin investigar. B15 es control: mientras tanto, un «no pasa» suyo no dice si hay regresión.
-- **Cuándo:** sin fecha (Bruno, 2026-12-14).
+- **Causa conocida en T69 (2026-12-22): la carga previa de G9**, como B1 2.º en C1. Con G9 en A, B15 en caliente da 9,5 y 9,6 ms contra 6,4 y 6,3 de la base; el mismo T69 sin las filas G9 (diagnóstico) da 6,3 contra 6,5. En frío, antes de que corra G9, no sube. La escena de B15 no tiene ningún KT. Por qué G9 lleva al grupo alto no se investigó.
+- **Propuesta (tarea del banco, fuera de T69):** que G9 no corra antes de B15: pasarla a un trozo o botón aparte, o a una apertura propia después de B15. Hasta entonces, B15 no sirve de control en un ABBA donde solo un exe trae G9.
+- **En la misma tarea, las filas de 100 símbolos del banco:** las filas de 100 símbolos al 31 % cayeron en «ruido con dato» en T65b (Arrastre), T68 (Seleccionar) y T69 (Arrastre, Seleccionar, Mover 1 y Mover todo). Revisar si se miden con muy pocas vueltas o si conviene que solo informen. También cayeron ahí una de 500 en T65b (Seleccionar al 31 %) y una en T69 (Arrastrar 40 en contornos al 58 %).
+- **Cuándo:** tarea del banco, antes de C1 de la fase Dibujo y documentación (Bruno, 2026-12-22).
 
 ## S1: el dibujo del cuadro subió en la 6c
 - **Qué:** en el ABBA de C1 de la 6c, S1 pasó por 0,06 ms (18,05 → 19,80, límite 19,86) y lo que sube es el dibujo del cuadro, 13,5 → 14,6 ms, con `src/render` igual; netlist e iniciar no suben. Investigar si viene de la biblioteca (54 símbolos, campos nuevos en las definiciones).
@@ -169,7 +171,7 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
 - **No son eléctricos:** no tienen bornes, no unen redes ni entran en la netlist ni en la simulación.
 - **Formato:** cambia el `.brn` (elementos nuevos en la hoja); se planea la versión del formato y qué hace una versión vieja al abrirlo.
 - **Cuándo:** después de Temporizadores y antes de Fluídica.
-- **Suma (Bruno, 2026-12-16, T58, D-T58-3 A):** mostrar el tiempo junto al KT en el lienzo («5 s»). En T58 el tiempo se ve y se cambia solo en Propiedades. Entra en la fase (T69).
+- **Suma (Bruno, 2026-12-16, T58, D-T58-3 A):** mostrar el tiempo junto al KT en el lienzo («5 s»). En T58 el tiempo se ve y se cambia solo en Propiedades. Entra en la fase (T69). **Hecho (T69, 2026-12-22)**, `docs/plan-T69.md`.
 - **Plan aprobado** (Bruno, 2026-12-19): `docs/plan-fase-dibujo.md` (T61–T69, C1–C3; D-DD-1 a 6, 8 y 9 en A, D-DD-7 en C, 6 ajustes); sale como `0.1.11`.
 - **Fuera de la fase, sin fecha** (Bruno, 2026-12-19):
   - Cotas (D-DD-1 B): piden flechas y un texto atado a la medida.

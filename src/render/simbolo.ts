@@ -40,6 +40,8 @@ export interface OpcionesSimbolo {
    * viene y no está vacía.
    */
   referencias?: readonly string[];
+  /** El tiempo de un KT ("5 s", T69), donde va su cuenta (`posicionCuenta`). */
+  tiempo?: string;
 }
 
 /** Alto de la letra de la etiqueta: 2,5 mm. */
@@ -97,29 +99,24 @@ export function anchoTexto(texto: string, alto: number): number {
  * promedio): con 90° o 270° va centrada y sobresale a los dos lados.
  * Para elegir y resaltar se usa `cajaEtiqueta`, más ajustada.
  */
-export function cajaDibujo(def: DefinicionSimbolo, c: Colocacion, etiqueta?: string, referencias?: readonly string[]): Caja {
+export function cajaDibujo(def: DefinicionSimbolo, c: Colocacion, etiqueta?: string, referencias?: readonly string[], tiempo?: string): Caja {
   const s = cajaSimbolo(def, c);
   let x0 = s.x - MARGEN_TEXTOS;
   let y0 = s.y - MARGEN_TEXTOS;
   let x1 = s.x + s.ancho + MARGEN_TEXTOS;
   let y1 = s.y + s.alto + MARGEN_TEXTOS;
-  const e = cajaTextoEtiqueta(def, c, etiqueta, ANCHO_LETRA_MAXIMO);
-  if (e) {
+  for (const e of [
+    cajaTextoEtiqueta(def, c, etiqueta, ANCHO_LETRA_MAXIMO),
+    cajaTextoReferencias(def, c, referencias, ANCHO_LETRA_MAXIMO),
+    tiempo ? cajaTiempo(def, c, tiempo) : null,
+  ]) {
+    if (!e) continue;
     // Medio alto de letra de margen alrededor, por las dudas (acentos, suavizado).
     const m = ALTO_ETIQUETA / 2;
     x0 = Math.min(x0, e.x - m);
     y0 = Math.min(y0, e.y - m);
     x1 = Math.max(x1, e.x + e.ancho + m);
     y1 = Math.max(y1, e.y + e.alto + m);
-  }
-  const l = cajaTextoReferencias(def, c, referencias, ANCHO_LETRA_MAXIMO);
-  if (l) {
-    // El mismo margen que la etiqueta.
-    const m = ALTO_ETIQUETA / 2;
-    x0 = Math.min(x0, l.x - m);
-    y0 = Math.min(y0, l.y - m);
-    x1 = Math.max(x1, l.x + l.ancho + m);
-    y1 = Math.max(y1, l.y + l.alto + m);
   }
   return { x: x0, y: y0, ancho: x1 - x0, alto: y1 - y0 };
 }
@@ -214,12 +211,20 @@ export function cajaEtiqueta(def: DefinicionSimbolo, c: Colocacion, etiqueta?: s
 
 /** Caja de la etiqueta con `anchoLetra` por letra (en altos de letra). */
 function cajaTextoEtiqueta(def: DefinicionSimbolo, c: Colocacion, etiqueta: string | undefined, anchoLetra: number): Caja | null {
-  if (!etiqueta) return null;
-  const e = posicionEtiqueta(def, c);
-  const ancho = etiqueta.length * ALTO_ETIQUETA * anchoLetra;
-  // Derecha: el texto termina en e.x. Centro: se reparte a los dos lados.
-  const izquierda = c.x + e.x - (e.alineacion === "derecha" ? ancho : ancho / 2);
-  return { x: izquierda, y: c.y + e.y - ALTO_ETIQUETA / 2, ancho, alto: ALTO_ETIQUETA };
+  return etiqueta ? cajaRenglon(posicionEtiqueta(def, c), c, etiqueta, anchoLetra) : null;
+}
+
+/** Caja del tiempo de un KT (T69), por exceso (la letra más ancha): lo que ocupa en la capa estática. */
+export function cajaTiempo(def: DefinicionSimbolo, c: Colocacion, tiempo: string): Caja {
+  return cajaRenglon(posicionCuenta(def, c), c, tiempo, ANCHO_LETRA_MAXIMO);
+}
+
+/** Caja de un renglón del alto de la etiqueta puesto en `p`, relativo a `c`. */
+function cajaRenglon(p: PosicionTexto, c: Colocacion, texto: string, anchoLetra: number): Caja {
+  const ancho = texto.length * ALTO_ETIQUETA * anchoLetra;
+  // Derecha: el texto termina en p.x. Centro: se reparte a los dos lados.
+  const izquierda = c.x + p.x - (p.alineacion === "derecha" ? ancho : ancho / 2);
+  return { x: izquierda, y: c.y + p.y - ALTO_ETIQUETA / 2, ancho, alto: ALTO_ETIQUETA };
 }
 
 /** Largo del trazo que marca hacia dónde sale el cable de un borne. */
@@ -246,14 +251,33 @@ export function dibujarMarcasBornes(r: Renderer, def: DefinicionSimbolo, c: Colo
  * definen verticales: derechos (0° o 180°) llevan la etiqueta a la izquierda,
  * como en un esquema IEC; acostados (90° o 270°), arriba.
  */
-export function posicionEtiqueta(
-  def: DefinicionSimbolo,
-  t: Transformacion,
-): { x: number; y: number; alineacion: Alineacion } {
+export function posicionEtiqueta(def: DefinicionSimbolo, t: Transformacion): PosicionTexto {
   if (t.rotacion === 0 || t.rotacion === 180) {
     return { x: -def.tamano.ancho / 2 - MARGEN_ETIQUETA, y: 0, alineacion: "derecha" };
   }
   return { x: 0, y: -def.tamano.ancho / 2 - MARGEN_ETIQUETA - ALTO_ETIQUETA / 2, alineacion: "centro" };
+}
+
+/** Dónde va un texto, relativo al centro del símbolo. */
+interface PosicionTexto {
+  x: number;
+  y: number;
+  alineacion: Alineacion;
+}
+
+/** Del centro de la etiqueta al del tiempo o la cuenta, en altos de letra. */
+export const RENGLON_CUENTA = 1.25;
+
+/**
+ * Dónde va el tiempo de un KT (T69) y, mientras corre, su cuenta (T59): del
+ * lado de la etiqueta y un renglón más afuera, para no tapar la etiqueta ni
+ * los nombres de los bornes. Derecho (0° o 180°), debajo de la etiqueta y
+ * alineado como ella; acostado (90° o 270°), arriba.
+ */
+export function posicionCuenta(def: DefinicionSimbolo, t: Transformacion): PosicionTexto {
+  const e = posicionEtiqueta(def, t);
+  const derecho = t.rotacion === 0 || t.rotacion === 180;
+  return { x: e.x, y: e.y + (derecho ? 1 : -1) * RENGLON_CUENTA * ALTO_ETIQUETA, alineacion: e.alineacion };
 }
 
 const HACIA_AFUERA: Record<Direccion, readonly [number, number]> = {
@@ -336,6 +360,11 @@ export function dibujarSimbolo(
   if (opciones.etiqueta) {
     const e = posicionEtiqueta(def, c);
     r.texto(c.x + e.x, c.y + e.y, opciones.etiqueta, ALTO_ETIQUETA, e.alineacion);
+  }
+
+  if (opciones.tiempo) {
+    const p = posicionCuenta(def, c);
+    r.texto(c.x + p.x, c.y + p.y, opciones.tiempo, ALTO_ETIQUETA, p.alineacion);
   }
 
   const lista = opciones.referencias;

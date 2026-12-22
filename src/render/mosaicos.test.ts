@@ -14,6 +14,8 @@ function armar() {
       j: 0,
       usado: 0,
       sucio: false,
+      hecho: 0,
+      urgente: false,
     };
     creados.push(m);
     return m;

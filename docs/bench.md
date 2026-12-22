@@ -21,6 +21,56 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - **Escena oficial nueva desde `codosBanco` (2026-11-22).** La escena con cables (2000 + 3030) se tiende entera como W: 0 conexiones aparentes (antes 10 250) y ningún cable entra por el cuerpo (antes 1670). La usan B1–B14, B16, F1–F3 y S5, `npm run bench` (escenarios con cables), F1 de T23 y los `*-node.mjs`. **Un ABBA de un commit desde este contra uno anterior no compara la misma escena: se juzga con el criterio J-A** (`docs/plan-codosBanco.md`): B15 y S1–S4 con la regla de siempre (son el control); las filas con la escena, solo por su tope en A, y A − B informa.
 - **Desde T48 (2026-12-07), la carga previa va igualada por defecto en `probar-webview2.mjs`.** La 1.ª corrida (la fría) corre el ítem de B en los dos exes, y antes de cada corrida se fuerza la GC (2× `HeapProfiler.collectGarbage` y 1 s de espera). Se informa el heap usado antes de cada corrida. Un ABBA igualado no se compara con las filas de antes de T48: para eso hace falta `--sin-igualar`, que repite lo de antes. Con el mismo ítem en A y en B solo agrega la GC. Las filas mantienen nombre y sentido (`docs/plan-T48.md`).
 
+## Tiempo del KT en el lienzo (Dibujo y documentación, T69) — 2026-12-22
+
+**Criterio escrito antes de medir** (`docs/plan-T69.md` §4): ABBA en WebView2 contra `2e60f9a` (worktree), `--interfaz --base-interfaz`, carga igualada, 3 bloques, J-A: deciden B15 y S1–S4 con mediana A ≤ B + máx(1 ms, 10 %) (lentos ±1); el resto, tope en A. B1 2.º, B4 2.º y B11 máx. solo informan. G9, nueva: la escena X (200 KT) al 31 % hasta nítido, con − sin tiempo ≤ máx(1 ms, 25 %), al rehacer la vista (G9a) y en la primera visita (G9b). `npm run bench` y `simular-node`, misma regla. Si algo falla, se repite todo una vez y decide esa.
+
+**Resultado: pasa, salvo B15 máx. (causa conocida: la carga previa de G9) y 5 filas del banco (no pasa, ruido con dato)**; las dos cosas, aceptadas así por Bruno (2026-12-22). Solo PC (enchufada, «Equilibrado»); la netbook va en C1. Exes `0.1.10-t69a.0` y `0.1.10-t69b.0` (solo en el build), textos y crudos en `bornera-exes\t69`. Decide la corrida 2: 15:27–15:48; la 1, 15:04–15:25.
+
+- **Turbo de la corrida 2:** 146 % con la carga corta; en WebView2, mediana 132 % y peor mediana de 30 s 129 %; en el banco, 140 % y 133 %. Ninguna ventana con carga bajo 115 %. Ningún proceso ajeno llegó al 4 % de un núcleo.
+
+| Mediana, ms (corrida 2) | B (`2e60f9a`) | A (T69) | Límite |
+|---|---:|---:|---:|
+| B1 1.º | 49,4 | 49,8 | 54,3 |
+| B2 1.º / 2.º | 12,2 / 12,9 | 11,8 / 12,9 | 13,4 / 14,2 |
+| B4 1.º | 6,0 | 6,2 | 7,0 |
+| B5 1.º / 2.º | 1,7 / 2,5 | 1,8 / 2,4 | 2,7 / 3,5 |
+| B7 | 1,0 | 0,9 | 2,0 |
+| B10 | 22,4 | 22,6 | 24,6 |
+| B12 | 1,2 | 1,2 | 2,2 |
+| **B15 máx.** | 6,3 | **9,6** | 7,3 |
+| B16 por gesto | 9,1 | 9,2 | 10,1 |
+| S1 | 20,4 | 20,5 | 22,5 |
+| S2 mediana / máx. | 0,3 / 0,5 | 0,2 / 0,4 | 1,3 / 1,5 |
+| S3 | 4,5 | 3,2 | 5,5 |
+| S4 cuadro / gesto | 2,2 / 2,5 | 1,9 / 2,3 | 3,2 / 3,5 |
+
+- **G9, con / sin tiempo (corridas 1 y 2): pasa.** G9a 26,5 / 26,0 y 26,7 / 25,7 (+1,0, límite 6,4); G9b 32,3 / 31,7 y 31,9 / 31,9 (+0,1, límite 8,0). A la vista de X la tocan 48 de los 200 KT. Con los 200 a la vista y sin cables (informa, corrida 2): 10,2 / 9,7 y 12,3 / 11,9.
+- **Los 200 KT de X empiezan a contar juntos (informa):** cuadro más largo, 5,9 ms; es el que puede pasar del presupuesto, porque el mosaico que tapa una cuenta no espera.
+- **B15 máx. (encuadrar con F, 500): no pasa, causa conocida, la carga previa de G9**, como B1 2.º en C1. G9 solo existe en A y corre antes de la corrida caliente. Con un tercer exe, T69 sin las filas G9 (`bornera-t69-c-sin-g9.exe`, solo diagnóstico, no decide), da como la base. La escena de B15 tiene 0 KT. Por qué G9 lo lleva al grupo de ≈ 9 ms no se investigó (`docs/ideas.md`).
+
+| B15 máx., ms | B frías / calientes | A frías / calientes | Límite |
+|---|---:|---:|---:|
+| Corrida 1 | 6,3 / 6,4 | 5,8 / **9,5** | 7,4 |
+| Corrida 2 (decide) | 6,4 / 6,3 | 6,1 / **9,6** | 7,3 |
+| T69 sin G9 (diagnóstico) | 5,7 / 6,6 | 6,0 / 6,3 | 7,6 |
+
+- **`npm run bench`** (a b b a a b b a, mediana de 4 por exe): **5 filas no pasan en la corrida 2, ruido con dato** (Bruno). En la corrida 1 pasan todas. El exe sin G9 no corrió el banco.
+
+| Por gesto, ms (B / A / límite) | Corrida 1 | Corrida 2 (decide) | Con 2000, corrida 1 | Con 2000, corrida 2 |
+|---|---:|---:|---:|---:|
+| Arrastre al 31 %, 100 | 31,07 / 32,88 / 34,18 | 31,50 / **38,00** / 34,65 | 34,50 / 33,85 / 37,95 | 35,45 / 34,55 / 38,99 |
+| Seleccionar al 31 %, 100 | 9,55 / 8,73 / 10,55 | 9,02 / **10,12** / 10,02 | 13,12 / 12,63 / 14,43 | 12,67 / 12,92 / 13,93 |
+| Mover 1 al 31 %, 100 | 12,82 / 12,57 / 14,10 | 13,25 / **14,95** / 14,57 | 9,67 / 9,07 / 10,67 | 9,20 / 9,40 / 10,20 |
+| Mover todo al 31 %, 100 | 25,48 / 23,90 / 28,03 | 26,35 / **32,68** / 28,98 | 71,03 / 70,85 / 78,14 | 71,73 / 71,08 / 78,91 |
+| Arrastrar 40 en contornos al 58 %, 500 | 17,68 / 17,92 / 19,45 | 17,12 / **19,58** / 18,83 | 17,55 / 17,68 / 19,30 | 18,75 / 18,27 / 20,63 |
+
+  Por qué se toma como ruido: con 2000, donde un costo por símbolo se vería más, las cinco pasan en las dos corridas. El control (base contra base, 16:03) no marca ninguna fila, pero con el mismo código «Mover 1» con 100 va de 10,2 a 21,0 ms y «Mover todo», de 24,0 a 32,9. En contra: las cinco suben del lado de A y cuatro son con 100. No está probado.
+- **S12** (informa su no regresión): corrida 1, B 16,0 · A 18,0, límite 17,6, no da; corrida 2, B 16,8 · A 15,5, da. Pasa por tope. Sigue pendiente medirla sola antes de C1.
+- **`simular-node`: pasan los 16** en las dos corridas. Escena G1–G8 en A: pasa; netlist idéntica.
+- **R12 con KT:** 0 cuadros y sin turno en 1 s, en Editar, en reposo y en Pausa contando (humo `t69-tiempo.mjs`, Edge headless; en WebView2 no se midió).
+- **JS:** 761 614 bytes contra 757 854 (+3760; gzip +1414). Estable +1286; las filas G9, 2474 más en el trozo de la escena G, que solo baja al medir. Bajo el aviso de +1,5 KB; se habían estimado 0,7 a 1,1.
+
 ## Marco, rótulo y resaltado a rayas (Dibujo y documentación, T68) — 2026-12-22
 
 **Criterio escrito antes de medir** (`docs/plan-T68.md` §6): ABBA en WebView2 contra `93949b2` (worktree), `--interfaz --base-interfaz`, carga igualada, 3 bloques, J-A: deciden B15 y S1–S4 con mediana A ≤ B + máx(1 ms, 10 %) (lentos ±1); el resto, tope en A. B1 2.º, B4 2.º y B11 máx. solo informan. G1 (repetida, L1 de T62; el rótulo cae ahora en la vista): con − sin ≤ máx(1 ms, 25 %) y ≤ 54,5 ms. G8, nueva: un cuadro con los 500 dibujos elegidos, con rayas − todo continuo ≤ 1 ms. `npm run bench` y `simular-node`, misma regla. Si algo falla, se repite todo una vez y decide esa.

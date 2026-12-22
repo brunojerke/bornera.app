@@ -61,6 +61,8 @@ function rendererFalso(): { r: Renderer; llamadas: unknown[][] } {
 }
 
 const COLORES = { fondo: "#fff", punto: "#ccc", mayor: "#999", origen: "#999", simbolo: "#000", borne: "#c00", acento: "#06f", aviso: "#f80", conflicto: "#a12" } as Colores;
+/** Los mosaicos, siempre al día (T69). */
+const AL_DIA = { cuadro: 1, alDia: () => true };
 const MEDIR = (dibujar: () => void): number => {
   dibujar();
   return 7;
@@ -437,7 +439,7 @@ describe("cuándo recalcula: solo por comando, y solo lo que el comando puede mo
     editor.seleccionarIds([s1]);
     const antes = contadores(editor);
     const f = rendererFalso();
-    const info = { escala: 20, colores: COLORES, medir: MEDIR, visible: TODO };
+    const info = { escala: 20, colores: COLORES, medir: MEDIR, ...AL_DIA, visible: TODO };
     const infoEstatica = { escala: 20, colores: COLORES, visible: TODO, detalle: { textos: true, bornes: true } };
     for (let i = 0; i < 20; i++) {
       editor.aplicar(editor.activa.mover(ev(30 + i, 30)));
@@ -518,7 +520,7 @@ describe("panel y anillo", () => {
     const k = poner(BOBINA, 0, 0, "K1");
     const l = poner(LAMPARA, 10, 0, "H1");
     const w = tender(b(k, "A1"), libre(0, -6));
-    const info = { escala: 20, colores: COLORES, medir: MEDIR, visible: TODO };
+    const info = { escala: 20, colores: COLORES, medir: MEDIR, ...AL_DIA, visible: TODO };
     const anillos = (ids: string[]) => {
       editor.seleccionarIds(ids);
       const f = rendererFalso();
@@ -538,10 +540,10 @@ describe("panel y anillo", () => {
     const k = poner(BOBINA, 0, 0, "K1");
     editor.seleccionarIds([k]);
     const f = rendererFalso();
-    editor.dibujarDinamico(f.r, { escala: 5, colores: COLORES, medir: MEDIR, visible: TODO });
+    editor.dibujarDinamico(f.r, { escala: 5, colores: COLORES, medir: MEDIR, ...AL_DIA, visible: TODO });
     expect(f.llamadas.filter((x) => x[0] === "circulo")).toEqual([]);
     const sueltos = vi.spyOn(editor.avisos, "bornesSueltos");
-    for (let i = 0; i < 10; i++) editor.dibujarDinamico(f.r, { escala: 20, colores: COLORES, medir: MEDIR, visible: TODO });
+    for (let i = 0; i < 10; i++) editor.dibujarDinamico(f.r, { escala: 20, colores: COLORES, medir: MEDIR, ...AL_DIA, visible: TODO });
     expect(sueltos).toHaveBeenCalledTimes(1);
   });
 
@@ -550,7 +552,7 @@ describe("panel y anillo", () => {
     const k = poner(BOBINA, 0, 0, "K1");
     editor.seleccionarIds([k]);
     const f = rendererFalso();
-    editor.dibujarDinamico(f.r, { escala: 20, colores: COLORES, medir: MEDIR, visible: TODO });
+    editor.dibujarDinamico(f.r, { escala: 20, colores: COLORES, medir: MEDIR, ...AL_DIA, visible: TODO });
     const i = f.llamadas.findIndex((x) => x[0] === "circulo");
     const estilo = f.llamadas.slice(0, i).reverse().find((x) => x[0] === "estilo")![1] as { trazo: string };
     expect(estilo.trazo).toBe(COLORES.aviso);
@@ -563,7 +565,7 @@ describe("panel y anillo", () => {
     editor.aplicar(editor.iniciarColocar(buscarSimbolo(BOBINA)!, "clic")!.mover(ev(0, 0)));
     expect(editor.colocar!.previa!.conflictos.length).toBeGreaterThan(0);
     const f = rendererFalso();
-    editor.dibujarDinamico(f.r, { escala: 20, colores: COLORES, medir: MEDIR, visible: TODO });
+    editor.dibujarDinamico(f.r, { escala: 20, colores: COLORES, medir: MEDIR, ...AL_DIA, visible: TODO });
     const trazos = f.llamadas.filter((x) => x[0] === "estilo").map((x) => (x[1] as { trazo?: string }).trazo);
     expect(trazos).toContain(COLORES.conflicto);
     expect(trazos).not.toContain(COLORES.aviso);
@@ -1061,7 +1063,7 @@ describe("R10 y R11 en el editor (T29)", () => {
     editor.seleccionarIds([w]);
     expect(editor.resumenSeleccion().cable!.avisos.map((x) => x.regla)).toEqual(["R8", "R11"]);
     const f = rendererFalso();
-    editor.dibujarDinamico(f.r, { escala: 20, colores: COLORES, medir: MEDIR, visible: TODO });
+    editor.dibujarDinamico(f.r, { escala: 20, colores: COLORES, medir: MEDIR, ...AL_DIA, visible: TODO });
     const anillos = f.llamadas.filter((x) => x[0] === "circulo" && x[3] === RADIO_ANILLO).map((x) => [x[1], x[2]]);
     expect(anillos).toContainEqual([p.x, p.y]);
   });

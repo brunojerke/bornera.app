@@ -24,7 +24,7 @@
 //
 // Sin DOM ni reloj: se prueba en Node.
 
-import { sensores, type Simulacion } from "../core/sim/motor";
+import { sensores, temporizadores, type Simulacion } from "../core/sim/motor";
 import type { Caja } from "../render/camara";
 import { CLASE_CORTO, CLASE_EDITAR, CLASE_FASE, CLASE_NEUTRO, type ClaseCable, type EscenaEditable } from "../render/escenaEditable";
 
@@ -37,6 +37,8 @@ export interface EstadoDibujo {
   espera?: true;
   /** El motor trifásico gira (T43): 1 horario, −1 antihorario; quieto, no está. */
   giro?: 1 | -1;
+  /** La bobina KT cuenta (T69): su tiempo no se dibuja, va la cuenta; si no, no está. */
+  cuenta?: true;
 }
 
 const REPOSO: EstadoDibujo = { accionado: false, encendido: false, marcado: false };
@@ -101,6 +103,10 @@ export function dibujoDe(sim: Simulacion): DibujoSimulacion {
     const oscilan = new Set(d.etiquetas);
     for (const b of n.bobinas) if (oscilan.has(b.etiqueta)) for (const k of b.cargas) estado(n.cargas[k]!.comp).marcado = true;
   }
+  // KT contando (T69), también en Pausa; detenida no hay cuentas (`SesionSimulacion.cuentas`).
+  if (!d) sim.vencen.forEach((v, i) => {
+    if (v >= 0) estado(temporizadores(n)[i]!.comp).cuenta = true;
+  });
   const B = n.bobinas.length;
   const F = n.relesFases.length;
   const sens = sim.sensores.length > 0 ? sensores(n) : null;
@@ -139,7 +145,7 @@ export function aplicarDibujo(escena: EscenaEditable, antes: DibujoSimulacion | 
   };
   for (const [id, e] of despues.componentes) {
     const a = antes?.componentes.get(id) ?? REPOSO;
-    if (a.accionado !== e.accionado || a.encendido !== e.encendido || a.marcado !== e.marcado || a.espera !== e.espera || a.giro !== e.giro) poner(id, e);
+    if (a.accionado !== e.accionado || a.encendido !== e.encendido || a.marcado !== e.marcado || a.espera !== e.espera || a.giro !== e.giro || a.cuenta !== e.cuenta) poner(id, e);
   }
   if (antes) for (const id of antes.componentes.keys()) if (!despues.componentes.has(id)) poner(id, REPOSO);
   return cajas;

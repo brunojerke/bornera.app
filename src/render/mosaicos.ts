@@ -37,6 +37,10 @@ export interface Mosaico {
    * anterior que un hueco con la grilla vacía.
    */
   sucio: boolean;
+  /** Cuadro en que se dibujó por última vez (T69). */
+  hecho: number;
+  /** Se rehace en el próximo cuadro pase lo que pase con el presupuesto: una cuenta lo espera (T69). */
+  urgente: boolean;
 }
 
 /** Clave de un mosaico dentro de su nivel. */
@@ -143,6 +147,8 @@ export class Mosaicos {
     m.j = j;
     m.usado = cuadro;
     m.sucio = false;
+    m.hecho = cuadro;
+    m.urgente = false;
     this.actuales.set(c, m);
     return m;
   }

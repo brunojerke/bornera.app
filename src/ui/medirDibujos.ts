@@ -1,7 +1,8 @@
 // Escena G en la app (T62; docs/plan-T62.md §3): G1 a G4, con y sin dibujos,
 // intercalados, G5 (T65), un cuadro con y sin la previa de un trazo, G6
 // (T65b), lo mismo estirando, G7 (T66), un cuadro por tecla escribiendo un
-// texto, y G8 (T68), un cuadro con todos los dibujos elegidos. No toca la hoja.
+// texto, G8 (T68), un cuadro con todos los dibujos elegidos, y G9 (T69), la
+// escena X con y sin el tiempo de los KT. No toca la hoja.
 //
 // probarInterfaz.ts lo trae con `import()`: este archivo, la escena y las filas
 // no están en el JS de arranque. Como medirFase6c.ts, recibe lo que ya está
@@ -12,9 +13,10 @@ import type { Documento, Hoja, hojasUnidas } from "../core/model/documento";
 import type { entrarSimulacion } from "../core/sim/motor";
 import type { armarNetlist } from "../core/sim/netlist";
 import { escenaDibujos } from "../editor/bancoDibujos";
+import { escenaX } from "../editor/bancoTemporizadores";
 import type { Editor } from "../editor/editor";
 import type { FilaEvaluada } from "./fase3b";
-import { CLICS_G2, filasG, IDS_G, IDS_G2, IDS_G5, IDS_G6, IDS_G7, IDS_G8, notasG, VUELTAS_G, type IdG, type MuestrasG, type ParG } from "./filasG";
+import { CLICS_G2, filasG, IDS_G, IDS_G2, IDS_G5, IDS_G6, IDS_G7, IDS_G8, IDS_G9, notasG, VUELTAS_G, type IdG, type MuestrasG, type ParG } from "./filasG";
 import type { DiscoMedicion, medirArchivo } from "./medirArchivo";
 import type { esperarR11, lienzoAl31 } from "./medirMando";
 
@@ -106,7 +108,78 @@ export function puntosG2(lados: Record<Lado, Editor>, docs: Record<Lado, Documen
   return puntos;
 }
 
-/** Mide G1 a G6 sobre `base` (2000 + cables), que no cambia. */
+/** Dos editores de `doc`, con el tiempo de los KT en la escena y sin él, con la misma vista al 31 %. */
+async function parKT(partes: PartesG, doc: Documento, ancho: number, alto: number) {
+  const lados = { con: new partes.Editor(doc), sin: new partes.Editor(doc) };
+  for (const c of doc.hojas[0]!.componentes) {
+    const e = lados.sin.escena.obtener(c.id)!;
+    if (e.tiempo !== undefined) lados.sin.escena.actualizar(c.id, { ...e, tiempo: undefined });
+  }
+  await partes.esperarR11(lados.con);
+  await partes.esperarR11(lados.sin);
+  const centro = lados.con.escena.caja;
+  return { lados, lienzos: { con: partes.lienzoAl31(lados.con, ancho, alto, centro), sin: partes.lienzoAl31(lados.sin, ancho, alto, centro) } };
+}
+
+/** G9 (T69): X hasta nítido con y sin tiempo; lo mismo con los 200 KT a la vista; y el arranque de todas las cuentas. */
+async function medirKT(partes: PartesG, ancho: number, alto: number): Promise<{ tiempos: Record<(typeof IDS_G9)[number], ParG>; kt: MuestrasG["kt"] }> {
+  const x = escenaX();
+  const medirPar = async (doc: Documento) => {
+    const { lados, lienzos } = await parKT(partes, doc, ancho, alto);
+    const r = { G9a: par(), G9b: par() };
+    for (const id of IDS_G9) {
+      for (let i = 0; i <= VUELTAS_G.G9; i++) {
+        for (const q of orden(i)) {
+          const { capas, hastaNitido } = lienzos[q];
+          await respirar();
+          if (id === "G9b") capas.liberarCache();
+          else capas.invalidarEstatica();
+          const t0 = performance.now();
+          hastaNitido(id);
+          if (i > 0) r[id][q].push(performance.now() - t0);
+        }
+      }
+    }
+    return { r, lados, lienzos };
+  };
+
+  const enX = await medirPar(x.doc);
+  const { escala, x: vx, y: vy } = enX.lienzos.con.camara;
+  const enVista = enX.lados.con.escena.componentesEn({ x: vx, y: vy, ancho: ancho / escala, alto: alto / escala }).filter(([, c]) => c.tiempo !== undefined).length;
+  enX.lados.sin.vista = null;
+  enX.lienzos.sin.soltar();
+  const ed = enX.lados.con;
+  const l = enX.lienzos.con;
+  const arranque: MuestrasG["kt"]["arranque"] = [];
+  l.capas.dinamico = ed.dibujarDinamico;
+  for (let i = 0; i <= VUELTAS_G.arranque; i++) {
+    await respirar();
+    if (ed.entrarSimulacion()) throw new Error("G9: la escena X no entra a Simular.");
+    l.hastaNitido("G9");
+    for (const s of x.s1) if (!ed.presionarPulsador(s, true)) throw new Error("G9: S1 no hizo nada.");
+    const m = l.hastaNitido("G9");
+    if (ed.textosCuenta().length === 0) throw new Error("G9: ningún KT cuenta.");
+    if (i > 0) arranque.push(m);
+    ed.salirSimulacion();
+    l.hastaNitido("G9");
+  }
+  ed.vista = null;
+  l.soltar();
+
+  // Los 200 en 20 × 10, sin cables: entran todos en la vista.
+  const juntos: Documento = structuredClone(x.doc);
+  const h = juntos.hojas[0]!;
+  h.componentes = h.componentes.filter((c) => c.tipo.startsWith("kt.bobina")).map((c, i) => ({ ...c, x: (i % 20) * 10, y: Math.floor(i / 20) * 11 }));
+  h.cables = [];
+  const todos = await medirPar(juntos);
+  for (const q of ["con", "sin"] as const) {
+    todos.lados[q].vista = null;
+    todos.lienzos[q].soltar();
+  }
+  return { tiempos: enX.r, kt: { todos: todos.r, enVista, arranque } };
+}
+
+/** Mide G1 a G9 sobre `base` (2000 + cables), que no cambia. */
 export async function medirDibujos(partes: PartesG, base: Documento, ancho: number, alto: number, progreso: (paso: string) => void = () => {}): Promise<MuestrasG> {
   const docs = escenaDibujos(base);
   const tiempos = Object.fromEntries(IDS_G.map((id) => [id, par()])) as Record<IdG, ParG>;
@@ -318,8 +391,11 @@ export async function medirDibujos(partes: PartesG, base: Documento, ancho: numb
   const g4 = await medirG4(partes, docs);
   tiempos.G4a = g4.a;
   tiempos.G4b = g4.b;
+  progreso("G9: el tiempo de los KT");
+  const g9 = await medirKT(partes, ancho, alto);
+  Object.assign(tiempos, g9.tiempos);
   const h = docs.con.hojas[0]!;
-  return { tiempos, frio, marco, netlistIgual: g4.igual, componentes: h.componentes.length, cables: h.cables.length, dibujos: h.dibujos!.length, enVista, maximos };
+  return { tiempos, frio, marco, kt: g9.kt, netlistIgual: g4.igual, componentes: h.componentes.length, cables: h.cables.length, dibujos: h.dibujos!.length, enVista, maximos };
 }
 
 /** Lo que va al final de «Probar la fase Interfaz»: las filas G y sus notas. */

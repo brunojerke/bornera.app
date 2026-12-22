@@ -941,21 +941,23 @@ export class EscenaEditable implements Contenido {
    * Cambia el estado de un componente. Devuelve su caja de dibujo si cambió;
    * ninguna si no está, es el mismo o está oculto.
    */
-  estadoComponente(id: string, e: { accionado: boolean; encendido: boolean; marcado: boolean; espera?: true; giro?: 1 | -1 }): readonly Caja[] {
+  estadoComponente(id: string, e: { accionado: boolean; encendido: boolean; marcado: boolean; espera?: true; giro?: 1 | -1; cuenta?: true }): readonly Caja[] {
     const n = this.lugarDe.get(id);
     if (n === undefined) return [];
     const c = this.lugares[n]!;
-    if ((c.accionado === true) === e.accionado && (c.encendido === true) === e.encendido && (c.marcado === true) === e.marcado && c.espera === e.espera && c.giro === e.giro)
+    if ((c.accionado === true) === e.accionado && (c.encendido === true) === e.encendido && (c.marcado === true) === e.marcado && c.espera === e.espera && c.giro === e.giro && c.cuenta === e.cuenta)
       return [];
-    const { accionado: _a, encendido: _e, marcado: _m, espera: _p, giro: _g, ...resto } = c;
+    const { accionado: _a, encendido: _e, marcado: _m, espera: _p, giro: _g, cuenta: _c, ...resto } = c;
     const nuevo: ComponenteEscena = resto;
     if (e.accionado) nuevo.accionado = true;
     if (e.encendido) nuevo.encendido = true;
     if (e.marcado) nuevo.marcado = true;
     if (e.espera) nuevo.espera = true;
     if (e.giro !== undefined) nuevo.giro = e.giro;
+    if (e.cuenta) nuevo.cuenta = true;
     this.lugares[n] = nuevo;
     this.anotarEstado(n, nuevo);
+    if (e.cuenta) this.conEstado.add(n);
     // «Espera el Paso» solo entra por acá (en Simular): `anotarEstado` corre también al editar, y ahí no cuesta nada.
     if (e.espera) {
       this.conEstado.add(n);
@@ -968,7 +970,7 @@ export class EscenaEditable implements Contenido {
   limpiarEstado(): void {
     this.cables.limpiarClases();
     for (const n of this.conEstado) {
-      const { accionado: _a, encendido: _e, marcado: _m, espera: _p, giro: _g, ...resto } = this.lugares[n]!;
+      const { accionado: _a, encendido: _e, marcado: _m, espera: _p, giro: _g, cuenta: _c, ...resto } = this.lugares[n]!;
       this.lugares[n] = resto;
     }
     this.conEstado.clear();
@@ -1013,7 +1015,7 @@ export class EscenaEditable implements Contenido {
       return this.cajas[this.lugarDe.get(id)!]!;
     }
     const n = this.libres.pop() ?? this.lugares.length;
-    const k = cajaDibujo(c.def, c, c.etiqueta, c.referencias);
+    const k = cajaDibujo(c.def, c, c.etiqueta, c.referencias, c.tiempo);
     this.lugares[n] = c;
     this.cajas[n] = k;
     this.formas[n] = formaComponente(c);
@@ -1054,7 +1056,7 @@ export class EscenaEditable implements Contenido {
     const n = this.lugarDe.get(id);
     if (n === undefined) return [this.agregar(id, c)];
     const vieja = this.cajas[n]!;
-    const nueva = cajaDibujo(c.def, c, c.etiqueta, c.referencias);
+    const nueva = cajaDibujo(c.def, c, c.etiqueta, c.referencias, c.tiempo);
     this.lugares[n] = c;
     this.cajas[n] = nueva;
     this.formas[n] = formaComponente(c);

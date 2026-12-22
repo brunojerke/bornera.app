@@ -72,9 +72,9 @@ describe("escena G", () => {
 
 describe("filas de G", () => {
   const muestras = (cambios: Partial<Record<(typeof IDS_G)[number], [number, number]>> = {}, netlistIgual = true): MuestrasG => {
-    const base = { G1: [33, 27], G2a: [0.05, 0.05], G2b: [0.06, 0.05], G2c: [0.05, 0.04], G3a: [22, 20], G3b: [46, 40], G4a: [5.2, 5], G4b: [13, 12.5], G5a: [1.4, 1.3], G5b: [1.5, 1.3], G6a: [1.5, 1.4], G6b: [1.6, 1.4], G7: [0.4, 0.3], G8: [0.6, 0.5], ...cambios } as Record<(typeof IDS_G)[number], [number, number]>;
+    const base = { G1: [33, 27], G2a: [0.05, 0.05], G2b: [0.06, 0.05], G2c: [0.05, 0.04], G3a: [22, 20], G3b: [46, 40], G4a: [5.2, 5], G4b: [13, 12.5], G5a: [1.4, 1.3], G5b: [1.5, 1.3], G6a: [1.5, 1.4], G6b: [1.6, 1.4], G7: [0.4, 0.3], G8: [0.6, 0.5], G9a: [12, 10], G9b: [24, 20], ...cambios } as Record<(typeof IDS_G)[number], [number, number]>;
     const tiempos = Object.fromEntries(IDS_G.map((id) => [id, { con: [base[id][0]], sin: [base[id][1]] }])) as unknown as MuestrasG["tiempos"];
-    return { tiempos, frio: { con: [50], sin: [40] }, marco: { con: [28.5], sin: [27] }, netlistIgual, maximos: { G2a: { con: 9, sin: 8 }, G2b: { con: 7, sin: 6 }, G2c: { con: 5, sin: 4 }, G5a: { con: 3, sin: 2 }, G5b: { con: 4, sin: 2 }, G6a: { con: 5, sin: 3 }, G6b: { con: 6, sin: 3 }, G7: { con: 0.9, sin: 0.5 }, G8: { con: 1.1, sin: 0.7 } }, componentes: 2000, cables: 3030, dibujos: 500, enVista: 90 };
+    return { tiempos, frio: { con: [50], sin: [40] }, marco: { con: [28.5], sin: [27] }, kt: { todos: { G9a: { con: [9], sin: [8] }, G9b: { con: [19], sin: [15] } }, enVista: 35, arranque: [{ maximo: 21, cuadros: 4 }] }, netlistIgual, maximos: { G2a: { con: 9, sin: 8 }, G2b: { con: 7, sin: 6 }, G2c: { con: 5, sin: 4 }, G5a: { con: 3, sin: 2 }, G5b: { con: 4, sin: 2 }, G6a: { con: 5, sin: 3 }, G6b: { con: 6, sin: 3 }, G7: { con: 0.9, sin: 0.5 }, G8: { con: 1.1, sin: 0.7 } }, componentes: 2000, cables: 3030, dibujos: 500, enVista: 90 };
   };
   const resultados = (m: MuestrasG) => Object.fromEntries(filasG(m, mediana).map((f) => [f.id, f.resultado]));
 
@@ -94,6 +94,8 @@ describe("filas de G", () => {
       ["G6b", "con − sin ≤ 1 ms"],
       ["G7", "con − sin ≤ 1 ms"],
       ["G8", "con − sin ≤ 1 ms"],
+      ["G9a", "con − sin ≤ máx(1 ms, 25 %)"],
+      ["G9b", "con − sin ≤ máx(1 ms, 25 %)"],
     ]);
     expect(new Set(Object.values(resultados(muestras())))).toEqual(new Set(["pasa"]));
   });
@@ -114,6 +116,9 @@ describe("filas de G", () => {
     expect(resultados(muestras({ G8: [1.6, 0.5] })).G8).toBe("no pasa");
     expect(notasG(muestras(), mediana).join()).toContain("G8 1,10 / 0,70");
     expect(notasG(muestras(), mediana).join()).toContain("el marco y el rótulo solos (informa): 28,50 con / 27,00 sin");
+    expect([resultados(muestras({ G9a: [12.6, 10] })).G9a, resultados(muestras({ G9b: [25.1, 20] })).G9b, resultados(muestras({ G9b: [2.9, 2] })).G9b]).toEqual(["no pasa", "no pasa", "pasa"]);
+    expect(notasG(muestras(), mediana).join()).toContain("35 KT tocan la vista. Con los 200 a la vista y sin cables, con / sin tiempo (informa): G9a 9,00 / 8,00 · G9b 19,00 / 15,00");
+    expect(notasG(muestras(), mediana).join()).toContain("cuadro más largo 21,00 ms, nítido en 4 cuadros");
     const r = resultados(muestras({}, false));
     expect([r.G1, r.G4a, r.G4b]).toEqual(["pasa", "no pasa", "no pasa"]);
     expect(notasG(muestras({}, false), mediana).at(-1)).toContain("NO es idéntica (MAL)");
@@ -123,7 +128,7 @@ describe("filas de G", () => {
 describe("nada de G en el JS de arranque", () => {
   const importa = (texto: string) => [...texto.matchAll(/^import (?!type\b)[^;]*? from "([^"]+)";/gm)].map((x) => x[1]!);
   it("el trozo solo importa lo suyo, y «Probar» lo trae con import()", () => {
-    expect(importa(medir).sort()).toEqual(["../editor/bancoDibujos", "./filasG"]);
+    expect(importa(medir).sort()).toEqual(["../editor/bancoDibujos", "../editor/bancoTemporizadores", "./filasG"]);
     expect([...importa(escena), ...importa(filas)]).toEqual([]);
     expect(importa(probar).filter((x) => /bancoDibujos|filasG|medirDibujos/.test(x))).toEqual([]);
     expect(probar).toContain('await import("./medirDibujos")');

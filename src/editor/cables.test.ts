@@ -166,6 +166,8 @@ describe("Editor: elegir cables", () => {
       colores: { acento: "#06f" },
       visible: { x: -100, y: -100, ancho: 200, alto: 200 },
       medir: (f: () => void) => (f(), 0),
+      cuadro: 1,
+      alDia: () => true,
     } as never);
     const lineas = llamadas.filter((l) => l.nombre === "lineas");
     expect(lineas).toHaveLength(1);

@@ -13,6 +13,8 @@
 //
 // Sin DOM: se prueba en Node con un reloj falso.
 
+import { leerTiempo, textoTiempo, TIEMPO_INICIAL_MS } from "../core/symbols";
+
 /** Ranura del refresco (ms del tiempo de la simulación): un cuadro por ranura como mucho. */
 export const RANURA_MS = 100;
 
@@ -22,6 +24,15 @@ export function textoCuenta(ms: number): string {
   if (s < 60) return `${s} s`;
   const seg = s % 60;
   return `${Math.floor(s / 60)}:${seg < 10 ? "0" : ""}${seg}`;
+}
+
+/**
+ * El tiempo de una bobina KT como se ve junto a ella (T69, D1 A): siempre en
+ * segundos, con coma («5 s», «2,5 s», «90 s»). Sin tiempo o con uno que no
+ * vale, el que simula (5 s; R2 lo avisa).
+ */
+export function textoTiempoKT(tiempo = ""): string {
+  return `${textoTiempo(leerTiempo(tiempo) ?? TIEMPO_INICIAL_MS).replace(".", ",")} s`;
 }
 
 /**

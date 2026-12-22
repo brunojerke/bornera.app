@@ -811,13 +811,15 @@ export const TOPES_G_PC = {
   G6b: { parte: 0, tope: null },
   G7: { parte: 0, tope: null },
   G8: { parte: 0, tope: null },
+  G9a: { parte: 0.25, tope: null },
+  G9b: { parte: 0.25, tope: null },
 };
 
 /** Todas las corridas traen la escena G (desde T62). */
 export const traenG = (/** @type {readonly string[]} */ textos) => textos.length > 0 && textos.every((t) => filasS(t, "G").has("G1"));
 
 /**
- * G1 a G8 de A (G5, desde T65, G6, desde T65b, y G7, desde T66: con y sin la previa de un trazo, de un estirón o de un texto; G8, desde T68: todo elegido, a rayas y continuo): deciden las medianas de las calientes. La netlist tiene que
+ * G1 a G9 de A (G5, desde T65, G6, desde T65b, y G7, desde T66: con y sin la previa de un trazo, de un estirón o de un texto; G8, desde T68: todo elegido, a rayas y continuo; G9, desde T69: 200 KT con y sin su tiempo): deciden las medianas de las calientes. La netlist tiene que
  * ser idéntica en todas; si no, G4 no pasa aunque el tiempo pase.
  * @param {readonly string[]} calientes
  */
