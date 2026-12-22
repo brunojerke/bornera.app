@@ -22,7 +22,7 @@
   import { DocumentoAbierto, type ResumenHoja } from "../editor/documentoAbierto";
   import type { Renumerado } from "../editor/armarEtiquetas";
   import type { RenumerarTodo } from "../core/model/comandos";
-  import type { Hoja } from "../core/model/documento";
+  import type { Hoja, Meta } from "../core/model/documento";
   import { textoNoSimula } from "../editor/simulacion";
   import { relojDeVentana } from "./relojParpadeo";
   import { PedidoEstado, relojCuadroDe } from "./estadoPanel";
@@ -41,6 +41,8 @@
   import { CONFIG_POR_DEFECTO, pasoAjuste, type Configuracion } from "./configuracion";
   import { FUENTE_REGLAS, FUENTE_REGLAS_SISTEMA } from "./reglas";
   import type { EscenaDesarrollo, EstadoHojas, Modo } from "./tipos";
+  import type { CampoFicha } from "./ficha";
+  import { fechaHoraLocal } from "../editor/fecha";
 
   let {
     zoom = $bindable(1),
@@ -53,7 +55,7 @@
     puedeDeshacer = $bindable(false),
     puedeRehacer = $bindable(false),
     modificado = $bindable(false),
-    tituloDocumento = $bindable(""),
+    meta = $bindable(null),
     cuentaAvisos = $bindable(null),
     estadoSimulacion = $bindable(null),
     sesion = $bindable(null),
@@ -98,8 +100,8 @@
      * documento no se puede editar desde ahí.
      */
     modificado?: boolean;
-    /** `meta.titulo` del documento (para el título de la ventana). Solo lectura desde afuera. */
-    tituloDocumento?: string;
+    /** Los datos del documento (T67), también para el título de la ventana: otro objeto si cambiaron. Solo lectura desde afuera. */
+    meta?: Meta | null;
     /**
      * Errores y avisos de las validaciones (T19) del editor a la vista; null en
      * las escenas que no se editan. Solo lectura desde afuera.
@@ -218,7 +220,7 @@
       puedeRehacer = ed?.puedeRehacer ?? false;
       if (ed && ed.documento === documentoAbierto.documento) {
         modificado = ed.modificado;
-        tituloDocumento = ed.documento.meta.titulo;
+        meta = ed.documento.meta;
         oncambiodocumento?.();
       }
     };
@@ -334,7 +336,7 @@
         ancho: v.ancho,
         alto: v.alto,
         dpr: window.devicePixelRatio || 1,
-        fecha: new Date().toISOString().slice(0, 16).replace("T", " "),
+        fecha: fechaHoraLocal(),
         arrastrados: Math.min(ARRASTRADOS_DIAGNOSTICO, ed.escena.cantidad),
         duracionMs: op.duracionMs ?? DURACION_DIAGNOSTICO_MS,
         escena:
@@ -654,6 +656,12 @@
     return documentoAbierto.renombrar(i, nombre);
   }
 
+  /** Cambia un dato del documento o el nombre de la hoja `hoja` (T67). Devuelve si quedó. */
+  export function cambiarDato(campo: CampoFicha, valor: string, hoja: number): boolean {
+    if (campo === "hoja") return renombrarHoja(hoja, valor) === null;
+    return modo === "editar" && escena === "documento" && documentoAbierto.cambiarMeta(campo, valor);
+  }
+
   /** Borra la hoja `i` (quien llama ya preguntó, si hacía falta). */
   export function borrarHoja(i: number): boolean {
     return modo === "editar" && escena === "documento" && documentoAbierto.borrar(i);
@@ -708,7 +716,7 @@
       // documento, `editorPara` ya da el editor nuevo.
       anterior.soltar();
       modificado = ed.modificado;
-      tituloDocumento = ed.documento.meta.titulo;
+      meta = ed.documento.meta;
       oncambiodocumento?.();
       return Promise.resolve();
     }

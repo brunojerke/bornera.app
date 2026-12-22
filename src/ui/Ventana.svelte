@@ -29,6 +29,7 @@
   import DialogoRenumerar from "./DialogoRenumerar.svelte";
   import { AVISO_RENUMERAR_NADA, textoRenumerarRepetida } from "../editor/armarEtiquetas";
   import type { RenumerarTodo } from "../core/model/comandos";
+  import type { Meta } from "../core/model/documento";
   import { atajoHoja, hojaVacia, hojaVecina, textoContenidoHoja } from "./hojas";
   import { esCampoEditable } from "../editor/navegacion";
   import { onMount, tick, untrack } from "svelte";
@@ -124,8 +125,9 @@
   let puedeRehacer = $state(false);
   /** El documento tiene cambios sin guardar (T15a). */
   let modificado = $state(false);
-  /** `meta.titulo` del documento: va en el título de la ventana si no hay archivo actual. */
-  let tituloDocumento = $state("");
+  /** Los datos del documento (T67): el título va en el de la ventana si no hay archivo actual. */
+  let meta = $state.raw<Meta | null>(null);
+  const tituloDocumento = $derived(meta?.titulo ?? "");
   /** Errores y avisos de las validaciones (T19) del editor a la vista; null en las escenas que no se editan. */
   let cuentaAvisos = $state.raw<{ errores: number; avisos: number } | null>(null);
   /** En Simular (T32), la detención para la barra o, en Pausa (I1b), las que esperan; null si no hay (los fijados se ven en el lienzo, T33). */
@@ -1043,7 +1045,7 @@
         bind:puedeDeshacer
         bind:puedeRehacer
         bind:modificado
-        bind:tituloDocumento
+        bind:meta
         bind:cuentaAvisos
         bind:estadoSimulacion
         bind:sesion
@@ -1087,6 +1089,9 @@
       soloLectura={modo === "simular"}
       estado={modo === "simular" ? estadoComponente : null}
       texto={textoEdicion}
+      {meta}
+      {hojas}
+      oncambiardato={(campo, valor, hoja) => lienzo.cambiarDato(campo, valor, hoja)}
       onalternar={(abierto) => (propiedadesPlegadoPorUsuario = !abierto)}
     />
   </main>

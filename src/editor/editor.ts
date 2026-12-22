@@ -113,7 +113,10 @@ import {
   type Preparacion,
   type ResultadoPlan,
 } from "../core/model/seguir";
-import { MENSAJE_DIBUJO_FUERA, type Dibujo, type TamanoTexto } from "../core/model/dibujos";
+import { MENSAJE_DIBUJO_FUERA, type Dibujo, type DibujoTexto, type TamanoTexto, type Trazo } from "../core/model/dibujos";
+import { CambiarDibujo } from "../core/model/comandosDibujo";
+import { CambiarMeta } from "../core/model/meta";
+import { fechaLocal } from "./fecha";
 import { consultaSinCable, geometriaComponente, problemasComponente, type Conflicto } from "../core/model/trazado";
 import {
   crearDocumento,
@@ -227,6 +230,8 @@ export interface ResumenSeleccion {
   dibujos: number;
   /** Con un solo texto seleccionado (y nada más), sus datos (T66); si no, null. */
   texto: { id: string; texto: string; tamano: TamanoTexto } | null;
+  /** El trazo de las líneas y los rectángulos elegidos (T67); "varios" si hay mezcla; ausente si no hay ninguno. */
+  trazo?: Trazo | "varios";
   /** Con un solo cable seleccionado (y nada más), sus extremos; si no, null. */
   cable: {
     id: string;
@@ -474,9 +479,9 @@ export function esCuadroDeMuestra(i: number): boolean {
   return i < 3 || (i - 2) % 15 === 0;
 }
 
-/** Documento vacío para arrancar la app, con la fecha de hoy. */
+/** Documento vacío para arrancar la app, con la fecha de hoy (la de la PC, no la de UTC). */
 export function documentoNuevo(): Documento {
-  return crearDocumento({ titulo: "Sin título", autor: "", fecha: new Date().toISOString().slice(0, 10) });
+  return crearDocumento({ titulo: "Sin título", autor: "", fecha: fechaLocal() });
 }
 
 export class Editor {
@@ -844,7 +849,11 @@ export class Editor {
       if (cables === 0) unicoCable = w;
       cables++;
     }
-    const base = { cantidad, componentes, cables, dibujos: cantidad - componentes - cables, texto: null, cable: null, unico: null, varios: null };
+    const base: ResumenSeleccion = { cantidad, componentes, cables, dibujos: cantidad - componentes - cables, texto: null, cable: null, unico: null, varios: null };
+    if (base.dibujos > 0) {
+      const trazos = new Set(this.trazados().map((d) => d.trazo));
+      if (trazos.size > 0) base.trazo = trazos.size > 1 ? "varios" : [...trazos][0];
+    }
     if (cantidad > 1) return { ...base, varios: { etiqueta, rot } };
     if (base.dibujos === 1) {
       const [id] = this._seleccion;
@@ -1288,6 +1297,26 @@ export class Editor {
     return { nuevo: b.id === null, texto: b.texto, tamano: b.tamano, caracteres, lineas, error: pasaLimite(b.texto) ? ERROR_TEXTO_LIMITE : null };
   }
 
+  /** Las líneas y los rectángulos elegidos: lo que tiene trazo. */
+  private trazados(): Exclude<Dibujo, DibujoTexto>[] {
+    return (this.hojaEditada?.dibujos ?? []).filter((d) => d.tipo !== "texto" && this._seleccion.has(d.id)) as Exclude<Dibujo, DibujoTexto>[];
+  }
+
+  /**
+   * El trazo de todas las líneas y los rectángulos elegidos (T67, D3 A), en un
+   * paso; lo demás elegido queda igual. Devuelve si hubo un paso: si ya lo
+   * tenían todos, no.
+   */
+  cambiarTrazo(trazo: Trazo): boolean {
+    if (this._simulacion || this.enGesto) return false;
+    const comandos = this.trazados()
+      .filter((d) => d.trazo !== trazo)
+      .map((d) => new CambiarDibujo(d.id, { trazo }));
+    if (comandos.length === 0) return false;
+    this.agrupar(comandos);
+    return true;
+  }
+
   /** Hay un texto que se escribe. */
   get enEdicionTexto(): boolean {
     return this.borrador !== null;
@@ -1535,10 +1564,10 @@ export class Editor {
     return cambio && this.trasHistorial(this.reflejar(cambio, grupo));
   }
 
-  /** El paso es un comando de hoja, tocó otra hoja (I4a) o es «Renumerar todo» (I5d2, de todo el documento). */
+  /** El paso es un comando de hoja, tocó otra hoja (I4a) o es de todo el documento («Renumerar todo», I5d2, o un dato, T67). */
   private esDeOtraHoja(comando: Comando | undefined, hoja: Hoja | undefined): boolean {
     if (!comando) return false;
-    return esComandoDeHojas(comando) || comando instanceof RenumerarTodo || (hoja !== undefined && hoja !== this.hojaEditada);
+    return esComandoDeHojas(comando) || comando instanceof RenumerarTodo || comando instanceof CambiarMeta || (hoja !== undefined && hoja !== this.hojaEditada);
   }
 
   /**

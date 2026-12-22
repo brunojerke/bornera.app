@@ -12,6 +12,7 @@
   // pero no agregar, renombrar, borrar ni mover. Una hoja con una protección
   // disparada lleva una marca fija en su pestaña (`disparadas`, D-I4b-5 A).
   import { tick } from "svelte";
+  import { unaLinea } from "../core/model/meta";
 
   let {
     nombres,
@@ -132,7 +133,7 @@
     menu = null;
     if (i !== activa) onelegir(i);
     editando = i;
-    borrador = nombres[i] ?? "";
+    borrador = unaLinea(nombres[i] ?? "");
     await tick();
     campo?.focus();
     campo?.select();

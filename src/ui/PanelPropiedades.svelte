@@ -42,9 +42,12 @@
   //
   // Texto libre (T66, L1): con un texto nuevo que se escribe o un texto solo
   // elegido, `CampoTexto` (lo escrito, la cuenta y el tamaño).
+  //
+  // Sin nada elegido (T67), los datos del documento y de la hoja
+  // (`FichaDocumento`). Con líneas o rectángulos elegidos, su trazo: con
+  // mezcla, ninguno marcado; elegir uno los cambia a todos en un paso (D3 A).
   import PanelRightClose from "@lucide/svelte/icons/panel-right-close";
   import PanelRightOpen from "@lucide/svelte/icons/panel-right-open";
-  import MousePointer2 from "@lucide/svelte/icons/mouse-pointer-2";
   import RotateCw from "@lucide/svelte/icons/rotate-cw";
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
   import FlipHorizontal2 from "@lucide/svelte/icons/flip-horizontal-2";
@@ -54,6 +57,10 @@
   import { normalizarEtiqueta } from "../core/model/etiquetas";
   import { EdicionCampo, EdicionEtiqueta, REGLAS_TIEMPO } from "./edicionEtiqueta";
   import CampoTexto from "./CampoTexto.svelte";
+  import FichaDocumento from "./FichaDocumento.svelte";
+  import type { CambiarDato } from "./ficha";
+  import type { EstadoHojas } from "./tipos";
+  import type { Meta } from "../core/model/documento";
   import {
     ETIQUETAR_VACIOS,
     NOTA_RED,
@@ -83,6 +90,9 @@
     soloLectura = false,
     estado = null,
     texto: borradorTexto = null,
+    meta = null,
+    hojas = null,
+    oncambiardato,
     onalternar,
   }: {
     abierto?: boolean;
@@ -95,12 +105,18 @@
     estado?: EstadoComponente | null;
     /** El texto que se escribe (T66); null si no hay. */
     texto?: ResumenTexto | null;
+    /** Los datos del documento (T67). */
+    meta?: Meta | null;
+    /** Las hojas; null en las escenas del banco: ahí no se muestran los datos. */
+    hojas?: EstadoHojas | null;
+    oncambiardato?: CambiarDato;
     /** El usuario lo abrió o lo plegó con el botón. */
     onalternar?: (abierto: boolean) => void;
   } = $props();
 
   const edicion = new EdicionEtiqueta();
   let campoTexto = $state<ReturnType<typeof CampoTexto> | undefined>();
+  let ficha = $state<ReturnType<typeof FichaDocumento> | undefined>();
 
   /** El campo del texto toma el foco (T66: herramienta Texto o doble clic). */
   export function enfocarTexto() {
@@ -217,6 +233,7 @@
    */
   export function confirmar() {
     campoTexto?.confirmar();
+    ficha?.confirmar();
     editor?.confirmarTexto("salir");
     confirmarTiempo();
     if (edicion.activa) {
@@ -512,15 +529,33 @@
             {@render botonEspejar()}
           </div>
         {/if}
+        {#if seleccion.trazo}
+          <div class="fila" role="group" aria-label="Trazo">
+            <span class="rotulo">Trazo</span>
+            {#each [["continuo", "Continuo"], ["rayas", "Rayas"]] as const as [t, nombre] (t)}
+              <button
+                class="trazo"
+                class:marcado={seleccion.trazo === t}
+                aria-pressed={seleccion.trazo === t}
+                disabled={soloLectura}
+                onclick={() => editor?.cambiarTrazo(t)}>{nombre}</button
+              >
+            {/each}
+          </div>
+        {/if}
         {#if soloLectura}
           <p class="nota">Solo lectura en Simular</p>
         {/if}
       </div>
     {:else}
-      <div class="vacio">
-        <MousePointer2 size={22} />
-        <p>Nada seleccionado</p>
-        <p class="pista">Seleccioná un componente o un cable para ver sus datos.</p>
+      <div class="datos">
+        <p class="nota">Nada seleccionado</p>
+        {#if editor && meta && hojas && oncambiardato}
+          <FichaDocumento bind:this={ficha} documento={editor.documento} {meta} {hojas} {soloLectura} oncambiar={oncambiardato} />
+          {#if soloLectura}
+            <p class="nota">Solo lectura en Simular</p>
+          {/if}
+        {/if}
         <button class="boton-texto" disabled={soloLectura || !editor} onclick={etiquetarVacios}>{ETIQUETAR_VACIOS}</button>
       </div>
     {/if}
@@ -596,26 +631,8 @@
     letter-spacing: 0.05em;
   }
 
-  .vacio {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 2px;
-    padding: 24px 16px;
-    text-align: center;
-    color: var(--texto-suave);
-  }
-
-  .vacio p {
-    margin: 6px 0 0;
-  }
-
-  .pista {
-    font-size: calc(12px * var(--letra));
-  }
-
   .boton-texto {
-    margin-top: 14px;
+    margin-top: 10px;
     height: 28px;
     padding: 0 12px;
     border: 1px solid var(--borde);
@@ -777,6 +794,34 @@
 
   .fila.estado .rotulo {
     width: 80px;
+  }
+
+  .trazo {
+    flex: 1;
+    min-width: 0;
+    height: 26px;
+    padding: 0 4px;
+    border: 1px solid var(--borde);
+    border-radius: var(--radio);
+    background: transparent;
+    color: var(--texto);
+    cursor: pointer;
+  }
+
+  .trazo:hover {
+    background: var(--hover);
+  }
+
+  .trazo.marcado {
+    border-color: var(--acento);
+    background: var(--hover);
+    color: var(--acento);
+    font-weight: 600;
+  }
+
+  .trazo:disabled {
+    opacity: 0.5;
+    cursor: default;
   }
 
   .valor.varias {

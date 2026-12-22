@@ -35,6 +35,7 @@
 import { agregarHoja, BorrarHoja, esComandoDeHojas, motivoNombreHoja, MoverHoja, normalizarNombreHoja, RenombrarHoja } from "../core/model/comandosHoja";
 import { RenumerarTodo, type Cambio, type Comando } from "../core/model/comandos";
 import type { Documento, Hoja } from "../core/model/documento";
+import { CambiarMeta, unaLinea, type CampoMeta } from "../core/model/meta";
 import { EtiquetasDocumento } from "../core/model/etiquetasDocumento";
 import { ReferenciasDocumento } from "../core/model/referenciasDocumento";
 import type { Netlist } from "../core/sim/netlist";
@@ -239,6 +240,12 @@ export class DocumentoAbierto {
       if (cambio) this.trasRenumerar(cambio);
       return cambio;
     }
+    if (comando instanceof CambiarMeta) {
+      // De todo el documento (T67): no cambia de hoja, ni hay nada que redibujar.
+      const cambio = accion === "deshacer" ? h.deshacer() : h.rehacer();
+      this.alCambiarHistorial?.();
+      return cambio;
+    }
     if (esComandoDeHojas(comando)) {
       const antes = this.indiceActiva;
       this.editores.get(this._activa)?.cancelarHerramienta();
@@ -298,6 +305,20 @@ export class DocumentoAbierto {
     this.alCambiarHistorial?.();
   }
 
+  // ── Datos del documento (T67) ────────────────────────────────────────────
+
+  /**
+   * Cambia un dato del documento (título, autor…): un paso, que no es de
+   * ninguna hoja ni redibuja. Igual, o en Simular, nada. Devuelve si hubo un
+   * paso. Tira si el valor no se puede escribir (`motivoMeta`).
+   */
+  cambiarMeta(campo: CampoMeta, valor: string): boolean {
+    if (this.bloqueado || valor === (this.documento.meta[campo] ?? "")) return false;
+    this.historial.ejecutar(new CambiarMeta(campo, valor));
+    this.alCambiarHistorial?.();
+    return true;
+  }
+
   // ── Comandos de hoja ─────────────────────────────────────────────────────
 
   /** Agrega una hoja «Hoja N» al final y la pone a la vista. Null si no se puede ahora (Simular). */
@@ -317,7 +338,8 @@ export class DocumentoAbierto {
     if (this.bloqueado) return "En Simular no se cambian las hojas";
     const motivo = motivoNombreHoja(this.documento, nombre, indice);
     if (motivo) return motivo;
-    if (normalizarNombreHoja(nombre) === hoja.nombre) return null;
+    // Un nombre viejo con saltos se ve con espacios (T67): sin escribir, queda como estaba.
+    if (unaLinea(nombre) === unaLinea(hoja.nombre) || normalizarNombreHoja(nombre) === hoja.nombre) return null;
     this.ejecutarHoja(new RenombrarHoja(indice, nombre));
     return null;
   }

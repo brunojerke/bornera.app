@@ -17,10 +17,11 @@
 
 import type { Cambio, Comando } from "./comandos";
 import type { Documento, Hoja } from "./documento";
+import { unaLinea } from "./meta";
 
-/** El nombre como se guarda: sin espacios al principio ni al final. */
+/** El nombre como se guarda: en una línea (T67) y sin espacios al principio ni al final. */
 export function normalizarNombreHoja(nombre: string): string {
-  return nombre.trim();
+  return unaLinea(nombre).trim();
 }
 
 /** Clave para comparar nombres: normalizado y sin mirar mayúsculas. */

@@ -237,7 +237,7 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
 - **Cuándo:** tarea corta, antes de C1 de la fase Dibujo y documentación (Bruno, 2026-12-19).
 
 ## Recortar el JS estable (fase Dibujo y documentación)
-- **Qué:** con T66 (+10,1 KB) la fase va en ≈ +40 KB de JS estable. Ver qué se puede achicar o pasar a un trozo aparte.
+- **Qué:** con T66 (+10,1 KB) y T67 (+5,0 KB) la fase va en ≈ +45 KB de JS estable. Ver qué se puede achicar o pasar a un trozo aparte.
 - **De dónde salen los 10 149 bytes de T66** (mapas de fuente, contra `82681e8`): `editor.ts` 4149 (el borrador, confirmar y revertir, la previa, el doble clic) · `CampoTexto.svelte` 1858, más parte de los 1428 de código que genera Svelte sin archivo asignado · `herramientas/texto.ts` 1492 · el resto, 1222: barra 249, punteros 219, Propiedades 209, ícono 200, ventana 181, lienzo 123, menú y atajos 63.
 - **Cuándo:** antes de C1 de la fase Dibujo y documentación (Bruno, 2026-12-21).
 
