@@ -25,7 +25,7 @@ Con más de 40 cables que se acomodan, o de 160 pegados, se revisa al soltar, co
 ## 3. Decisiones
 - **D1 A:** posición y todos los bornes adentro.
 - **D2 B:** el candidato que se sale se descarta como uno con conflicto; ni candidatos nuevos ni otro orden. Si no queda ninguno, el aviso del límite va solo si todos fallaron por eso; si no, el de hoy (aj. 4).
-- **D3 A:** borrar un símbolo viejo y dejar un extremo afuera se rechaza: «No se puede borrar: un cable quedaría fuera de la grilla. Borrá también el cable o mové el símbolo hacia adentro.» Cortar, igual con «No se puede cortar: », sin cambiar el portapapeles ni la hoja (aj. 1).
+- **D3 A:** borrar un símbolo viejo y dejar un extremo afuera se rechaza: «No se puede borrar: un cable quedaría fuera de la grilla. Elegí también el cable.» Cortar, igual con «No se puede cortar: », sin cambiar el portapapeles ni la hoja (aj. 1).
 - **L1:** 10 000 vale para el punto más afuera: una bobina derecha llega a y = 9998.
 - **L2:** solo bornes: uno viejo afuera puede moverse si no queda más afuera que antes, borne por borne y lado por lado. La posición y lo guardado de un cable, siempre adentro (aj. 3). Dos bobinas viejas unidas por A2 se mueven juntas.
 

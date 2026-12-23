@@ -600,7 +600,7 @@ interface Soltado {
 }
 
 /** Por qué no se puede borrar (o cortar): el resto del aviso, después de «No se puede borrar: ». */
-export const MENSAJE_BORRAR_FUERA = "un cable quedaría fuera de la grilla. Borrá también el cable o mové el símbolo hacia adentro.";
+export const MENSAJE_BORRAR_FUERA = "un cable quedaría fuera de la grilla. Elegí también el cable.";
 
 /**
  * El rechazo de `Borrar`: soltar un cable dejaría su extremo fuera de la

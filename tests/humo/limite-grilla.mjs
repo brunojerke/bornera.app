@@ -28,7 +28,7 @@ const archivo = (componentes, cables) => ({
 const JUSTO = archivo([bobina("c1", 0, R - 12)], []);
 const VIEJO = archivo([bobina("c1", 0, R), bobina("c2", 20, R)], [{ id: "w1", desde: { tipo: "borne", comp: "c1", borne: "A2" }, hasta: { tipo: "borne", comp: "c2", borne: "A2" }, codos: [] }]);
 const SIMBOLO = "un símbolo quedaría fuera de la grilla.";
-const BORRAR = "un cable quedaría fuera de la grilla. Borrá también el cable o mové el símbolo hacia adentro.";
+const BORRAR = "un cable quedaría fuera de la grilla. Elegí también el cable.";
 
 export default async function (p, comprobar) {
   const carpeta = mkdtempSync(join(tmpdir(), "bornera-limite-"));
@@ -140,10 +140,10 @@ async function probar(p, comprobar, carpeta) {
     await quieto();
     comprobar(`${que} la bobina vieja avisa y no cambia nada`, (await barra()).includes(`No se puede ${que}: ${BORRAR}`) && (await doc()) === antes && (await pasos()) === 0, await barra());
     comprobar(`${que}: el portapapeles queda igual y la bobina sigue elegida`, recorte !== "null" && (await guardado()) === recorte && JSON.stringify(await elegida()) === '["c1"]');
-    // A 1024 px el aviso no entra entero (termina en «…»): se tiene que leer el motivo y el primer arreglo.
-    const lee = await p.evaluar(`(() => { const a = document.querySelector(".avisos"), t = a.firstChild, hasta = "Borrá también el cable", r = document.createRange();
-      r.setStart(t, 0); r.setEnd(t, t.data.indexOf(hasta) + hasta.length); return [r.getBoundingClientRect().width, a.clientWidth]; })()`);
-    comprobar(`${que}: a 1024 px se lee hasta «Borrá también el cable»`, lee[0] > 0 && lee[0] + 15 <= lee[1], JSON.stringify(lee));
+    // A 1024 px el aviso tiene que entrar entero, sin «…».
+    const lee = await p.evaluar(`(() => { const a = document.querySelector(".avisos"), r = document.createRange(); r.selectNodeContents(a);
+      return [r.getBoundingClientRect().right, a.getBoundingClientRect().right - parseFloat(getComputedStyle(a).paddingRight), a.scrollWidth, a.clientWidth, innerWidth]; })()`);
+    comprobar(`${que}: a 1024 px el aviso entra entero`, lee[4] === 1024 && lee[0] > 0 && lee[0] <= lee[1] && lee[2] <= lee[3], JSON.stringify(lee));
     await p.captura(`limite-${que}`);
   }
   await p.evaluar(`bornera.activo().seleccionarIds(["c1", "c2"])`);
