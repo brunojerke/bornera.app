@@ -22,6 +22,25 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - **Desde T48 (2026-12-07), la carga previa va igualada por defecto en `probar-webview2.mjs`.** La 1.ª corrida (la fría) corre el ítem de B en los dos exes, y antes de cada corrida se fuerza la GC (2× `HeapProfiler.collectGarbage` y 1 s de espera). Se informa el heap usado antes de cada corrida. Un ABBA igualado no se compara con las filas de antes de T48: para eso hace falta `--sin-igualar`, que repite lo de antes. Con el mismo ítem en A y en B solo agrega la GC. Las filas mantienen nombre y sentido (`docs/plan-T48.md`).
 - **JS estable (desde el recorte, 2026-12-23): lo que baja al abrir la app**, sin comprimir, con `node tests/bench/js-estable.mjs`. Son 10 archivos: `entry/start`, `entry/app`, `nodes/0`, `nodes/1`, `nodes/2` (la ventana), el núcleo y editor, Svelte, el cliente de SvelteKit, `preload-helper` y `disclose-version`. Lo que baja con `import()` al usarlo («Probar», R12) no cuenta. **Las filas viejas dicen otra cosa:** «JS estable» de T61 a T69 es el build menos la escena G (o las diferencias), con otros trozos de desarrollo adentro; «JS de arranque ≈ 86 KB» (T55 a T59) son solo los 8 archivos chicos, sin `nodes/2` ni el núcleo; «JS de arranque 663 993» (T54) es lo mismo que acá se llama JS estable.
 
+## S12 en T68: cerrada sin medir — 2026-12-23
+
+**Sin evidencia de regresión: la vuelta típica y las frías dan igual; la frecuencia de los picos queda sin probar** (`docs/plan-S12.md`; decisión de Bruno, con lo guardado en `bornera-exes`). En la tanda 2 de T68, S12 **no pasa** la no regresión (B 13,2 · A 16,8, límite 14,5) y se cierra como **«no pasa, ruido con dato»**. Ningún resultado juzgado cambia.
+
+**Dato principal:** el control de 8 del banco, con el código posterior a T68 y la PC rápida, da 12,9 y 13,0, como la base en T68 (12,9 y 13,2).
+
+| Tanda (ms) | Exe | Mediana de las calientes | Calientes | Típica (mediana de 5) | Fría |
+|---|---|---:|---|---:|---:|
+| **Banco, control de 8** | `7d24638` | **12,9** | 12,9 · 12,9 · 12,9 · 15,7 | 12,7 | 13,6 |
+| | banco | **13,0** | 13,0 · 12,6 · 13,0 · 13,5 | 12,5 | 13,8 |
+| T68, 1 | base `93949b2` | 12,9 | 16,5 · 12,8 · 12,9 · 15,9 · 12,8 · 13,0 | 12,7 | 13,6 |
+| | T68 | 12,8 | 12,8 · 12,7 · 16,4 · 12,7 · 12,7 · 12,8 | 12,5 | 13,6 |
+| T68, 2 | base `93949b2` | 13,2 | 18,5 · 13,2 · 13,2 · 13,0 · 12,7 · 19,2 | 12,7 | 20,2 |
+| | T68 | 16,8 | 18,4 · 20,1 · 15,6 · 17,7 · 15,9 · 13,2 | 12,8 | 20,0 |
+
+- **Picos (> 15 ms):** la comparación directa es solo la de las dos tandas de T68: 4 de 12 en la base y 6 de 12 en T68, que no alcanza para distinguirlos. El 15 de 30 de T68 suma tres tandas de T69 (9 de 18) donde la base no corrió: no se compara con 4 de 12.
+- **Ruido:** el exe del banco contra sí mismo se separó 3,4 y 4,6 ms en S12 (PC lenta). Sorteando las calientes de T68 y T69, la regla de no regresión falla con el mismo código cerca de 1 de cada 4 veces (estimación).
+- **Sin correr:** nada nuevo; tampoco tests ni humo, porque solo cambian documentos.
+
 ## Tarea del banco: que un «no pasa» signifique algo — 2026-12-23
 
 **Qué cambió** (`docs/plan-banco.md`, reglas escritas antes de medir):
@@ -161,7 +180,7 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 | Arrastrar 40 en contornos al 58 %, 500 | 17,68 / 17,92 / 19,45 | 17,12 / **19,58** / 18,83 | 17,55 / 17,68 / 19,30 | 18,75 / 18,27 / 20,63 |
 
   Por qué se toma como ruido: con 2000, donde un costo por símbolo se vería más, las cinco pasan en las dos corridas. El control (base contra base, 16:03) no marca ninguna fila, pero con el mismo código «Mover 1» con 100 va de 10,2 a 21,0 ms y «Mover todo», de 24,0 a 32,9. En contra: las cinco suben del lado de A y cuatro son con 100. No está probado.
-- **S12** (informa su no regresión): corrida 1, B 16,0 · A 18,0, límite 17,6, no da; corrida 2, B 16,8 · A 15,5, da. Pasa por tope. Sigue pendiente medirla sola antes de C1.
+- **S12** (informa su no regresión): corrida 1, B 16,0 · A 18,0, límite 17,6, no da; corrida 2, B 16,8 · A 15,5, da. Pasa por tope. Sigue pendiente medirla sola antes de C1 (cerrada sin medir el 2026-12-23, arriba).
 - **`simular-node`: pasan los 16** en las dos corridas. Escena G1–G8 en A: pasa; netlist idéntica.
 - **R12 con KT:** 0 cuadros y sin turno en 1 s, en Editar, en reposo y en Pausa contando (humo `t69-tiempo.mjs`, Edge headless; en WebView2 no se midió).
 - **JS:** 761 614 bytes contra 757 854 (+3760; gzip +1414). Estable +1286; las filas G9, 2474 más en el trozo de la escena G, que solo baja al medir. Bajo el aviso de +1,5 KB; se habían estimado 0,7 a 1,1.
@@ -194,7 +213,7 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 Las filas B que no deciden por J-A también quedan dentro del límite.
 
 - **Escena G en A (con / sin dibujos ni marco):** **G1 25,6 / 22,6, diferencia 3,1 ≤ 5,6: pasa** · G2 0,0 / 0,0 · G3a 30,9 / 30,3 · G3b 51,7 / 52,1 · G4a 3,9 / 3,6 · G4b 6,2 / 6,8 · **G8 1,4 / 1,1: pasa**; netlist idéntica. El marco y el rótulo solos (informa): entre −0,4 y +0,9 ms sobre ≈ 22.
-- **S12** pasa por tope (16,8 ≤ 54,5), que es lo que decide por J-A. **Su no regresión, que informa, no dio en la corrida 2: B 13,2 · A 16,8 (+3,6 ms), límite 14,5; causa sin encontrar**, a medir sola antes de C1 (`docs/ideas.md`). En la corrida 1, B 12,9 · A 12,8. Lo que se sabe, sin medir de nuevo:
+- **S12** pasa por tope (16,8 ≤ 54,5), que es lo que decide por J-A. **Su no regresión, que informa, no dio en la corrida 2: B 13,2 · A 16,8 (+3,6 ms), límite 14,5; causa sin encontrar**, a medir sola antes de C1 (cerrada sin medir el 2026-12-23: «no pasa, ruido con dato», arriba). En la corrida 1, B 12,9 · A 12,8. Lo que se sabe, sin medir de nuevo:
   - Cada valor es la vuelta más larga de 5. Con la mediana de las 5 no hay diferencia: B 12,7 · A 12,8 (corrida 1: 12,7 / 12,5). En la corrida 2 pasaron de 15 ms 5 de las 6 calientes de A y 2 de las 6 de B; las frías, B 20,2 · A 20,0.
   - Partes en las 5 largas de A: el cuadro sube de ≈ 8,1 a 9,2–10,6 ms en todas, y en 3 también la netlist (de ≈ 3,4 a 5,7–6,2) y el inicio (de ≈ 1,1 a 2,0–2,6), que son de `src/core/sim`, sin cambios en T68. Las 2 largas de B tienen el mismo reparto (cuadro 9,6 y 10,2; netlist 6,0 y 5,1).
   - Leído el diff: de T68, al entrar corre una pregunta por mosaico (`escenaEditable.ts:1196`, que sin marco vuelve en `:763`). `reflejarPlano` corre al armar el editor, antes de medir.

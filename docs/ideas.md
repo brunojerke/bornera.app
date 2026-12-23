@@ -256,12 +256,9 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
 - **Ojo:** toca `Lienzo.svelte`, que las corre en el lienzo real, y `motor()` lo usa también «Copias».
 - **Cuándo:** sin fecha (Bruno, 2026-12-22).
 
-## S12 en T68, sin explicar
-- **Qué:** S12 +3,6 ms en T68, causa sin encontrar: medir S12 sola, `93949b2` contra T68, con los dos exes en la misma sesión.
-- **Ojo:** antes de medir en la PC, una apertura de prueba, con el turbo anotado (% Processor Performance; con la PC rápida, ≈ 120 a 130 %); si B1 1.º caliente da 56 ms o más, revisar energía, modo Performance y procesos antes de empezar.
-- **Dato:** solo en la corrida 2 (B 13,2 · A 16,8); en la 1, B 12,9 · A 12,8. Es el máximo de 5 vueltas; la mediana no cambia. Detalle en `docs/bench.md`.
-- **Exes:** `bornera-exes\t68`, `bornera-t68-a.exe` (T68) y `bornera-t68-b-93949b2.exe`.
-- **Cuándo:** antes de C1 de la fase Dibujo y documentación (Bruno, 2026-12-22).
+## S12 en T68
+- **Cerrada sin medir (Bruno, 2026-12-23, `docs/plan-S12.md`):** sin evidencia de regresión: la vuelta típica y las frías dan igual; la frecuencia de los picos queda sin probar. La tanda 2 de T68 (B 13,2 · A 16,8, límite 14,5) queda como «no pasa, ruido con dato».
+- **Sigue en C1:** la regla de S12 y la apertura de prueba, en la fila C1 de `docs/plan-fase-dibujo.md`.
 
 ## Quitar el paso vacío cuando nada cambia, para todo
 - **Qué:** quitar el paso vacío cuando nada cambia, para todo. Girar un texto solo, espejar un rectángulo solo o un cable libre vertical deja la hoja igual y suma un paso de deshacer que no hace nada.
