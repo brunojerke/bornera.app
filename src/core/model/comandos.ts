@@ -10,7 +10,8 @@
 //   documento queda igual.
 // - Deshacer vuelve al estado guardado al aplicar, no aplica la operación
 //   inversa: así es exacto aunque la operación ajuste coordenadas.
-// - Las coordenadas quedan siempre enteras.
+// - Las coordenadas quedan siempre enteras y dentro de la grilla (`limite.ts`):
+//   si algo se sale, se rechaza la operación entera. Deshacer no revisa.
 
 import { buscarSimbolo, nombraRed } from "../symbols";
 import { copiarCable, indexarHoja, puntoExtremo, validarCable, type IndiceHoja } from "./cables";
@@ -26,6 +27,7 @@ import {
   type Hoja,
 } from "./documento";
 import { normalizarEtiqueta, validarEtiqueta } from "./etiquetas";
+import { conflictoCable, exigirCable, exigirComponente } from "./limite";
 import {
   MENSAJE_NO_REHACER,
   planearReconexion,
@@ -35,6 +37,7 @@ import {
   type ResultadoReconexion,
 } from "./reconectar";
 import { entornoLineal, planearTransformacion, type CableCambiado, type EntornoPlan, type Operacion, type Plan } from "./seguir";
+import type { Conflicto } from "./trazado";
 
 /** Lo que cambió un comando. */
 export interface Cambio {
@@ -136,6 +139,7 @@ export class Colocar implements Comando {
   ) {
     exigirEntero(componente.x, "x");
     exigirEntero(componente.y, "y");
+    exigirComponente(componente);
     this.componente = copiarComponente(componente);
   }
 
@@ -169,6 +173,7 @@ export function colocar(doc: Documento, datos: Omit<Componente, "id">, hoja = 0)
   // Se valida antes de gastar un id.
   exigirEntero(datos.x, "x");
   exigirEntero(datos.y, "y");
+  exigirComponente({ ...datos, id: "nuevo" });
   return new Colocar({ ...datos, id: generarId(doc) }, hoja);
 }
 
@@ -268,7 +273,7 @@ function ponerDibujos(hoja: Hoja, copias: readonly Dibujo[]): void {
  * Base de Mover, Rotar y Espejar: una transformación de grupo sobre
  * componentes, cables y dibujos (mezclados), con todo lo que les pasa a los
  * cables (`planearTransformacion`, T14a). Si el plan se rechaza (una conexión
- * aparente nueva, un ciclo de apoyos, un dibujo que se sale de la grilla, nada
+ * aparente nueva, un ciclo de apoyos, algo que se sale de la grilla, nada
  * que mover), tira con el aviso y no cambia nada: ni lo eléctrico ni los
  * dibujos. Deshacer vuelve a las copias de antes; rehacer vuelve a aplicar el
  * mismo plan si el documento sigue como entonces.
@@ -440,6 +445,7 @@ export class Cablear implements Comando {
     cable: Cable,
     private readonly hoja = 0,
   ) {
+    exigirCable(cable);
     this.cable = copiarCable(cable);
   }
 
@@ -487,6 +493,7 @@ export function cablear(doc: Documento, datos: DatosCable, hoja = 0): Cablear {
     exigirEntero(x, "x del codo");
     exigirEntero(y, "y del codo");
   }
+  exigirCable(datos);
   return new Cablear({ ...datos, id: generarId(doc, PREFIJO_CABLE) }, hoja);
 }
 
@@ -592,6 +599,20 @@ interface Soltado {
   hasta: Extremo;
 }
 
+/** Por qué no se puede borrar (o cortar): el resto del aviso, después de «No se puede borrar: ». */
+export const MENSAJE_BORRAR_FUERA = "un cable quedaría fuera de la grilla. Borrá también el cable o mové el símbolo hacia adentro.";
+
+/**
+ * El rechazo de `Borrar`: soltar un cable dejaría su extremo fuera de la
+ * grilla (el borne de un símbolo de un archivo de antes). Lleva los puntos
+ * para marcarlos. El editor lo atrapa y avisa, también para Cortar.
+ */
+export class RechazoBorrar extends Error {
+  constructor(readonly conflictos: readonly Conflicto[]) {
+    super(`No se puede borrar: ${MENSAJE_BORRAR_FUERA}`);
+  }
+}
+
 const porLugar = <T>(a: Borrado<T>, b: Borrado<T>) => a.hoja - b.hoja || a.indice - b.indice;
 
 /**
@@ -602,7 +623,8 @@ const porLugar = <T>(a: Borrado<T>, b: Borrado<T>) => a.hoja - b.hoja || a.indic
  *   `enCascada` dice cuántos, sin contar los pedidos. Un ciclo de apoyos (un
  *   documento que ya era inválido) no lo traba: cada cable entra una vez.
  * - Lo que llega a un borne de un componente borrado se suelta, no se borra:
- *   ese extremo pasa a libre en el punto donde estaba.
+ *   ese extremo pasa a libre en el punto donde estaba. Si ese punto está
+ *   fuera de la grilla, tira un `RechazoBorrar` y no cambia nada.
  * Deshacer devuelve todo a su hoja y a su lugar en la lista, y los extremos
  * soltados a su conexión. Rehacer recalcula la cascada desde los mismos ids,
  * sobre el mismo documento: da lo mismo.
@@ -705,6 +727,9 @@ export class Borrar implements Comando {
         });
       }
     });
+
+    const fuera = nuevos.map((n) => conflictoCable({ ...n.cable, desde: n.desde, hasta: n.hasta })).filter((c) => c !== null);
+    if (fuera.length > 0) throw new RechazoBorrar(fuera);
 
     // 3. Recién ahora se cambia el documento.
     for (const n of nuevos) {

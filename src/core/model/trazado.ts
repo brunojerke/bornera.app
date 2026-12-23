@@ -34,6 +34,7 @@
 import { bornesColocados, buscarSimbolo, cajaCuerpo, type DefinicionSimbolo, type Direccion, type Rect } from "../symbols";
 import { indexarHoja, puntoExtremo, recorridoCable, validarCable, type IndiceHoja } from "./cables";
 import type { Cable, Componente, Extremo, Hoja } from "./documento";
+import { conflictoCable } from "./limite";
 import type { DatosCable } from "./comandos";
 import { perpendiculares } from "./ruteo";
 
@@ -621,11 +622,14 @@ export function consultaSinCable(base: ConsultaTrazado, id: string): ConsultaTra
 export interface CablePreparado {
   puntos: number[] | null;
   problemas: Conflicto[];
+  /** Se sale de la grilla (`limite.ts`): es su único problema y el trazado no se miró. */
+  fuera?: true;
 }
 
 /**
  * La validación completa de un cable nuevo: la estructura (`validarCable`,
- * lo mismo que exige `Cablear`) y, si está bien, el trazado. La herramienta
+ * lo mismo que exige `Cablear`), que entre en la grilla y, si está bien, el
+ * trazado. La herramienta
  * W la usa para la vista previa y para el comando final.
  */
 export function prepararCable(indice: IndiceHoja, consulta: ConsultaTrazado, datos: DatosCable): CablePreparado {
@@ -636,6 +640,8 @@ export function prepararCable(indice: IndiceHoja, consulta: ConsultaTrazado, dat
     return { puntos: null, problemas: estructura.map((e) => ({ mensaje: e.mensaje, x: p.x, y: p.y, clave: `estructura|${e.mensaje}` })) };
   }
   const puntos = recorridoCable(indice, w)!;
+  const fuera = conflictoCable(datos);
+  if (fuera) return { puntos, problemas: [fuera], fuera: true };
   return { puntos, problemas: problemasTrazado({ desde: datos.desde, hasta: datos.hasta, puntos }, consulta) };
 }
 
@@ -654,5 +660,7 @@ export function prepararCableExistente(indice: IndiceHoja, consulta: ConsultaTra
     return { puntos: null, problemas: estructura.map((e) => ({ mensaje: e.mensaje, x: p.x, y: p.y, clave: `estructura|${e.mensaje}` })) };
   }
   const puntos = recorridoCable(indice, w)!;
+  const fuera = conflictoCable(w);
+  if (fuera) return { puntos, problemas: [fuera], fuera: true };
   return { puntos, problemas: problemasTrazado({ id: w.id, desde: w.desde, hasta: w.hasta, puntos }, consultaSinCable(consulta, w.id)) };
 }

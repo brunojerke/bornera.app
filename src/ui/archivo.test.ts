@@ -234,6 +234,15 @@ function cambiar(ed: Editor, x = 40): void {
   ed.ejecutar(colocar(ed.documento, datos("contactor.bobina", x, 0)));
 }
 
+/**
+ * Un cambio que deja un documento que no abriría (D22-B): un símbolo fuera de la
+ * grilla. Ningún comando lo hace (docs/plan-limite-grilla.md), así que se corre a mano.
+ */
+function romper(ed: Editor): void {
+  cambiar(ed, 60);
+  ed.documento.hojas[0]!.componentes.at(-1)!.x = 20_000;
+}
+
 /** Un archivo con el documento, como lo escribe Guardar (gzip). */
 async function archivo(doc: Documento, nombre = "Marcha.brn"): Promise<Archivo> {
   return { bytes: (await empaquetar(serializar(doc))).bytes, nombre, ruta: null };
@@ -437,7 +446,7 @@ describe("Guardar", () => {
 
   it("D22-B: un documento que no abriría no se escribe ni se marca", async () => {
     const p = preparar();
-    cambiar(p.editor, 20_000);
+    romper(p.editor);
     expect(await p.ops.guardar()).toBe(false);
     expect(p.archivos.llamadas).toEqual([]);
     expect(p.problemas).toHaveLength(1);
@@ -606,7 +615,7 @@ describe("Exportar sin comprimir (T21)", () => {
 
   it("D22-B: un documento que no abriría no se exporta", async () => {
     const p = preparar();
-    cambiar(p.editor, 20_000);
+    romper(p.editor);
     expect(await p.ops.exportar()).toBe(false);
     expect(p.archivos.llamadas).toEqual([]);
     expect(p.problemas[0]!.titulo).toBe(TITULOS.noSePuedeGuardar);
@@ -788,7 +797,7 @@ describe("Abrir", () => {
     expect(p.reemplazos).toEqual([]);
     // D22-B: no abriría, no se guarda, y tampoco se abre.
     p.archivos.eleccion = undefined;
-    cambiar(p.editor, 20_000);
+    romper(p.editor);
     await p.ops.abrir();
     expect(p.problemas.map((x) => x.titulo)).toEqual([TITULOS.noSePuedeGuardar]);
     expect(p.archivos.llamadas).toEqual(["elegir Prueba.brn"]);
@@ -1124,7 +1133,7 @@ describe("Cerrar la ventana (D14-A)", () => {
     expect(await p.ops.antesDeCerrar()).toBe(false);
     expect(p.problemas.map((x) => x.titulo)).toEqual([TITULOS.noSePudoGuardar]);
     p.archivos.falla = null;
-    cambiar(p.editor, 20_000);
+    romper(p.editor);
     expect(await p.ops.antesDeCerrar()).toBe(false);
     expect(p.problemas.map((x) => x.titulo)).toEqual([TITULOS.noSePudoGuardar, TITULOS.noSePuedeGuardar]);
     expect(p.archivos.escritos).toEqual([]);

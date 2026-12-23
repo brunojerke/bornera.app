@@ -560,7 +560,7 @@ describe("copiar, cortar y pegar (aj. 1)", () => {
 describe("mezcla al azar, con semilla", () => {
   const SEMILLAS = [63, 631, 632, 633, 634, 635, 636, 637];
   const PASOS = 60;
-  const total = { hechos: 0, rechazados: 0, mezclados: 0, abren: 0, porTipo: new Map<string, number>() };
+  const total = { hechos: 0, rechazados: 0, mezclados: 0, porTipo: new Map<string, number>() };
 
   it.each(SEMILLAS)("semilla %i: deshacer y rehacer pasan por las mismas hojas", (semilla) => {
     const r = azar(semilla);
@@ -611,12 +611,8 @@ describe("mezcla al azar, con semilla", () => {
         continue;
       }
       for (const k of doc.hojas) for (const d of k.dibujos ?? []) expect(problemasDibujo(d)).toEqual([]);
-      // El lector lo abre. Lo único que puede objetar es un símbolo o un cable
-      // fuera de ±10 000: los comandos todavía no lo frenan (docs/ideas.md, «Un
-      // símbolo o cable puede salir de ±10 000»). Al arreglarlo, acá va `abre(doc)`.
-      const leido = deserializar(serializar(doc));
-      if (leido.ok) total.abren++;
-      else expect(leido.errores.filter((e) => !(/^hojas\[\d+\]\.(componentes|cables)\[/.test(e.donde) && e.mensaje.startsWith("está fuera de la grilla")))).toEqual([]);
+      // El lector lo abre siempre: ningún comando deja algo fuera de ±10 000.
+      abre(doc);
       fotos.push(foto(doc));
       total.hechos++;
       total.porTipo.set(tipo, (total.porTipo.get(tipo) ?? 0) + 1);
@@ -643,7 +639,6 @@ describe("mezcla al azar, con semilla", () => {
     expect(total.hechos).toBeGreaterThan(150);
     expect(total.rechazados).toBeGreaterThan(30);
     expect(total.mezclados).toBeGreaterThan(40);
-    expect(total.abren / total.hechos).toBeGreaterThan(0.9);
     for (const t of ["mover", "rotar", "espejar", "borrar", "pegar", "colocar", "cambiar"]) expect(total.porTipo.get(t) ?? 0, t).toBeGreaterThan(5);
   });
 });

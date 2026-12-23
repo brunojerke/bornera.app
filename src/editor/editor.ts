@@ -100,7 +100,7 @@
 // la capa dinámica y no invalida mosaicos.
 
 import { hayCablesEn, indexarHoja, puntoSobreRecorrido, recorridoCable, type IndiceHoja } from "../core/model/cables";
-import { Borrar, CambiarExtremo, CambiarParametro, Espejar, Grupo, Mover, RenumerarTodo, Rotar, type Cambio, type Comando } from "../core/model/comandos";
+import { Borrar, CambiarExtremo, CambiarParametro, Espejar, Grupo, MENSAJE_BORRAR_FUERA, Mover, RechazoBorrar, RenumerarTodo, Rotar, type Cambio, type Comando } from "../core/model/comandos";
 import { planearReconexion, type DestinoExtremo, type LadoCable, type ResultadoReconexion } from "../core/model/reconectar";
 import {
   enMinuscula,
@@ -118,6 +118,7 @@ import { CambiarDibujo } from "../core/model/comandosDibujo";
 import { cajaRotulo, CambiarPlano, planoCentrado } from "../core/model/plano";
 import { CambiarMeta } from "../core/model/meta";
 import { fechaLocal } from "./fecha";
+import { conflictoComponente } from "../core/model/limite";
 import { consultaSinCable, geometriaComponente, problemasComponente, type Conflicto } from "../core/model/trazado";
 import {
   crearDocumento,
@@ -1706,10 +1707,7 @@ export class Editor {
     if (esDePortapapeles(a)) return this.portapapeles(a);
     const ids = this.idsSeleccionados();
     if (ids.length === 0) return false;
-    if (a === "borrar") {
-      this.borrarSeleccion(ids);
-      return true;
-    }
+    if (a === "borrar") return this.borrarSeleccion(ids, "borrar");
     const op: Operacion = a === "espejar" ? { tipo: "espejar" } : { tipo: "rotar", sentido: a === "rotar" ? 90 : -90 };
     const r = this.planear(ids, op);
     if (r.rechazo || !r.plan) {
@@ -1761,8 +1759,9 @@ export class Editor {
       return true;
     }
     if (a === "cortar") {
+      // Primero se borra: si se rechaza, el portapapeles queda como estaba.
+      if (!this.borrarSeleccion(ids, "cortar")) return false;
       guardarRecorte(r);
-      this.borrarSeleccion(ids);
       return true;
     }
     return this.duplicar(r);
@@ -1938,11 +1937,23 @@ export class Editor {
    * y Cortar). `Borrar` se lleva los cables en T que colgaban de un cable
    * borrado y suelta lo que llegaba a un componente borrado. Si hubo cascada,
    * lo avisa en la barra; rehacer no lo vuelve a avisar.
+   *
+   * False si se rechaza: un cable quedaría suelto fuera de la grilla. Avisa,
+   * marca dónde y no cambia nada.
    */
-  private borrarSeleccion(ids: readonly string[]): void {
+  private borrarSeleccion(ids: readonly string[], que: "borrar" | "cortar"): boolean {
     const cmd = new Borrar(ids);
-    this.ejecutar(cmd);
+    try {
+      this.ejecutar(cmd);
+    } catch (e) {
+      if (!(e instanceof RechazoBorrar)) throw e;
+      this.alAvisar?.(`No se puede ${que}: ${MENSAJE_BORRAR_FUERA}`);
+      this.crucesRechazo = e.conflictos;
+      this.vista?.invalidar();
+      return false;
+    }
     if (cmd.enCascada > 0) this.alAvisar?.(textoCascada(cmd.enCascada));
+    return true;
   }
 
   /**
@@ -1980,9 +1991,9 @@ export class Editor {
     return h;
   }
 
-  /** Conexiones aparentes que crearía colocar la previa `p` (la misma regla que al mover). */
+  /** Si la previa `p` se sale de la grilla, eso; si no, las conexiones aparentes que crearía colocarla (la misma regla que al mover). */
   private revisarColocar(p: Omit<Previa, "conflictos" | "etiqueta">): Conflicto[] {
-    const g = geometriaComponente({
+    const c = {
       id: "nuevo",
       tipo: p.def.tipo,
       x: p.x,
@@ -1990,7 +2001,10 @@ export class Editor {
       rot: p.rotacion,
       espejado: p.espejado,
       etiqueta: p.def.etiquetaInicial ?? "",
-    });
+    };
+    const fuera = conflictoComponente(c);
+    if (fuera) return [fuera];
+    const g = geometriaComponente(c);
     return g ? problemasComponente(g, this.consulta) : [];
   }
 

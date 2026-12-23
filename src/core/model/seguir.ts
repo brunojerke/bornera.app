@@ -36,12 +36,17 @@
 // los ya resueltos. Ver "Decisión - Cables al mover".
 //
 // Los dibujos elegidos (T63) van con la misma T y cuentan en la caja del giro.
-// No chocan con nada; si uno se sale de la grilla, se rechaza todo.
+// No chocan con nada.
+//
+// Nada se sale de la grilla (`limite.ts`): si un símbolo, un cable rígido o un
+// dibujo se saldría, se rechaza todo. Un recorrido que se sale es un candidato
+// que no sirve, como uno con un conflicto: se prueba el que sigue.
 
 import { espejarEnPantalla, rotarEnPantalla, type Direccion, type Rect, type Rotacion } from "../symbols";
 import { borneDe, indexarHoja, puntoSobreRecorrido, recorridoCable, type IndiceHoja } from "./cables";
 import { conflictoDibujo, copiarDibujo, dibujosPorId, puntosDibujo, transformarDibujo, type Dibujo } from "./dibujos";
 import type { Cable, Componente, Extremo, Hoja } from "./documento";
+import { conflictoCable, LimiteGrupo } from "./limite";
 import { direccionDe, formaInvalida, opuesta, perpendiculares, rutas, simplificar, VECTORES, type ExtremoRuta } from "./ruteo";
 import {
   consultaHoja,
@@ -771,6 +776,8 @@ function preparar(hoja: Hoja, ids: Iterable<string>, entorno: EntornoPlan, conAt
   // se toca) también se conserva, y ya estaba antes. No puede haber uno nuevo.
   const todaLaHoja = mueveAlgo && movidos.size === hoja.componentes.length && rigidos.size === hoja.cables.length;
   const atajo = conAtajo && todaLaHoja;
+  /** Hasta dónde puede ir lo que se mueve entero. Se arma con la primera operación. */
+  let limite: LimiteGrupo | null = null;
   /** Con el atajo, lo que cambia es siempre todo: las copias de antes no dependen de la operación. */
   let antesTodo: Plan["antes"] | null = null;
   return { zona, rigidos, rehechos: resto.length, movidos, mueveAlgo, motivoNada, todaLaHoja, planear };
@@ -823,6 +830,9 @@ function preparar(hoja: Hoja, ids: Iterable<string>, entorno: EntornoPlan, conAt
 
     if (motivoNada) return resultado([], { motivo: motivoNada, conflictos: [] });
 
+    limite ??= new LimiteGrupo(comps, [...rigidos].map(cableDe));
+    /** Lo que se mueve entero y se sale de la grilla. */
+    const grupoFuera = limite.conflictos(t);
     const quitar = new Set<string>([...movidos, ...zona]);
     const transformados = { ids: new Set<string>([...movidos, ...rigidos]), t };
     /** Recorrido actual de un cable, según lo resuelto hasta ahora. */
@@ -897,6 +907,8 @@ function preparar(hoja: Hoja, ids: Iterable<string>, entorno: EntornoPlan, conAt
       const mejor: {
         valor: { conflictos: Conflicto[]; intento: CableCambiado } | null;
       } = { valor: null };
+      /** Lo mismo, del primero que se salió de la grilla: es el aviso solo si todos fallaron por eso. */
+      const mejorFuera: typeof mejor = { valor: null };
       let sinCandidatos: { x: number; y: number } | null = null;
       const probar = (desde: Extremo, hasta: Extremo, lista: Candidato[]): CableCambiado | null => {
         for (const c of lista) {
@@ -907,6 +919,11 @@ function preparar(hoja: Hoja, ids: Iterable<string>, entorno: EntornoPlan, conAt
             codos: codosDe(c.puntos),
             puntos: c.puntos,
           };
+          const fuera = conflictoCable(cable);
+          if (fuera) {
+            mejorFuera.valor ??= { conflictos: [fuera], intento: cable };
+            continue;
+          }
           let nuevos = problemasTrazado({ id, desde, hasta, puntos: c.puntos }, consulta);
           if (nuevos.length > 0) {
             const viejas = clavesViejas(id);
@@ -960,12 +977,8 @@ function preparar(hoja: Hoja, ids: Iterable<string>, entorno: EntornoPlan, conAt
           if (r) return { tipo: "cambia", cable: r };
         }
       }
-      if (mejor.valor)
-        return {
-          tipo: "falla",
-          conflictos: mejor.valor.conflictos,
-          intento: mejor.valor.intento,
-        };
+      const falla = mejor.valor ?? mejorFuera.valor;
+      if (falla) return { tipo: "falla", conflictos: falla.conflictos, intento: falla.intento };
       const p = sinCandidatos ?? { x: recorrido(id)[0]!, y: recorrido(id)[1]! };
       return {
         tipo: "falla",
@@ -1122,9 +1135,9 @@ function preparar(hoja: Hoja, ids: Iterable<string>, entorno: EntornoPlan, conAt
       });
       return [...bornes, ...cuerpos];
     };
-    /** Un rechazo: el motivo de borne sobre borne o cuerpo sobre cuerpo va primero, si lo hay. */
+    /** Un rechazo: va primero lo que se sale de la grilla y después borne sobre borne o cuerpo sobre cuerpo, si los hay. */
     const rechazar = (cables: CableCambiado[], motivo: string, conflictos: Conflicto[]): ResultadoPlan => {
-      const primero = choquesDeComponentes();
+      const primero = [...grupoFuera, ...choquesDeComponentes()];
       if (primero.length === 0) return resultado(cables, { motivo, conflictos });
       const claves = new Set(primero.map((k) => k.clave));
       return resultado(cables, {
@@ -1177,8 +1190,9 @@ function preparar(hoja: Hoja, ids: Iterable<string>, entorno: EntornoPlan, conAt
         }
       }
     }
-    // Un dibujo que se sale de la grilla: no se mueve nada, tampoco lo eléctrico (T63, D-T63-2 A).
-    const fuera = dibujosNuevos.map(conflictoDibujo).filter((c) => c !== null);
+    // Algo que se sale de la grilla: no se mueve nada, ni lo eléctrico ni los dibujos (T63, D-T63-2 A).
+    const dibujosFuera = dibujosNuevos.map(conflictoDibujo).filter((c) => c !== null);
+    const fuera = [...grupoFuera, ...dibujosFuera];
     return resultado(cambiados(r.estado), fuera.length > 0 ? { motivo: textoConflicto(op, fuera[0]!), conflictos: fuera } : null);
   }
 }

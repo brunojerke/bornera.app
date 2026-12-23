@@ -11,6 +11,7 @@
 // no se podría guardar (D22-B).
 
 import { RANGO_GRILLA } from "./documento";
+import { fueraDeGrilla, fueraDeRango } from "./limite";
 import type { Conflicto } from "./trazado";
 
 /** Trazo de una línea o un rectángulo. Lista cerrada. */
@@ -96,7 +97,7 @@ function revisarCoordenadas<T>(o: T, campos: readonly (keyof T & string)[], sali
   for (const campo of campos) {
     const v = o[campo] as unknown;
     if (!Number.isSafeInteger(v)) salida.push({ campo, mensaje: `tiene que ser un número entero (es ${String(v)})` });
-    else if (Math.abs(v as number) > RANGO_GRILLA) salida.push({ campo, mensaje: `está fuera de la grilla: tiene que estar entre -${RANGO_GRILLA} y ${RANGO_GRILLA} (es ${String(v)})` });
+    else if (fueraDeRango(v as number)) salida.push({ campo, mensaje: `está fuera de la grilla: tiene que estar entre -${RANGO_GRILLA} y ${RANGO_GRILLA} (es ${String(v)})` });
   }
 }
 
@@ -205,7 +206,7 @@ export function conflictoDibujo(d: Dibujo): Conflicto | null {
   const problemas = problemasDibujo(d);
   if (problemas.length === 0) return null;
   const puntos = puntosDibujo(d);
-  const afuera = puntos.find(([x, y]) => Math.abs(x) > RANGO_GRILLA || Math.abs(y) > RANGO_GRILLA);
+  const afuera = puntos.find(([x, y]) => fueraDeGrilla(x, y));
   const [x, y] = afuera ?? puntos[0]!;
   return { mensaje: afuera ? MENSAJE_DIBUJO_FUERA : `Un dibujo no vale: ${problemas[0]!.mensaje}.`, x, y, clave: `fuera|dibujo:${d.id}` };
 }

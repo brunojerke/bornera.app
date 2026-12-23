@@ -183,7 +183,9 @@ async function probarGuardar(p, comprobar, h) {
   comprobar("Ctrl+Mayús+S descarga", d?.nombre === "Sin título.brn");
 
   // ── D22-B: un documento que no abriría no se guarda ──
-  await colocar("contactor.bobina", 20000, 0, "Lejos");
+  // Ningún comando deja algo fuera de la grilla (docs/plan-limite-grilla.md): se corre a mano.
+  const lejos = await colocar("contactor.bobina", 60, 0, "Lejos");
+  await p.evaluar(`void (bornera.editor.documento.hojas[0].componentes.find((c) => c.id === "${lejos}").x = 20000)`);
   await tecla(S, CTRL);
   const dlg = await dialogo();
   comprobar("D22-B: sale «No se puede guardar»", dlg?.titulo === "No se puede guardar", JSON.stringify(dlg));

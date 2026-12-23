@@ -32,6 +32,7 @@
 import type { IndiceHoja } from "../../core/model/cables";
 import { cablear, type DatosCable } from "../../core/model/comandos";
 import type { Documento, Extremo } from "../../core/model/documento";
+import { conflictoCableFuera, fueraDeGrilla } from "../../core/model/limite";
 import { direccionDe, opuesta, perpendiculares, rutas, simplificar, type ExtremoRuta } from "../../core/model/ruteo";
 import {
   MENSAJE_MISMO_BORNE,
@@ -111,6 +112,8 @@ interface Calculo {
   ruta: [number, number][] | null;
   puntos: readonly number[] | null;
   problemas: Conflicto[];
+  /** Se sale de la grilla: es su único problema. */
+  fuera?: boolean;
 }
 
 function libre(x: number, y: number): Extremo {
@@ -297,6 +300,7 @@ export class HerramientaCable implements Herramienta {
   /** Por qué no se puede empezar en `obj` (vacío si se puede). */
   private problemasInicio(obj: Objetivo): Conflicto[] {
     if (obj.tipo === "bloqueado") return [{ mensaje: obj.mensaje, x: obj.x, y: obj.y, clave: `objetivo|${obj.mensaje}` }];
+    if (obj.tipo !== "borne" && fueraDeGrilla(obj.x, obj.y)) return [conflictoCableFuera("nuevo", obj.x, obj.y)];
     if (obj.tipo === "borne" && salidasLibres(this.entorno.consulta, obj.x, obj.y, obj.borne.direccion).length === 0) {
       return [{ mensaje: MENSAJE_SIN_SALIDAS, x: obj.x, y: obj.y, clave: "objetivo|sinSalidas" }];
     }
@@ -345,12 +349,15 @@ export class HerramientaCable implements Herramienta {
     const lista = rutas(a, hasta);
     if (lista.length === 0) return problema(MENSAJE_SIN_CAMINO);
     let primero: Calculo | null = null;
+    // El que se sale de la grilla no sirve, y su aviso vale solo si todos fallaron por eso.
+    let primeroFuera: Calculo | null = null;
     for (const r of lista) {
       const c = this.armar(extremo, obj.x, obj.y, [...t.fijados, ...r.codos], termina, r.codos);
       if (c.problemas.length === 0) return c;
-      primero ??= c;
+      if (c.fuera) primeroFuera ??= c;
+      else primero ??= c;
     }
-    return primero!;
+    return (primero ?? primeroFuera)!;
   }
 
   /** Arma el cable (codos simplificados) y lo valida con `prepararCable`. */
@@ -368,7 +375,7 @@ export class HerramientaCable implements Herramienta {
     for (let i = 2; i + 3 < p.length; i += 2) codos.push([p[i]!, p[i + 1]!]);
     const datos: DatosCable = { desde: t.desde, hasta, codos };
     const r = prepararCable(this.entorno.indice(), this.entorno.consulta, datos);
-    return { datos: termina ? datos : null, ruta, puntos: r.puntos ?? p, problemas: r.problemas };
+    return { datos: termina ? datos : null, ruta, puntos: r.puntos ?? p, problemas: r.problemas, fuera: r.fuera };
   }
 
   /** Recorrido de lo fijado (desde el punto de partida); null si todavía no hay tramo dibujable. */

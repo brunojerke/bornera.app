@@ -22,6 +22,7 @@ import { copiarCable, indexarHoja, recorridoCable, validarCable } from "./cables
 import { armarCambio, copiarComponente, exigirEntero, type Cambio, type Comando } from "./comandos";
 import { conflictoDibujo, copiarDibujo, dibujosPorId, exigirDibujo, PREFIJO_DIBUJO, puntosDibujo, transformarDibujo, type Dibujo } from "./dibujos";
 import { generarId, PREFIJO_CABLE, type Cable, type Componente, type Documento, type Extremo, type Hoja } from "./documento";
+import { conflictoCable, conflictoComponente, exigirCable, exigirComponente } from "./limite";
 import { geometriaComponente, problemasComponente, problemasTrazado, type Conflicto, type ConsultaTrazado } from "./trazado";
 
 /**
@@ -210,7 +211,7 @@ const trasladarDibujo = (d: Dibujo, dx: number, dy: number): Dibujo => transform
 /**
  * Tira si el recorte no se puede pegar desplazado (dx, dy): vacío, ids
  * repetidas, un extremo que nombra algo fuera del recorte, una coordenada que
- * no es entera o un dibujo que no valdría ahí. Así `pegar` no gasta ids en
+ * no es entera, algo que se saldría de la grilla o un dibujo que no valdría ahí. Así `pegar` no gasta ids en
  * vano. La forma de los cables la revisa `Pegar`.
  */
 function revisarRecorte(r: Recorte, dx: number, dy: number): void {
@@ -222,6 +223,7 @@ function revisarRecorte(r: Recorte, dx: number, dy: number): void {
     comps.add(c.id);
     exigirEntero(c.x, "x");
     exigirEntero(c.y, "y");
+    exigirComponente({ ...c, x: sumar(c.x, dx), y: sumar(c.y, dy) });
   }
   for (const w of r.cables) {
     if (cables.has(w.id)) throw new Error(`El cable "${w.id}" está repetido en lo copiado.`);
@@ -240,6 +242,8 @@ function revisarRecorte(r: Recorte, dx: number, dy: number): void {
       exigirEntero(x, "x del codo");
       exigirEntero(y, "y del codo");
     }
+    const fuera = conflictoCable(w, dx, dy);
+    if (fuera) throw new Error(fuera.mensaje);
   }
   const dibujos = new Set<string>();
   for (const d of r.dibujos ?? []) {
@@ -277,7 +281,9 @@ export class Pegar implements Comando {
     for (const c of lote.componentes) {
       exigirEntero(c.x, "x");
       exigirEntero(c.y, "y");
+      exigirComponente(c);
     }
+    lote.cables.forEach(exigirCable);
     this.componentes = lote.componentes.map(copiarComponente);
     this.cables = lote.cables.map(copiarCable);
     this.dibujos = lote.dibujos?.map(copiarDibujo) ?? [];
@@ -385,7 +391,8 @@ export function pegar(doc: Documento, recorte: Recorte, dx: number, dy: number, 
  * Lo que choca dentro del recorte no cuenta: es la copia rígida de algo que
  * ya está. Lo pegado no está en la consulta, así que no se revisa entre sí, y
  * se ignora "mismo" (un cable consigo mismo). Un dibujo no choca con nada: solo
- * da conflicto si se sale de la grilla (T63). Los símbolos desconocidos no
+ * da conflicto si se sale de la grilla (T63), y eso vale también para los
+ * símbolos y los cables (`limite.ts`). Los símbolos desconocidos no
  * tienen geometría y no dan conflicto. Un mismo conflicto (clave y punto) sale
  * una sola vez.
  */
@@ -411,6 +418,9 @@ export function problemasPegado(
       salida.push(k);
     }
   };
+  // Lo que se sale de la grilla va primero.
+  anotar(lote.componentes.map((c) => conflictoComponente(c)).filter((c) => c !== null));
+  anotar(lote.cables.map((w) => conflictoCable(w)).filter((c) => c !== null));
   for (const c of lote.componentes) {
     const g = geometriaComponente(c);
     if (g) anotar(problemasComponente(g, consulta));

@@ -22,6 +22,30 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - **Desde T48 (2026-12-07), la carga previa va igualada por defecto en `probar-webview2.mjs`.** La 1.ª corrida (la fría) corre el ítem de B en los dos exes, y antes de cada corrida se fuerza la GC (2× `HeapProfiler.collectGarbage` y 1 s de espera). Se informa el heap usado antes de cada corrida. Un ABBA igualado no se compara con las filas de antes de T48: para eso hace falta `--sin-igualar`, que repite lo de antes. Con el mismo ítem en A y en B solo agrega la GC. Las filas mantienen nombre y sentido (`docs/plan-T48.md`).
 - **JS estable (desde el recorte, 2026-12-23): lo que baja al abrir la app**, sin comprimir, con `node tests/bench/js-estable.mjs`. Son 10 archivos: `entry/start`, `entry/app`, `nodes/0`, `nodes/1`, `nodes/2` (la ventana), el núcleo y editor, Svelte, el cliente de SvelteKit, `preload-helper` y `disclose-version`. Lo que baja con `import()` al usarlo («Probar», R12) no cuenta. **Las filas viejas dicen otra cosa:** «JS estable» de T61 a T69 es el build menos la escena G (o las diferencias), con otros trozos de desarrollo adentro; «JS de arranque ≈ 86 KB» (T55 a T59) son solo los 8 archivos chicos, sin `nodes/2` ni el núcleo; «JS de arranque 663 993» (T54) es lo mismo que acá se llama JS estable.
 
+## Límite de la grilla para símbolos y cables — 2026-12-23
+
+**Criterio escrito antes de medir** (`docs/plan-limite-grilla.md` §5): ABBA en WebView2 contra `1cb3a20`, `--interfaz --base-interfaz`, igualado, 3 bloques; deciden B1, B2, B4, B5, B7, B10, B12, B13, B15, B16 y S1–S4 con mediana A ≤ B + máx(1 ms, 10 %), lentos ±1; el resto, tope en A. `npm run bench`, abbaabba, misma regla: deciden arrastrar, soltar, girar, reconectar, cable en curso y previa de pegar con 500 y 2000; las de 100 informan. Si falla, se repite todo una vez.
+
+**Resultado: pasa todo a la primera** (08:04–08:28), una fila justo en el borde. Solo PC (enchufada, «Equilibrado»; turbo, mediana 99 %, así que los ms no se comparan con los del recorte). Exes `0.1.10-lima.0` y `0.1.10-limb.0` (solo en el build), textos y crudos en `bornera-exes\limite-grilla`.
+
+| Mediana, ms | B (`1cb3a20`) | A (límite) | Límite |
+|---|---:|---:|---:|
+| B1 1.º | 69,0 | 71,7 | 75,9 |
+| B10 | 33,3 | 33,3 | 36,6 |
+| B15 máx. | 8,9 | 9,0 | 9,9 |
+| B16 por gesto | 12,1 | 11,9 | 13,3 |
+| S1 | 28,3 | 28,3 | 31,1 |
+| S4 cuadro / gesto | 2,3 / 2,6 | 2,2 / 2,5 | 3,3 / 3,6 |
+| S6 | 34,5 | 36,7 | 38,0 |
+| Banco: arrastrar todo, con cables | 2,60 | 2,60 | 3,60 |
+| Banco: arrastrar 40 cableados | 1,30 | 1,30 | 2,30 |
+| Banco: girar todo | 10,35 | 10,40 | 11,39 |
+| Banco: soltar con todo | 7,00 | 8,00 | 8,00 |
+
+- **«Soltar con todo seleccionado» pasa sin margen.** Las corridas se pisan (A 6,5 a 10,1; B 6,5 a 10,0), pero una parte puede ser real: armar la caja del grupo con 2000 símbolos y 3000 cables lleva ≈ 1 ms (Vitest, ya caliente), y se hace una vez al empezar a arrastrar y otra al soltar. En el medio, cada cuadro cuesta 0,004 ms. En la netbook, sin medir: mirarlo en C1.
+- **JS estable: 663 193 bytes, +3293** (gzip 214 155, +1169), sobre el aviso de 1,5 KB. Más de la mitad es `limite.ts` (2,7 KB solo); el resto, los rechazos en los comandos, el ruteo y el editor. La fase queda en +7271 contra `a8af81e`. «Aparte» no cambia de cantidad de archivos.
+- **No corrido, según el plan:** `simular-node` (el motor no se toca).
+
 ## Recorte del JS estable: «Probar» a un trozo aparte — 2026-12-23
 
 **Criterio escrito antes de medir** (`docs/plan-recorte-js.md` §4 y §5): frenos, más de 10 archivos en el arranque o menos de 40 KB de ahorro. ABBA en WebView2 contra `56122c4`, `--interfaz --base-interfaz`, igualado, 3 bloques: B1–B16 ≤ 1 ms o ±10 %, lentos ±1, B9 mismo escalón; F, P1, S1–S14 y G1–G9, su tope y mediana A ≤ B + máx(1 ms, 10 %); informan P2, B1 2.º, B4 2.º y B11 máx. Si falla, se repite todo una vez y decide esa.

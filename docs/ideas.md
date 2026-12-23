@@ -236,7 +236,8 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
 ## Un símbolo o cable puede salir de ±10 000
 - **Qué:** un símbolo o cable puede salir de ±10 000 y el archivo guardado no abre. Hoy Guardar lo frena antes de escribir: revisa el texto con el lector (D22-B) y muestra el problema, así que no queda un archivo roto, pero tampoco se puede guardar hasta volverlo a meter.
 - **Dato (plan de T63, 2026-12-19):** un pulsador en x = 9999 movido 50 queda en 10 049; `Mover` lo acepta y `deserializar` lo rechaza. Los dibujos ya se rechazan en el comando (D-T63-2 A); falta lo mismo para componentes y cables (mover, girar, espejar, colocar, cablear y pegar).
-- **Cuándo:** tarea corta, antes de C1 de la fase Dibujo y documentación (Bruno, 2026-12-19).
+- **Cerrada (2026-12-23)**, `docs/plan-limite-grilla.md`: los comandos rechazan la operación entera. Un archivo de antes con un borne afuera sigue abriendo.
+- **Queda:** a 1024 px, el aviso al borrar o cortar una bobina así no entra entero en la barra (se lee hasta «Borrá también el cable o mové el…»). Decide Bruno si se acorta.
 
 ## Recortar el JS estable (fase Dibujo y documentación)
 - **Qué:** con T66 (+10,1 KB), T67 (+5,0 KB) y T68 (+6,9 KB) la fase va en ≈ +52 KB de JS estable. Ver qué se puede achicar o pasar a un trozo aparte.

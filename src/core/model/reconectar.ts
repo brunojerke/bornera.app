@@ -271,10 +271,11 @@ function contexto(entorno: EntornoPlan, id: string, lado: LadoCable, destino: De
 /**
  * Los problemas nuevos de `cable` (la estructura y las conexiones aparentes,
  * sin los conflictos que ya tenía) y su recorrido. `valido` también exige que
- * las T apoyadas sigan sobre él.
+ * las T apoyadas sigan sobre él. `fuera`: se sale de la grilla (y nada más se miró).
  */
-function revisar(ctx: Contexto, cable: Cable): { puntos: number[] | null; conflictos: Conflicto[]; valido: boolean } {
+function revisar(ctx: Contexto, cable: Cable): { puntos: number[] | null; conflictos: Conflicto[]; valido: boolean; fuera: boolean } {
   const r = prepararCableExistente(ctx.indice, ctx.consulta, cable);
+  if (r.fuera) return { puntos: r.puntos, conflictos: r.problemas, valido: false, fuera: true };
   let conflictos = r.problemas;
   if (conflictos.length > 0) {
     const v = ctx.viejas();
@@ -283,7 +284,7 @@ function revisar(ctx: Contexto, cable: Cable): { puntos: number[] | null; confli
   const p = r.puntos;
   // Garantía: las T apoyadas siguen sobre el cable (lo asegura lo conservado).
   const valido = conflictos.length === 0 && p !== null && ctx.sobreP.every((t) => puntoSobreRecorrido(p, t.x, t.y));
-  return { puntos: p, conflictos, valido };
+  return { puntos: p, conflictos, valido, fuera: false };
 }
 
 /**
@@ -336,6 +337,8 @@ export function planearReconexion(entorno: EntornoPlan, id: string, lado: LadoCa
 
   /** El primer candidato que falló: sus conflictos y su recorrido. */
   const primero: { valor: { conflictos: Conflicto[]; intento: CableCambiado } | null } = { valor: null };
+  /** Lo mismo, del primero que se salió de la grilla: es el aviso solo si todos fallaron por eso. */
+  const primeroFuera: typeof primero = { valor: null };
   /** El primero de `candidatos` que pasa todo. */
   const probar = (candidatos: readonly Candidato[]): { c: Candidato; cable: CableCambiado } | null => {
     for (const c of candidatos) {
@@ -343,7 +346,7 @@ export function planearReconexion(entorno: EntornoPlan, id: string, lado: LadoCa
       const r = revisar(ctx, cable);
       const final: CableCambiado = { ...cable, puntos: r.puntos ?? (lado === "hasta" ? c.puntos : invertir(c.puntos)) };
       if (r.valido) return { c, cable: final };
-      if (r.conflictos.length > 0) primero.valor ??= { conflictos: r.conflictos, intento: final };
+      if (r.conflictos.length > 0) (r.fuera ? primeroFuera : primero).valor ??= { conflictos: r.conflictos, intento: final };
     }
     return null;
   };
@@ -362,7 +365,7 @@ export function planearReconexion(entorno: EntornoPlan, id: string, lado: LadoCa
     if (f) return ctx.resultado(f.cable, null);
   }
   if (r) return ctx.resultado(r.cable, null);
-  const p = primero.valor;
+  const p = primero.valor ?? primeroFuera.valor;
   if (p) return ctx.resultado(p.intento, { motivo: p.conflictos[0]!.mensaje, conflictos: p.conflictos });
   const mensaje = MENSAJE_SIN_LLEGADA;
   return ctx.resultado(null, { motivo: mensaje, conflictos: [{ mensaje, x: pm.x, y: pm.y, clave: `reconectar|sinCamino|cable:${id}` }] });
