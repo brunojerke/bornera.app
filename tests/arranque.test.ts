@@ -40,7 +40,7 @@ describe("JS estable: lo que baja al abrir la app, sobre el build", () => {
     const trozo = con("tests/bench/escenarios.ts");
     expect(trozo).toHaveLength(1);
     expect(trozo[0]!.estable).toBe(false);
-    for (const n of ["Fase3b", "Fase4", "Fase5", "Fase6", "Fase6b", "Interfaz"]) expect(con(`src/ui/probar${n}.ts`)).toEqual(trozo);
+    for (const n of ["Fase3b", "Fase4", "Fase5", "Fase6", "Fase6b", "Interfaz", "G"]) expect(con(`src/ui/probar${n}.ts`)).toEqual(trozo);
     const estables = archivos.filter((a) => a.estable).map((a) => a.archivo);
     for (const f of trozo[0]!.fijos) expect(estables).toContain(f);
   });

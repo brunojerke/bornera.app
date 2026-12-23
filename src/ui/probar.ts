@@ -1,4 +1,4 @@
-// La única entrada de «Probar la fase 3b» a «Probar la fase Interfaz»
+// La única entrada de «Probar la fase 3b» a «Probar la escena G»
 // (docs/plan-recorte-js.md): Ventana la trae con `import()` al tocar el ítem.
 // Este archivo, las fases, sus mediciones y el banco (tests/bench/escenarios.ts)
 // van en un solo trozo, fuera del JS estable, que baja entero antes de medir.
@@ -13,3 +13,4 @@ export { probarFase5 } from "./probarFase5";
 export { probarFase6 } from "./probarFase6";
 export { probarFase6b } from "./probarFase6b";
 export { probarInterfaz } from "./probarInterfaz";
+export { probarG } from "./probarG";

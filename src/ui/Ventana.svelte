@@ -598,6 +598,8 @@
   const probarFase6b = () => probarFase("Probar la fase 6b", (p, progreso) => p.probarFase6b(progreso));
   /** «Probar la fase Interfaz» (I1b): lo de la fase 6b más S9 (un Paso con dibujo en la cadena de 100) y S10 (el parpadeo de un disparo, I2). */
   const probarInterfaz = () => probarFase("Probar la fase Interfaz", (p, progreso) => p.probarInterfaz(progreso, medirS13));
+  /** «Probar la escena G» (tarea del banco): G1 a G9, después de la última corrida de la fase Interfaz. */
+  const probarG = () => probarFase("Probar la escena G", (p, progreso) => p.probarG(progreso));
 
   /**
    * S13 y S14 (I5b2): en el lienzo real, con las reglas a la vista, la escena
@@ -1018,6 +1020,7 @@
     onprobarfase6={probarFase6}
     onprobarfase6b={probarFase6b}
     onprobarinterfaz={probarInterfaz}
+    ong={probarG}
     onmedircopia={medirCopia}
     onr12={medirReposo}
     oncopias={verCopias}

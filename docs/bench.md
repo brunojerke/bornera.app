@@ -22,6 +22,40 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - **Desde T48 (2026-12-07), la carga previa va igualada por defecto en `probar-webview2.mjs`.** La 1.ª corrida (la fría) corre el ítem de B en los dos exes, y antes de cada corrida se fuerza la GC (2× `HeapProfiler.collectGarbage` y 1 s de espera). Se informa el heap usado antes de cada corrida. Un ABBA igualado no se compara con las filas de antes de T48: para eso hace falta `--sin-igualar`, que repite lo de antes. Con el mismo ítem en A y en B solo agrega la GC. Las filas mantienen nombre y sentido (`docs/plan-T48.md`).
 - **JS estable (desde el recorte, 2026-12-23): lo que baja al abrir la app**, sin comprimir, con `node tests/bench/js-estable.mjs`. Son 10 archivos: `entry/start`, `entry/app`, `nodes/0`, `nodes/1`, `nodes/2` (la ventana), el núcleo y editor, Svelte, el cliente de SvelteKit, `preload-helper` y `disclose-version`. Lo que baja con `import()` al usarlo («Probar», R12) no cuenta. **Las filas viejas dicen otra cosa:** «JS estable» de T61 a T69 es el build menos la escena G (o las diferencias), con otros trozos de desarrollo adentro; «JS de arranque ≈ 86 KB» (T55 a T59) son solo los 8 archivos chicos, sin `nodes/2` ni el núcleo; «JS de arranque 663 993» (T54) es lo mismo que acá se llama JS estable.
 
+## Tarea del banco: que un «no pasa» signifique algo — 2026-12-23
+
+**Qué cambió** (`docs/plan-banco.md`, reglas escritas antes de medir):
+- **G1–G9** ya no van en «Probar la fase Interfaz»: son «Probar la escena G», que `probar-webview2.mjs` corre dos veces después de la última caliente de A (decide la 2.ª).
+- **B15** la deciden las 6 frías (máx. de A ≤ B + máx(1 ms, 10 %), lentos ±1); las calientes informan.
+- **`npm run bench`** se juzga con `bench-abba.mjs`: 8 corridas por árbol, por gesto, 34 filas con 500 y 2000. Las 7 de 100 informan, y «Soltar con todo» sale también por cuadro, que informa.
+- **`Mediana` de `p2-arranque.ps1`** promedia los dos del medio con n par.
+
+**Desde acá no se comparan con lo anterior:** las calientes de los exes con G adentro (T62 a la tarea del límite de la grilla), G1–G9 y los veredictos del banco con 4 corridas. Las frías de B, F y S sí. Ningún resultado juzgado cambia. En C1, `cd8d6b6` no trae G: A y B corren lo mismo hasta la última caliente, y G va solo en A.
+
+**Prueba** (PC enchufada, «Equilibrado»; textos y crudos en `bornera-exes\banco`):
+
+| Parte | Resultado |
+|---|---|
+| AA del ABBA, un exe contra sí mismo | **pasa**, 66 números, 2 de 2 veces |
+| AA del banco, 8 + 8 | **pasa**, 34 filas |
+| Demora de 2 ms por cuadro de F | **la ve**: B15 (frías) B 8,25 · A 10,20 · límite 9,25; no falla nada más |
+| Demora de 4 ms al empezar a arrastrar en contornos | **la ve**: 500, B 17,42 · A 21,52 · límite 19,16; 2000, B 17,43 · A 21,95 · límite 19,18; no falla nada más |
+| B15 caliente ya sin G9 antes (≤ 7,5 ms, solo aperturas con B1 1.º < 56 ms) | **sin dato**, las dos veces: contó 1 apertura de 12 |
+
+- **Por qué «sin dato»:** la PC anduvo lenta (turbo, mediana 99 % en los dos AA; en T69, 133 %), con B1 en 66–72 ms salvo en la 1.ª apertura. Esas dos primeras dieron B15 caliente 6,6 y 6,2; las lentas, 8,8 a 12,3. Los mismos exes en Edge headless (banco) corrieron a 134 %: por qué WebView2 baja el turbo no se investigó.
+- **¿B1 lento es de la PC o del cambio?** El AA no lo ve, porque compara el exe contra sí mismo. Dos controles contra `7d24638`, B1 1.º caliente, límite viejo + 10 %:
+
+| Control | Orden (V viejo, N nuevo) | B1 1.º caliente, ms | V | N | Límite | |
+|---|---|---|---:|---:|---:|---|
+| 1, promedio de 2 | V N N V | 50,6 · 75,4 · 72,4 · 56,5 | 53,6 | 73,9 | 58,9 | **no pasa** |
+| 2, mediana de 4, con 60 s de pausa | V N N V N V V N | 48,5 · 47,1 · 52,7 · 46,5 · 47,7 · 48,0 · 49,6 · 48,3 | 48,3 | 48,0 | 53,1 | **pasa** |
+
+  Decide el 2, con la regla escrita antes: **el cambio no es la causa**. Ninguna de las 8 fue lenta (≥ 56 ms); turbo 122 a 131 % en la corrida caliente. En el 1, las dos del nuevo quedaron juntas en el medio y la PC cambió de ritmo dentro de la 2.ª apertura (B1 en frío 50,7, en caliente 75,4). Qué frena a la PC no se sabe. Lo mismo pasó esa mañana en la tarea del límite de la grilla: B1 en 69 a 72 ms con los dos exes. En el 2, B15 caliente (informa): nuevo 6,3 a 7,1; viejo, con G9 adentro, 6,4 a 9,1.
+- **Lo que sí está comprobado de G9:** ya no corre antes de ninguna fila (test del orden, y los textos de las dos corridas). Que B15 en caliente quede en ≈ 6 ms con la PC rápida se apoya en esas 2 aperturas y en el diagnóstico de T69 sin G9 (6,3), no en la prueba.
+- **Lo guardado, con el juicio nuevo:** B15 en 17 ABBA, de 2 «no pasa» a 0. Banco, uniendo las dos tandas de T65b, T66, T68 y T69 en 8 corridas: 0 de 4 fallan. Con 4 corridas fallaban 12 filas en 12 tandas, repartidas en 11 escenarios; solo se repite «Arrastrar 40 en contornos» con 500 (T66 y T69), y 5 son de una misma tanda de T66.
+- **P2, P2b, E4 y C2 recalculados:** ninguna conclusión cambia (P2b: 3,50 → 3,29 veces con pocos núcleos; E1 −104,8 → −90,2 ms; E2 −59,4 → −55,1 ms; E4 111,4 y 62,4). T59 en la netbook, ver su nota.
+- **JS estable:** 663 155 → 663 434 bytes (+279; gzip +27), 10 archivos.
+
 ## Límite de la grilla para símbolos y cables — 2026-12-23
 
 **Criterio escrito antes de medir** (`docs/plan-limite-grilla.md` §5): ABBA en WebView2 contra `1cb3a20`, `--interfaz --base-interfaz`, igualado, 3 bloques; deciden B1, B2, B4, B5, B7, B10, B12, B13, B15, B16 y S1–S4 con mediana A ≤ B + máx(1 ms, 10 %), lentos ±1; el resto, tope en A. `npm run bench`, abbaabba, misma regla: deciden arrastrar, soltar, girar, reconectar, cable en curso y previa de pegar con 500 y 2000; las de 100 informan. Si falla, se repite todo una vez.
@@ -535,6 +569,7 @@ Ninguna sube contra la netbook de 6c (0.1.9-alpha.1): el motor con temporizadore
 - **Netbook (Celeron N4020): pasa** (`p2-netbook-reposo-t59.txt`, 11:06–11:39, enchufada, «Equilibrado» con modo Mejor rendimiento; **msedge abierto, 7 procesos**). AA: cal A A' A' A A A' A' A, 3 ventanas de 10 s por caso. `t59-netbook.ps1` con `-Exe` a mano: con `-File`, la raíz del script llegaba vacía al `param` (arreglado).
   - **R12-0 sin cuenta: pasa**, 108 ventanas válidas, 0/0. **CPU sin cuenta: pasa** (A/A' ms/s): chica 4,40/3,46, grande 0,21/0,30, clic 0,19/0,25; piso 0,95 ms/s. Chica, la primera tras abrir, carga la cola del arranque (browser 1,50, crashpad 0,40).
   - **`cuenta`: pasa**, 1,00 cuadros/s, 1,00 turnos/s, 7,60 ms/s, **+3,19 sobre chica** (tope 100); contra grande o clic, ≈ +7,4. Casi todo GPU 4,13 + renderer 3,15. `cien` (informa): 4,00 cuadros/s y turnos/s, 31,38 ms/s, **+31,17 sobre grande** (las 100 cuentas caen en 4 ranuras: los 200 S1 se fijan más despacio).
+  - **Nota (2026-12-23, tarea del banco): con la mediana corregida, el AA de «chica» no pasa:** 4,03 contra 2,01 ms/s, diferencia 2,02, admitida 1,00 (`Mediana` del script tomaba el valor central de arriba con n par). Las 12 ventanas de cada lado caen en tres grupos (≈ 0,3, 3,5 y 10 ms/s) y la mediana, en el hueco. C2 lo repitió al día siguiente y pasa (diferencia 0,64). El resultado queda como se juzgó (Bruno): la conclusión se mantiene porque `cuenta` suma 3,55 ms/s, también corregida, con tope de 100.
 
 ## Tiempo del KT en Propiedades (Temporizadores, T58) — 2026-12-16
 

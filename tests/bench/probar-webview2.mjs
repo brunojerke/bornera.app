@@ -16,7 +16,14 @@
 //
 // Juicio (regla D6b-C, docs/plan-fase4.md; compararB.mjs): en cada fila, la
 // mediana de las calientes de A contra la de B. Tiempos: igual a ≤ 1 ms o
-// ±10 %; lentos ±1; B9 el mismo escalón. Las frías se informan y no deciden.
+// ±10 %; lentos ±1; B9 el mismo escalón. Las frías se informan y no deciden,
+// salvo en B15, donde deciden ellas y las calientes informan
+// (docs/plan-banco.md: las calientes caen en dos grupos con el mismo exe).
+//
+// Con --interfaz, si A tiene «Probar la escena G», la corre dos veces al final
+// de cada apertura de A, después de la última caliente, y decide la 2.ª: así G
+// no le deja carga a ninguna fila (docs/plan-banco.md). Un exe de T62 a T69 la
+// trae adentro de «Probar la fase Interfaz», y se juzga con sus calientes.
 //
 // Opciones:
 //   --exe=A,B       A = la que se prueba (HEAD), B = la base. Obligatorio.
@@ -76,9 +83,9 @@
 // toca la hoja ni hace copias de recuperación. No agrega dependencias.
 
 import { existsSync, writeFileSync } from "node:fs";
-import { juzgarG, traenG, TOPES_S_PC, arranqueP2, friasCon, planCorridas, resumenHeap, AVISO_S1_PC_MS, cadenaS4, candidatasS8, cierreS, compararB, desgloseS1, desgloseS6, filasB, filasF, filasS, friasFuera, juzgarF, juzgarP1, juzgarP2, juzgarS, juzgarS6, mediana, metricas, noRegresionP1, noRegresionS, noRegresionS6, noRegresionS7S8, noRegresionS9, paredS5, juzgarS7S8, juzgarS9, juzgarS10, noRegresionS10, traenS10, juzgarS11a, juzgarS11b, noRegresionS11, s11bContraS1, traenS11, juzgarS12, noRegresionS12, s12ContraS6, traenS12, juzgarS13, traenS13 } from "./compararB.mjs";
+import { ITEM_G, juzgarB15, juzgarG, planApertura, traenG, TOPES_S_PC, arranqueP2, friasCon, planCorridas, resumenHeap, AVISO_S1_PC_MS, cadenaS4, candidatasS8, cierreS, compararB, desgloseS1, desgloseS6, filasB, filasF, filasS, friasFuera, juzgarF, juzgarP1, juzgarP2, juzgarS, juzgarS6, mediana, metricas, noRegresionP1, noRegresionS, noRegresionS6, noRegresionS7S8, noRegresionS9, paredS5, juzgarS7S8, juzgarS9, juzgarS10, noRegresionS10, traenS10, juzgarS11a, juzgarS11b, noRegresionS11, s11bContraS1, traenS11, juzgarS12, noRegresionS12, s12ContraS6, traenS12, juzgarS13, traenS13 } from "./compararB.mjs";
 import { valoresK } from "./factores.mjs";
-import { argumentos, cerrarResultado, conLaApp, esperar, textoResultado, tocarMenu, unDecimal } from "./webview2.mjs";
+import { argumentos, cerrarResultado, conLaApp, esperar, textoResultado, tieneItem, tocarMenu, unDecimal } from "./webview2.mjs";
 
 const { opcion, bandera, entero } = argumentos();
 const exes = (opcion("exe") ?? "").split(",").filter(Boolean);
@@ -144,12 +151,13 @@ async function heapAntes(pagina) {
   return uso.usedSize;
 }
 
-/** Una apertura: los ítems de `lista` (uno por corrida), con el texto de cada una y el heap de antes. */
-function unaApertura(exe, lista) {
+/** Una apertura: los ítems de `lista` (uno por corrida), con el texto de cada una y el heap de antes. Con `conG`, al final la escena G, si el exe la tiene (`textosG`). */
+function unaApertura(exe, lista, conG) {
   return conLaApp(exe, puerto, async (pagina) => {
     const textos = [];
+    const textosG = [];
     const heap = [];
-    for (const item of lista) {
+    const correr = async (item) => {
       heap.push(await heapAntes(pagina));
       await tocarMenu(pagina, item);
       const t0 = Date.now();
@@ -160,12 +168,21 @@ function unaApertura(exe, lista) {
         await esperar(250);
       }
       if (!texto.startsWith(`${item} ·`)) throw new Error(texto || `«${item}» no terminó a tiempo.`);
-      if (filasB(texto).size !== 16) throw new Error(`La tabla no tiene B1 a B16:\n${texto}`);
-      textos.push(texto);
       await cerrarResultado(pagina);
       await esperar(500);
+      return texto;
+    };
+    for (const item of planApertura(lista, conG && (await tieneItem(pagina, ITEM_G)))) {
+      const texto = await correr(item);
+      if (item === ITEM_G) {
+        if (!traenG([texto])) throw new Error(`La tabla no tiene G:\n${texto}`);
+        textosG.push(texto);
+        continue;
+      }
+      if (filasB(texto).size !== 16) throw new Error(`La tabla no tiene B1 a B16:\n${texto}`);
+      textos.push(texto);
     }
-    return { textos, heap };
+    return { textos, textosG, heap };
   });
 }
 
@@ -183,8 +200,8 @@ async function main() {
   const inicio = new Date();
   for (const [n, i] of orden.entries()) {
     const t0 = Date.now();
-    const r = await unaApertura(exes[i], i === 0 ? plan.A : plan.B);
-    aperturas.push({ exe: i === 0 ? "A" : "B", textos: r.textos, heap: r.heap, recuperar: r.recuperar, hora: new Date().toLocaleTimeString("es-AR") });
+    const r = await unaApertura(exes[i], i === 0 ? plan.A : plan.B, interfaz && i === 0);
+    aperturas.push({ exe: i === 0 ? "A" : "B", textos: r.textos, textosG: r.textosG, heap: r.heap, recuperar: r.recuperar, hora: new Date().toLocaleTimeString("es-AR") });
     if (!bandera("json")) {
       console.log(
         `apertura ${n + 1}/${orden.length} · ${i === 0 ? "A" : "B"} · ${Math.round((Date.now() - t0) / 1000)} s` +
@@ -194,7 +211,8 @@ async function main() {
     if (opcion("salida")) writeFileSync(opcion("salida"), JSON.stringify({ exes, igualar, plan, inicio, aperturas }, null, 2));
   }
   const de = (quien, frias) => aperturas.filter((a) => a.exe === quien).flatMap((a) => (frias ? a.textos.slice(0, 1) : a.textos.slice(1)));
-  const calientes = compararB(de("B", false), de("A", false));
+  const calientes = compararB(de("B", false), de("A", false), ["B15"]);
+  const b15 = juzgarB15(de("B", true), de("A", true));
   const frias = compararB(de("B", false), de("A", true));
   const deFrias = { A: de("A", true), B: de("B", true) };
   // T48: igualada, la fría de A es el ítem de B y le pueden faltar las filas
@@ -236,8 +254,10 @@ async function main() {
   const regresionS12 = conS12 && baseInterfaz && traenS12(de("B", false)) ? noRegresionS12(de("B", false), de("A", false)) : null;
   // S13 y S14 (I5b2): solo si A las trae; en B (sin reglas) cuentan 0.
   const s13 = interfaz && traenS13(de("A", false)) ? juzgarS13(frA("S13"), de("A", false)) : null;
-  // G (T62): con y sin dibujos en el mismo exe, solo si A la trae.
-  const g = interfaz && traenG(de("A", false)) ? juzgarG(de("A", false)) : null;
+  // G (T62): con y sin dibujos en el mismo exe, solo si A la trae: la última de cada apertura o, en un exe de T62 a T69, las calientes.
+  const ultimasG = aperturas.flatMap((a) => (a.textosG ?? []).slice(-1));
+  const textosG = ultimasG.length > 0 ? ultimasG : de("A", false);
+  const g = interfaz && traenG(textosG) ? juzgarG(textosG) : null;
   if (s && !bandera("json")) {
     for (const x of s.filas) console.log(`S ${x.id} ${x.nombre}: tope ${fmt(x.tope)} (máx. ${fmt(x.margen)}) · mediana ${fmt(x.mediana)} · máx. ${fmt(x.maximo)} · ${x.pasa ? "pasa" : "NO pasa"} · frías ${x.informan.map(fmt).join(", ")}`);
     const s1 = s.filas.find((x) => x.id === "S1");
@@ -342,7 +362,7 @@ async function main() {
     console.log(`G4, netlist con y sin dibujos: ${g.netlist ? "idéntica" : "DISTINTA"}`);
   }
   if (bandera("json")) {
-    console.log(JSON.stringify({ exes, items, igualar, plan, heap: resumenHeap(aperturas), inicio, calientes, frias, fuera, f, s, sB, regresion, cierre, s6, regresionS6, p1, regresionP1, p2, s7s8, regresionS7S8, candidatas, s9, regresionS9, s10, regresionS10, s11a, s11b, s11bS1, regresionS11, s12, s12S6, regresionS12, s13, g, aperturas }, null, 2));
+    console.log(JSON.stringify({ exes, items, igualar, plan, heap: resumenHeap(aperturas), inicio, calientes, b15, frias, fuera, f, s, sB, regresion, cierre, s6, regresionS6, p1, regresionP1, p2, s7s8, regresionS7S8, candidatas, s9, regresionS9, s10, regresionS10, s11a, s11b, s11bS1, regresionS11, s12, s12S6, regresionS12, s13, g, aperturas }, null, 2));
     return;
   }
   console.log(`\nA = ${exes[0]}\nB = ${exes[1]}`);
@@ -363,6 +383,7 @@ async function main() {
     console.log(`| ${f.id} | ${f.nombre} | ${fmt(f.base)} | ${fmt(f.head)} | ${f.juicio ?? "se informa"} | ${fmt(fr.head)} |`);
   }
   console.log(`\nCalientes: ${calientes.pasa ? "pasa (nada sube)" : "NO pasa: " + calientes.filas.filter((f) => f.juicio === "sube" || f.juicio === "distinto").map((f) => `${f.id} ${f.nombre}`).join(", ")}`);
+  for (const f of b15.filas) console.log(`B15 ${f.nombre}, deciden las frías: B ${fmt(f.base)} · A ${fmt(f.head)} · ${f.juicio} · ${f.juicio === "sube" ? "NO pasa" : "pasa"}`);
   // El rango de las calientes de cada exe, para ver el ruido.
   const rango = (quien, id, k) => {
     const v = de(quien, false).map((t) => metricas(filasB(t).get(id))[k].valor);
@@ -374,7 +395,7 @@ async function main() {
   for (const f of calientes.filas) {
     k = f.id === previo ? k + 1 : 0;
     previo = f.id;
-    if (f.juicio === null) continue;
+    if (f.juicio === null && !(f.id === "B15" && f.tipo !== "info")) continue;
     console.log(`  ${f.id} ${f.nombre}: ${rango("B", f.id, k)} | ${rango("A", f.id, k)}`);
   }
   // Frías con la regla de C4 (informan; seguimiento de B1 y B3 máx. en C1).

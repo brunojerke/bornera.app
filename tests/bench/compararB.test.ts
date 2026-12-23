@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { compararB, filasB, filasF, friasCon, friasFuera, juzgar, juzgarF, mediana, metricas, planCorridas, resumenHeap } from "./compararB.mjs";
+import menu from "../../src/ui/MenuDesarrollo.svelte?raw";
+import { compararB, filasB, filasF, friasCon, friasFuera, ITEM_G, juzgar, juzgarB15, juzgarF, mediana, metricas, planApertura, planCorridas, resumenHeap } from "./compararB.mjs";
 
 /** Una tabla de «Copiar» con B1–B16, como la arma la app, con los valores de `celdas`. */
 function tabla(celdas: Record<string, string>): string {
@@ -62,6 +63,38 @@ describe("compararB (T23, etapa 5: regla D6b-C)", () => {
   it("sin corridas de un lado no da «pasa»: falla", () => {
     expect(() => compararB([], [tabla(BASE)])).toThrow(/corridas/);
     expect(() => compararB([tabla(BASE)], [])).toThrow(/corridas/);
+  });
+});
+
+describe("tarea del banco (docs/plan-banco.md): B15 con las frías y G al final", () => {
+  const conB15 = (...valores: string[]) => valores.map((B15) => tabla({ ...BASE, B15 }));
+
+  it("B15 la deciden las frías: las calientes en el grupo de 9 ms no frenan", () => {
+    const base = conB15("0 lentos; máx. 6,3 ms", "0 lentos; máx. 5,7 ms");
+    const altas = conB15("0 lentos; máx. 9,6 ms", "0 lentos; máx. 9,2 ms");
+    expect(compararB(base, altas).pasa).toBe(false);
+    const calientes = compararB(base, altas, ["B15"]);
+    expect(calientes.pasa).toBe(true);
+    expect(calientes.filas.filter((f) => f.id === "B15").map((f) => f.juicio)).toEqual([null, null]);
+    // Lo demás de las calientes sigue decidiendo.
+    expect(compararB(base, conB15("0 lentos; máx. 6,0 ms").map((t) => t.replace("22,6 ms", "30,0 ms")), ["B15"]).pasa).toBe(false);
+  });
+
+  it("frías: máx. hasta B + 1 ms y lentos hasta uno más, por medianas", () => {
+    const base = conB15("0 lentos; máx. 5,0 ms", "0 lentos; máx. 6,0 ms");
+    const pasa = (...v: string[]) => juzgarB15(base, conB15(...v)).pasa;
+    expect(juzgarB15(base, base).filas.map((f) => [f.nombre, f.base])).toEqual([["lentos", 0], ["máx.", 5.5]]);
+    expect([pasa("0 lentos; máx. 6,5 ms"), pasa("0 lentos; máx. 6,7 ms"), pasa("1 lentos; máx. 5,5 ms"), pasa("2 lentos; máx. 5,5 ms"), pasa("0 lentos; máx. 3,0 ms")]).toEqual([true, false, true, false, true]);
+    // Una fría suelta en el grupo alto no mueve la mediana.
+    expect(pasa("0 lentos; máx. 5,5 ms", "0 lentos; máx. 5,6 ms", "0 lentos; máx. 9,4 ms")).toBe(true);
+    expect(() => juzgarB15([], base)).toThrow(/corridas/);
+  });
+
+  it("G va dos veces, después de la última caliente, y solo si el exe la tiene", () => {
+    const lista = planCorridas(["Probar la fase Interfaz", "Probar la fase 6b"], 2, true).A;
+    expect(planApertura(lista, true)).toEqual(["Probar la fase 6b", "Probar la fase Interfaz", ITEM_G, ITEM_G]);
+    expect(planApertura(lista, false)).toEqual(lista);
+    expect(menu).toContain(`${ITEM_G}…`);
   });
 });
 

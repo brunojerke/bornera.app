@@ -4,7 +4,7 @@
 // texto, G8 (T68), un cuadro con todos los dibujos elegidos, y G9 (T69), la
 // escena X con y sin el tiempo de los KT. No toca la hoja.
 //
-// probarInterfaz.ts lo trae con `import()`: este archivo, la escena y las filas
+// probarG.ts lo trae con `import()`: este archivo, la escena y las filas
 // no están en el JS de arranque. Como medirFase6c.ts, recibe lo que ya está
 // cargado (`PartesG`) en vez de importarlo.
 
@@ -398,7 +398,7 @@ export async function medirDibujos(partes: PartesG, base: Documento, ancho: numb
   return { tiempos, frio, marco, kt: g9.kt, netlistIgual: g4.igual, componentes: h.componentes.length, cables: h.cables.length, dibujos: h.dibujos!.length, enVista, maximos };
 }
 
-/** Lo que va al final de «Probar la fase Interfaz»: las filas G y sus notas. */
+/** Lo de «Probar la escena G»: las filas G y sus notas. */
 export async function correrDibujos(partes: PartesG, base: Documento, ancho: number, alto: number, progreso?: (paso: string) => void): Promise<{ filas: FilaEvaluada[]; notas: string[] }> {
   const m = await medirDibujos(partes, base, ancho, alto, progreso);
   return { filas: filasG(m, partes.mediana), notas: notasG(m, partes.mediana) };

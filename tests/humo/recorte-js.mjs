@@ -55,7 +55,7 @@ export default async function (p, comprobar, { url }) {
   const paso = await probar("Probar la fase 3b");
   const bajados = await pedidos();
   const nombres = bajados.map((r) => r.archivo).sort();
-  const esperados = ["escenarios.ts", "probar.ts", "probarFase3b.ts", "probarFase4.ts", "probarFase5.ts", "probarFase6.ts", "probarFase6b.ts", "probarInterfaz.ts"];
+  const esperados = ["escenarios.ts", "probar.ts", "probarFase3b.ts", "probarFase4.ts", "probarFase5.ts", "probarFase6.ts", "probarFase6b.ts", "probarG.ts", "probarInterfaz.ts"];
   comprobar("«Probar la fase 3b» lo pide, con el banco", JSON.stringify(nombres) === JSON.stringify(esperados), JSON.stringify(nombres));
   comprobar("arranca por el calentamiento", paso.texto.startsWith("Probar la fase 3b: Calentando: "), paso.texto);
   const ultimo = Math.max(...bajados.map((r) => r.fin));

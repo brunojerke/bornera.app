@@ -25,6 +25,7 @@
     onprobarfase6,
     onprobarfase6b,
     onprobarinterfaz,
+    ong,
     onmedircopia,
     onr12,
     oncopias,
@@ -49,6 +50,8 @@
     onprobarfase6b?: () => void;
     /** «Probar la fase Interfaz»: lo de la fase 6b más S9 y S10, sin tocar la hoja (I1b). */
     onprobarinterfaz?: () => void;
+    /** «Probar la escena G»: G1 a G9 solas, después de la fase Interfaz, sin tocar la hoja (tarea del banco). */
+    ong?: () => void;
     /** «Medir la copia (F1)»: la parte síncrona de la copia de recuperación con 2000 + cables (T23). */
     onmedircopia?: () => void;
     /** «Medir reposo (R12)»: deja lista la medición de reposo para `p2-arranque.ps1 -Caso reposo` (T54). */
@@ -99,6 +102,11 @@
   function probarInterfaz() {
     abierto = false;
     onprobarinterfaz?.();
+  }
+
+  function probarG() {
+    abierto = false;
+    ong?.();
   }
 
   function medirCopia() {
@@ -252,6 +260,10 @@
       <button role="menuitem" disabled={simulando} onclick={probarInterfaz}>
         <span class="marca"></span>
         Probar la fase Interfaz…
+      </button>
+      <button role="menuitem" disabled={simulando} onclick={probarG}>
+        <span class="marca"></span>
+        Probar la escena G…
       </button>
       <button role="menuitem" onclick={medirCopia}>
         <span class="marca"></span>

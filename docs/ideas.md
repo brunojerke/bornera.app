@@ -58,11 +58,16 @@ Lista única (C1 de la fase Temporizadores, 2026-12-16): estas letras son las qu
 - **T48 cerrada (2026-12-07): causa supuesta con indicio (AA T48).** AA con el mismo exe (`f34b39b`). Sin igualar (M1), B1 2.º sube (50,9 → 59,2) y B16 no (9,1 → 9,0). Igualada (M2: fría común y GC forzada), todo igual (B1 2.º 54,3 → 52,9). Para B16 no hay indicio. Desde T48 el banco va igualado por defecto (`docs/bench.md`, T48). Queda abierto el ruido de B1 2.º en sí: con la carga igualada, el rango sigue en 46,8–62,0 en los dos exes.
 
 ## Cómo juzgar B15 con el banco igualado
+- **Cerrada (tarea del banco, 2026-12-23, `docs/plan-banco.md`; medición en `docs/bench.md`):** G1–G9 van en «Probar la escena G», después de la última caliente; B15 la deciden las frías; las filas de 100 informan y `bench-abba.mjs` junta 8 corridas por árbol. Por qué las calientes de B15 caen en dos grupos sigue sin saberse.
 - **Qué:** revisar cómo se juzga B15 máx. (encuadrar con F, 500) con el banco igualado: cae en dos grupos, cerca de 6 y de 9 ms, en los dos exes, y la mediana de 6 calientes salta de uno al otro. En C1 de la 6c no pasó (7,4 contra 6,1, tope 7,1): «ruido con dato». En T48, igualado, dio ~9 con el mismo exe en los dos lados; las frías siguen en ~6. Datos en `docs/bench.md` (C1 de la 6c y T48).
 - **Causa conocida en T69 (2026-12-22): la carga previa de G9**, como B1 2.º en C1. Con G9 en A, B15 en caliente da 9,5 y 9,6 ms contra 6,4 y 6,3 de la base; el mismo T69 sin las filas G9 (diagnóstico) da 6,3 contra 6,5. En frío, antes de que corra G9, no sube. La escena de B15 no tiene ningún KT. Por qué G9 lleva al grupo alto no se investigó.
 - **Propuesta (tarea del banco, fuera de T69):** que G9 no corra antes de B15: pasarla a un trozo o botón aparte, o a una apertura propia después de B15. Hasta entonces, B15 no sirve de control en un ABBA donde solo un exe trae G9.
 - **En la misma tarea, las filas de 100 símbolos del banco:** las filas de 100 símbolos al 31 % cayeron en «ruido con dato» en T65b (Arrastre), T68 (Seleccionar) y T69 (Arrastre, Seleccionar, Mover 1 y Mover todo). Revisar si se miden con muy pocas vueltas o si conviene que solo informen. También cayeron ahí una de 500 en T65b (Seleccionar al 31 %) y una en T69 (Arrastrar 40 en contornos al 58 %).
 - **Cuándo:** tarea del banco, antes de C1 de la fase Dibujo y documentación (Bruno, 2026-12-22).
+
+## Cómo juzgar «chica» en el AA de CPU de la netbook
+- **Qué:** las ventanas de «chica» (reposo, T59 y T60) caen en tres grupos, ≈ 0,3, 3,5 y 10 ms/s, según cuánto quede de la cola del arranque de WebView2, y la mediana puede caer en el hueco: en T59, corregida, el AA da 4,03 contra 2,01 (admitida 1,00) y no pasa; en C2 da 2,21 contra 1,57 y pasa. Ver si se espera más antes de medir, si se saca la primera ventana o si se juzga por proceso (`bornera` ≤ 0,1).
+- **Cuándo:** antes de volver a medir reposo en la netbook. T59 no se repite (Bruno, 2026-12-23).
 
 ## S1: el dibujo del cuadro subió en la 6c
 - **Qué:** en el ABBA de C1 de la 6c, S1 pasó por 0,06 ms (18,05 → 19,80, límite 19,86) y lo que sube es el dibujo del cuadro, 13,5 → 14,6 ms, con `src/render` igual; netlist e iniciar no suben. Investigar si viene de la biblioteca (54 símbolos, campos nuevos en las definiciones).
@@ -163,6 +168,7 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
   - **D:** postergar el arranque del almacenamiento desde WebView2 o Tauri (¿se puede?).
   - **~0,9 s antes de que exista la página (Rust + WebView2)**, de ~1,6 s de lanzar a nítido en la netbook: falta separar qué parte es de cada uno. Ni A1, ni B ni D los tocan.
 - **Para el próximo C2, los 2223,8 ms sin explicar:** correr `p2-arranque.ps1 -Caso reinicio` justo después de instalar la alpha **nueva** (versión distinta de la instalada). El 2026-12-19 se reinstaló el mismo `.msi`. Tampoco se repitió el **encendido**: en C2 Windows venía de apagado y acá fueron reinicios; conviene medir los dos por separado.
+- **Cerrada (2026-12-23, `docs/plan-banco.md`): arreglada y recalculada.** P2, P2b, E4 y C2 no cambian; el AA de «chica» de T59 en la netbook no pasa (nota en `docs/bench.md`). Falta el texto de la PC del C2 de la 6c. La misma cuenta está en `tests/bench/webview2.mjs` (`mediana`) y `src/ui/diagnostico.ts` (`mediana`, la usan las filas S y G): no se tocaron, porque cambiarían valores ya juzgados.
 - **Tarea de banco, mediana con n par:** `Mediana` de `p2-arranque.ps1` (la usa `arranque-netbook.ps1`) toma el valor central de arriba en vez de promediar los dos del medio. Arreglarla y recalcular P2b, que usó la misma función con 6 + 6 aperturas; revisar también P2 y los C2. No se tocó al cerrar.
 - **Suma (C2 de Temporizadores, 2026-12-17, `docs/bench.md`):** P2 en la netbook con la 0.1.10-alpha.1: la 1.ª apertura, justo después de instalar y de encender Windows, dio **2223,8 ms** (las otras, 782,5 y 628,2); causa sin medir. Defender también va acá (D-C2T-2 B): no se midió con la 0.1.10-alpha.1 (estaba activo).
 
@@ -252,6 +258,7 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
 
 ## S12 en T68, sin explicar
 - **Qué:** S12 +3,6 ms en T68, causa sin encontrar: medir S12 sola, `93949b2` contra T68, con los dos exes en la misma sesión.
+- **Ojo:** antes de medir en la PC, una apertura de prueba, con el turbo anotado (% Processor Performance; con la PC rápida, ≈ 120 a 130 %); si B1 1.º caliente da 56 ms o más, revisar energía, modo Performance y procesos antes de empezar.
 - **Dato:** solo en la corrida 2 (B 13,2 · A 16,8); en la 1, B 12,9 · A 12,8. Es el máximo de 5 vueltas; la mediana no cambia. Detalle en `docs/bench.md`.
 - **Exes:** `bornera-exes\t68`, `bornera-t68-a.exe` (T68) y `bornera-t68-b-93949b2.exe`.
 - **Cuándo:** antes de C1 de la fase Dibujo y documentación (Bruno, 2026-12-22).

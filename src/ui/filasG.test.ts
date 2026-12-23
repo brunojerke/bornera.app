@@ -16,7 +16,8 @@ import { CLICS_G2, filasG, IDS_G, notasG, type MuestrasG } from "./filasG";
 import filas from "./filasG.ts?raw";
 import { medirG4, puntosG2, textoNetlist } from "./medirDibujos";
 import medir from "./medirDibujos.ts?raw";
-import probar from "./probarInterfaz.ts?raw";
+import probar from "./probarG.ts?raw";
+import interfaz from "./probarInterfaz.ts?raw";
 
 const partes = { hojasUnidas, armarNetlist, entrarSimulacion };
 
@@ -132,5 +133,7 @@ describe("nada de G en el JS de arranque", () => {
     expect([...importa(escena), ...importa(filas)]).toEqual([]);
     expect(importa(probar).filter((x) => /bancoDibujos|filasG|medirDibujos/.test(x))).toEqual([]);
     expect(probar).toContain('await import("./medirDibujos")');
+    // La fase Interfaz no corre G: le dejaba carga al B15 de la corrida siguiente (docs/plan-banco.md).
+    expect(interfaz).not.toMatch(/import\W.*(bancoDibujos|filasG|medirDibujos|probarG)/);
   });
 });

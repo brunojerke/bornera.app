@@ -19,6 +19,9 @@ import { VERSION } from "./version";
 /** Deja respirar a la interfaz entre escenarios (y que se vea el progreso). */
 const respirar = () => new Promise((r) => setTimeout(r, 0));
 
+/** El lienzo del banco, para probarG.ts: solo este archivo importa el banco. */
+export { ALTO, ANCHO } from "../../tests/bench/escenarios";
+
 /** Si ya se calentó en este proceso (la 1.ª corrida tras abrir la app). */
 let calentado = false;
 

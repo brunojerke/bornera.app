@@ -2,7 +2,9 @@
 // en `npm run dev` a 1024×600: está después de «Probar la fase 6b», la tabla
 // trae lo de la 6b en el mismo orden y al final S9, S10 (I2), S12 (I4b; S11a
 // y S11b, con letra, no entran en esta lista), S13 y S14 (I5b2, en el lienzo
-// real), desde C2 de la fase 6c Y1, Y2, Z1, Z2, W1 y W2, y desde T62 G1 a G4b (G5a y G5b, T65; G6a y G6b, T65b; G7, T66);
+// real) y desde C2 de la fase 6c Y1, Y2, Z1, Z2, W1 y W2. Desde la tarea del
+// banco (docs/plan-banco.md), G1 a G9 no van ahí: son «Probar la escena G», el
+// ítem que sigue, y se corren después;
 // y la hoja queda igual, con su vista y las reglas como estaban. Las líneas con «·» son lo medido (headless, por software): no se juzgan acá.
 
 import { isDeepStrictEqual } from "node:util";
@@ -45,6 +47,7 @@ export default async function (p, comprobar) {
   const items = await p.evaluar(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].map((b) => b.textContent.trim())`);
   const i6 = items.indexOf("Probar la fase 6b…");
   comprobar("«Probar la fase Interfaz…» está en el menú de desarrollo, después de «Probar la fase 6b…»", i6 >= 0 && items[i6 + 1] === "Probar la fase Interfaz…", JSON.stringify(items));
+  comprobar("y después, «Probar la escena G…»", items[i6 + 2] === "Probar la escena G…", JSON.stringify(items));
 
   // ── Corre ──────────────────────────────────────────────────────────────
   const vista = () => p.evaluar(`(() => { const c = bornera.activo().vista.camara; return [c.x, c.y, c.zoom, !!document.querySelector(".regla.sup")]; })()`);
@@ -101,9 +104,27 @@ export default async function (p, comprobar) {
   comprobar("la nota de S13 trae la escena de 2000 en el lienzo real", texto.includes("S13 y S14: en el lienzo real de ") && texto.includes("la escena de 2000 componentes"));
   info(`S13: ${s13[4]} (${s13[5]}) · S14: ${s14[4]}`);
   const f6c = [...celdas(texto, "Y"), ...celdas(texto, "Z"), ...celdas(texto, "W")];
-  const g = celdas(texto, "G", "[abc]?");
-  comprobar("G1 a G4b (T62), G5 (T65), G6 (T65b), G7 (T66), G8 (T68) y G9 (T69) al final", isDeepStrictEqual(g.map((c) => c[0]), ["G1", "G2a", "G2b", "G2c", "G3a", "G3b", "G4a", "G4b", "G5a", "G5b", "G6a", "G6b", "G7", "G8", "G9a", "G9b"]) && g.every((c) => /^\d+,\d\d \/ \d+,\d\d ms$/.test(c[4] ?? "")), JSON.stringify(g));
-  comprobar("la nota de G trae la escena y la netlist idéntica", texto.includes("componentes + 3030 cables + 500 dibujos") && texto.includes("G4: la netlist con y sin dibujos es idéntica."));
+  comprobar("sin filas G: van en su ítem (tarea del banco)", celdas(texto, "G", "[abc]?").length === 0);
+  await clicEn(boton(`${MODAL} button`, "Cerrar"), "el botón Cerrar");
+  await esperar(100);
+
+  // ── La escena G, en su ítem ─────────────────────────────────────────────
+  await abrirMenu();
+  await clicEn(boton('[role="menu"] button', "Probar la escena G…"), "«Probar la escena G…» en el menú");
+  const tG = Date.now();
+  await p.esperarA(`document.querySelector('${MODAL} textarea') !== null`, LIMITE_CORRIDA_MS);
+  const dG = await dialogo();
+  const textoG = dG.resultado;
+  info(`corrida de G: ${((Date.now() - tG) / 1000).toFixed(1)} s`);
+  comprobar(
+    "«Probar la escena G»: título y encabezado con la versión, el lienzo y «sin disco»",
+    dG.titulo === "Probar la escena G" && /^Probar la escena G · Bornera \S+ · .* · lienzo 1366×768 fuera de pantalla · sin disco · \d+ s$/.test(textoG.split("\n")[0]),
+    `${dG.titulo} · ${textoG.split("\n")[0]}`,
+  );
+  comprobar("trae solo filas G", !/^\| [A-FH-Z]\d+[ab]? \|/m.test(textoG));
+  const g = celdas(textoG, "G", "[abc]?");
+  comprobar("G1 a G4b (T62), G5 (T65), G6 (T65b), G7 (T66), G8 (T68) y G9 (T69), en ese orden", isDeepStrictEqual(g.map((c) => c[0]), ["G1", "G2a", "G2b", "G2c", "G3a", "G3b", "G4a", "G4b", "G5a", "G5b", "G6a", "G6b", "G7", "G8", "G9a", "G9b"]) && g.every((c) => /^\d+,\d\d \/ \d+,\d\d ms$/.test(c[4] ?? "")), JSON.stringify(g));
+  comprobar("la nota de G trae la escena y la netlist idéntica", textoG.includes("componentes + 3030 cables + 500 dibujos") && textoG.includes("G4: la netlist con y sin dibujos es idéntica."));
   for (const c of g) info(`${c[0]}: ${c[4]} (${c[5]})`);
   comprobar(
     "Y1, Y2, Z1, Z2, W1 y W2 informan: mediana / máx. de 15, sin tope ni K",

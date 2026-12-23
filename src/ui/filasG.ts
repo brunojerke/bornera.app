@@ -1,4 +1,4 @@
-// Las filas G1 a G4 (y G5, G6 y G7, las previas de T65, T65b y T66, G8, el resaltado de T68, y G9, el tiempo de los KT de T69) de «Probar la fase Interfaz» (T62; topes en
+// Las filas G1 a G4 (y G5, G6 y G7, las previas de T65, T65b y T66, G8, el resaltado de T68, y G9, el tiempo de los KT de T69) de «Probar la escena G» (T62; topes en
 // docs/plan-fase-dibujo.md §4): la escena G con y sin dibujos, en el mismo exe
 // y la misma corrida; deciden las medianas. Van en el trozo de medirDibujos.ts,
 // fuera del JS de arranque. Puro, sin DOM: lo prueban los tests en Node.

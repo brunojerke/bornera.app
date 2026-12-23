@@ -116,6 +116,17 @@ export async function tocarMenu(pagina, texto) {
   if (!tocado) throw new Error(`No está «${texto}» en el menú de desarrollo.`);
 }
 
+/** Si el menú de desarrollo de este exe tiene el ítem `texto` (abre el menú y lo cierra). */
+export async function tieneItem(pagina, texto) {
+  const tocar = () => pagina.evaluar(`document.querySelector('[aria-label="Menú de desarrollo"]').click()`);
+  await tocar();
+  await esperar(100);
+  const esta = await pagina.evaluar(`[...document.querySelectorAll('[role="menuitem"]')].some((x) => x.textContent.trim().replace(/…$/, "") === ${JSON.stringify(texto)})`);
+  await tocar();
+  await esperar(100);
+  return esta;
+}
+
 /** El texto del diálogo de resultado (`textarea[aria-label="Resultado"]` o el del modal), o "". */
 export const textoResultado = (pagina) =>
   pagina.evaluar(`(document.querySelector('textarea[aria-label="Resultado"]') ?? document.querySelector('${MODAL} textarea'))?.value ?? ""`).catch(() => "");

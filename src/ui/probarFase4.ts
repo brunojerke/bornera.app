@@ -77,6 +77,10 @@ export function dibujarAbierto(ancho: number, alto: number): (doc: Documento) =>
   };
 }
 
+/** El encabezado sin el nombre de la prueba ni los segundos. */
+export const condicionesDe = (calentamiento: string, ancho: number, alto: number, conDisco: boolean): string =>
+  `Bornera ${VERSION} · ${fechaCorta()} · ${motor()} · ${calentamiento}lienzo ${ancho}×${alto} fuera de pantalla · ${conDisco ? "con disco" : "sin disco"}`;
+
 /** Lo medido por «Probar la fase 4», para su tabla y para la de la fase 5. */
 export interface MedidoFase4 {
   filas: FilaEvaluada[];
@@ -119,9 +123,7 @@ export async function medirFase4(progreso: (paso: string) => void = () => {}): P
   const abrir = archivo.muestras.map((m) => m.abrir);
 
   const filas = [...evaluar(b.medidas), filaF1(copia.muestras), ...filasArchivo(archivo.muestras)];
-  const condiciones =
-    `Bornera ${VERSION} · ${fechaCorta()} · ${motor()} · ${b.calentamiento}` +
-    `lienzo ${b.ancho}×${b.alto} fuera de pantalla · ${disco.conDisco ? "con disco" : "sin disco"}`;
+  const condiciones = condicionesDe(b.calentamiento, b.ancho, b.alto, disco.conDisco);
   const notas = [
     `F1, F2 y F3: escena de ${SIMBOLOS_BANCO_CABLES} símbolos + ${cables} cables (texto de ${serializar(doc).length} caracteres).`,
     `F1: ${r1.copias} copias por partes; después, ${r1.emergencia.veces} de una vez (salida de emergencia, no decide: máx. ${ms(r1.emergencia.maximo)} ms, ${r1.emergencia.porPlazo} por plazo). ` +

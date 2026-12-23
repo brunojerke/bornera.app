@@ -118,7 +118,9 @@ function Anotar([string]$Linea) {
 }
 function Ms($n) { if ($null -eq $n) { return '-' }; return ([double]$n).ToString('0.0', $Cultura) }
 function Epoca([DateTime]$d) { return ($d.ToUniversalTime() - [DateTime]::new(1970, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)).TotalMilliseconds }
-function Mediana($xs) { $o = @($xs | Sort-Object); return $o[[Math]::Floor($o.Count / 2)] }
+# Con un número par, el promedio de los dos del medio. Hasta el 2026-12-23 daba el de
+# arriba: los .txt anteriores con n par traen ese (docs/bench.md, «Tarea del banco»).
+function Mediana($xs) { $o = @($xs | Sort-Object); $m = [Math]::Floor($o.Count / 2); if ($o.Count -eq 0 -or $o.Count % 2) { return $o[$m] }; return ($o[$m - 1] + $o[$m]) / 2 }
 function Revisar-Cerrada {
   if (Get-Process -Name 'bornera*' -ErrorAction SilentlyContinue) { throw 'Hay una Bornera abierta: cerrala y volvé a correr el script.' }
 }

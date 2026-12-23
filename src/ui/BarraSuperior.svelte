@@ -86,6 +86,7 @@
     onprobarfase6,
     onprobarfase6b,
     onprobarinterfaz,
+    ong,
     onmedircopia,
     onr12,
     oncopias,
@@ -153,6 +154,8 @@
     onprobarfase6b?: () => void;
     /** «Probar la fase Interfaz» (I1b). */
     onprobarinterfaz?: () => void;
+    /** «Probar la escena G» (tarea del banco). */
+    ong?: () => void;
     /** «Medir la copia (F1)» (T23). */
     onmedircopia?: () => void;
     /** «Medir reposo (R12)» (T54). */
@@ -302,7 +305,7 @@
 
   {#if mostrarMenuDesarrollo(VERSION, import.meta.env.DEV)}
     <div class="grupo-final">
-      <MenuDesarrollo simulando={modo === "simular"} bind:escena bind:rendimiento bind:opciones bind:diagnostico {onprobararrastre} {onprobarfase3b} {onprobarfase4} {onprobarfase5} {onprobarfase6} {onprobarfase6b} {onprobarinterfaz} {onmedircopia} {onr12} {oncopias} />
+      <MenuDesarrollo simulando={modo === "simular"} bind:escena bind:rendimiento bind:opciones bind:diagnostico {onprobararrastre} {onprobarfase3b} {onprobarfase4} {onprobarfase5} {onprobarfase6} {onprobarfase6b} {onprobarinterfaz} {ong} {onmedircopia} {onr12} {oncopias} />
     </div>
   {/if}
 

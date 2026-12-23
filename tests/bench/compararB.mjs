@@ -110,11 +110,13 @@ export function juzgar(tipo, base, head) {
  * Compara las calientes de la base y de HEAD (textos de «Copiar»). Devuelve
  * una fila por métrica de cada B, en orden, con las medianas y el juicio.
  * `pasa` es falso si alguna sube (o si B9 cambia de escalón).
+ * Las filas de `informan` (B15: la deciden las frías, `juzgarB15`) salen sin juicio.
  * @param {readonly string[]} textosBase
  * @param {readonly string[]} textosHead
+ * @param {readonly string[]} [informan]
  * @returns {{ filas: FilaComparada[], pasa: boolean }}
  */
-export function compararB(textosBase, textosHead) {
+export function compararB(textosBase, textosHead, informan = []) {
   // Sin corridas no hay nada que comparar: no puede salir «pasa».
   if (textosBase.length === 0 || textosHead.length === 0) throw new Error("No hay corridas para comparar (¿--corridas=1? Hacen falta al menos 2: la 1.ª es fría).");
   const base = textosBase.map(filasB);
@@ -134,10 +136,25 @@ export function compararB(textosBase, textosHead) {
       const vh = mh.map((m) => m[i]?.valor ?? NaN);
       const b = tipo === "escalon" ? moda(vb) : mediana(/** @type {number[]} */ (vb));
       const h = tipo === "escalon" ? moda(vh) : mediana(/** @type {number[]} */ (vh));
-      filas.push({ id, nombre, tipo, base: b, head: h, juicio: juzgar(tipo, b, h) });
+      filas.push({ id, nombre, tipo, base: b, head: h, juicio: informan.includes(id) ? null : juzgar(tipo, b, h) });
     }
   }
   return { filas, pasa: filas.every((f) => f.juicio === null || f.juicio === "igual" || f.juicio === "baja") };
+}
+
+/**
+ * B15 (encuadrar con F, 500) con las corridas frías, la 1.ª de cada apertura
+ * (tarea del banco; docs/plan-banco.md): el máx. de las calientes cae en dos
+ * grupos, ≈ 6 y ≈ 9 ms, con el mismo exe, y el de las frías no. La regla es la
+ * de siempre: máx. de A ≤ B + máx(1 ms, 10 %) y lentos ±1, por medianas.
+ * @param {readonly string[]} friasBase
+ * @param {readonly string[]} friasHead
+ */
+export function juzgarB15(friasBase, friasHead) {
+  const { filas } = compararB(friasBase, friasHead);
+  const b15 = filas.filter((f) => f.id === "B15");
+  if (b15.length === 0) throw new Error("Falta B15 en las frías.");
+  return { filas: b15, pasa: b15.every((f) => f.juicio !== "sube") };
 }
 
 // ── «Probar la fase 4» (C1; docs/plan-fase4.md, sección 6) ─────────────────
@@ -815,12 +832,26 @@ export const TOPES_G_PC = {
   G9b: { parte: 0.25, tope: null },
 };
 
+/** El ítem de la escena G (desde la tarea del banco; de T62 a ahí, G iba al final de «Probar la fase Interfaz»). */
+export const ITEM_G = "Probar la escena G";
+/** Veces que se corre, después de la última caliente: decide la última; las otras calientan la escena. */
+export const VECES_G = 2;
+
+/**
+ * Lo que corre una apertura, en orden: las corridas de `planCorridas` y, si el
+ * exe tiene el ítem, la escena G al final, para que no le deje carga a B1–B16.
+ * @param {readonly string[]} lista
+ * @param {boolean} tieneG
+ */
+export const planApertura = (lista, tieneG) => [...lista, ...Array.from({ length: tieneG ? VECES_G : 0 }, () => ITEM_G)];
+
 /** Todas las corridas traen la escena G (desde T62). */
 export const traenG = (/** @type {readonly string[]} */ textos) => textos.length > 0 && textos.every((t) => filasS(t, "G").has("G1"));
 
 /**
  * G1 a G9 de A (G5, desde T65, G6, desde T65b, y G7, desde T66: con y sin la previa de un trazo, de un estirón o de un texto; G8, desde T68: todo elegido, a rayas y continuo; G9, desde T69: 200 KT con y sin su tiempo): deciden las medianas de las calientes. La netlist tiene que
- * ser idéntica en todas; si no, G4 no pasa aunque el tiempo pase.
+ * ser idéntica en todas; si no, G4 no pasa aunque el tiempo pase. Desde la tarea
+ * del banco, cada texto es la última corrida de «Probar la escena G» de una apertura.
  * @param {readonly string[]} calientes
  */
 export function juzgarG(calientes) {
