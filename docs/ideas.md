@@ -242,7 +242,12 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
 - **Qué:** con T66 (+10,1 KB), T67 (+5,0 KB) y T68 (+6,9 KB) la fase va en ≈ +52 KB de JS estable. Ver qué se puede achicar o pasar a un trozo aparte.
 - **De dónde salen los 10 149 bytes de T66** (mapas de fuente, contra `82681e8`): `editor.ts` 4149 (el borrador, confirmar y revertir, la previa, el doble clic) · `CampoTexto.svelte` 1858, más parte de los 1428 de código que genera Svelte sin archivo asignado · `herramientas/texto.ts` 1492 · el resto, 1222: barra 249, punteros 219, Propiedades 209, ícono 200, ventana 181, lienzo 123, menú y atajos 63.
 - **De dónde salen los 6852 de T68** (mapas de fuente, contra `93949b2`; pasó los 5,5 KB aceptados): `escenaEditable.ts` 1538 (el rótulo en caché y qué no entra en el marco) · `core/model/plano.ts` 1293 (medidas, centrado y comando) · `render/rotulo.ts` 1180 (celdas y recorte) · `editor.ts` 544 · código de Svelte sin archivo 476 · `FichaDocumento.svelte` 443 · `ficha.ts` 379 · `resaltado.ts` 232 · el resto, unos 760. Lo que más se fue de lo estimado es medir lo que ocupa de verdad cada cosa, para que el aviso no salga por lo que está al costado del rótulo (aj. 2).
-- **Cuándo:** sí o sí antes de C1 de la fase Dibujo y documentación (Bruno, 2026-12-21 y 2026-12-22).
+- **Cerrada (2026-12-23, `docs/plan-recorte-js.md`):** lo que más pesaba no era de la fase, sino «Probar», importado fijo por la ventana. Con el banco, va en un trozo que baja al usarlo: JS estable 708 306 → 659 900 bytes. La fase queda en +3978 contra `a8af81e`.
+
+## «Prueba automática» y «Medir la copia» a un trozo aparte
+- **Qué:** la opción B de `docs/plan-recorte-js.md`: sacar también del JS estable «Prueba automática» y «Medir la copia (F1)» (`diagnostico.ts`, `diagnosticoArrastre.ts`, `medicionTope.ts`, `medicionReconectar.ts`, `medirCopia.ts`), ≈ 18 KB más (supuesto).
+- **Ojo:** toca `Lienzo.svelte`, que las corre en el lienzo real, y `motor()` lo usa también «Copias».
+- **Cuándo:** sin fecha (Bruno, 2026-12-22).
 
 ## S12 en T68, sin explicar
 - **Qué:** S12 +3,6 ms en T68, causa sin encontrar: medir S12 sola, `93949b2` contra T68, con los dos exes en la misma sesión.

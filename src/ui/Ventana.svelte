@@ -40,13 +40,7 @@
   import DialogoArchivo from "./DialogoArchivo.svelte";
   import DialogoSinGuardar from "./DialogoSinGuardar.svelte";
   import DialogoProbar from "./DialogoProbar.svelte";
-  import { probarFase3b as correrFase3b } from "./probarFase3b";
-  import { probarFase4 as correrFase4 } from "./probarFase4";
-  import { probarFase5 as correrFase5 } from "./probarFase5";
-  import { probarFase6 as correrFase6 } from "./probarFase6";
-  import { probarFase6b as correrFase6b } from "./probarFase6b";
-  import { probarInterfaz as correrInterfaz } from "./probarInterfaz";
-  import { CUADROS_S13, PUNTEROS_S14, type MuestrasS13 } from "./faseInterfaz";
+  import type { MuestrasS13 } from "./faseInterfaz";
   import { medirCopia as correrMedirCopia, motor } from "./medirCopia";
   import { Autoguardado, avisoFallo } from "./autoguardado";
   import { abrirBase, almacenIndexedDB, candadosWebLocks, idInstancia, motivoFallo, type AlmacenCopias } from "./respaldo";
@@ -589,35 +583,35 @@
    * checklist de la netbook, en un editor y un lienzo aparte. No toca la hoja
    * ni la escena a la vista; con cambios sin guardar, avisa antes.
    */
-  const probarFase3b = () => probarFase("Probar la fase 3b", correrFase3b);
+  const probarFase3b = () => probarFase("Probar la fase 3b", (p, progreso) => p.probarFase3b(progreso));
   /**
    * «Probar la fase 4» (C1): lo mismo más F1, F2 y F3 con la escena de 2000 +
    * cables, armada aparte. F2 y F3 no usan Guardar ni Abrir: no tocan
    * recientes, título ni «modificado».
    */
-  const probarFase4 = () => probarFase("Probar la fase 4", correrFase4);
+  const probarFase4 = () => probarFase("Probar la fase 4", (p, progreso) => p.probarFase4(progreso));
   /** «Probar la fase 5» (T31): lo de la fase 4 más S1–S5 (escena de mando 2000 y la de F1–F3), armado aparte. */
-  const probarFase5 = () => probarFase("Probar la fase 5", correrFase5);
+  const probarFase5 = () => probarFase("Probar la fase 5", (p, progreso) => p.probarFase5(progreso));
   /** «Probar la fase 6» (T37): lo de la fase 5 más S6 (escena de potencia 2000) y P2 (arranque). */
-  const probarFase6 = () => probarFase("Probar la fase 6", correrFase6);
+  const probarFase6 = () => probarFase("Probar la fase 6", (p, progreso) => p.probarFase6(progreso));
   /** «Probar la fase 6b» (T47): lo de la fase 6 más S7 y S8 (solo el motor, escena de potencia 2000). */
-  const probarFase6b = () => probarFase("Probar la fase 6b", correrFase6b);
+  const probarFase6b = () => probarFase("Probar la fase 6b", (p, progreso) => p.probarFase6b(progreso));
   /** «Probar la fase Interfaz» (I1b): lo de la fase 6b más S9 (un Paso con dibujo en la cadena de 100) y S10 (el parpadeo de un disparo, I2). */
-  const probarInterfaz = () => probarFase("Probar la fase Interfaz", (progreso) => correrInterfaz(progreso, medirS13));
+  const probarInterfaz = () => probarFase("Probar la fase Interfaz", (p, progreso) => p.probarInterfaz(progreso, medirS13));
 
   /**
    * S13 y S14 (I5b2): en el lienzo real, con las reglas a la vista, la escena
    * de 2000 + cables como la del menú de desarrollo. Al terminar vuelven la
    * escena, la vista de la hoja y Ver › Reglas como estaban (sin guardarlo).
    */
-  async function medirS13(): Promise<MuestrasS13> {
+  async function medirS13(cuadros: number, punteros: number): Promise<MuestrasS13> {
     const escenaPrevia = escena;
     const vistaPrevia = lienzo.vistaActual();
     reglasForzadas = true;
     escena = "cables";
     await tick();
     try {
-      return await lienzo.medirMuestra(CUADROS_S13, PUNTEROS_S14);
+      return await lienzo.medirMuestra(cuadros, punteros);
     } finally {
       escena = escenaPrevia;
       reglasForzadas = false;
@@ -628,7 +622,9 @@
     }
   }
 
-  async function probarFase(titulo: string, correr: (progreso: (t: string) => void) => Promise<string>) {
+  // Las pruebas van en un trozo aparte (probar.ts): baja entero acá, antes de la
+  // primera escena y del calentamiento. Si no baja, sale «La prueba falló».
+  async function probarFase(titulo: string, correr: (p: typeof import("./probar"), progreso: (t: string) => void) => Promise<string>) {
     // No en Simular (T32, paso 5).
     if (prueba?.corriendo || avisoProbar || modo === "simular") return;
     if (modificado) {
@@ -639,7 +635,7 @@
     panel?.confirmar();
     prueba = { titulo, corriendo: true, texto: "Preparando las escenas…" };
     try {
-      const tabla = await correr((t) => {
+      const tabla = await correr(await import("./probar"), (t) => {
         if (prueba) prueba.texto = `${titulo}: ${t}…`;
       });
       prueba = { titulo, corriendo: false, texto: tabla };

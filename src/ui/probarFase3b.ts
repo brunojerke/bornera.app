@@ -3,13 +3,13 @@
 // banco de la checklist de la netbook (docs/netbook-fase3b.md, sección B) y
 // devuelve la tabla para copiar.
 //
-// Los escenarios no se copian: se importan de tests/bench/escenarios.ts con
-// `import()`, así quedan en un archivo aparte que se pide solo al tocar el
-// botón. Corren como en el banco: en un lienzo fuera de pantalla de
+// Los escenarios no se copian: se importan de tests/bench/escenarios.ts, que va
+// en el trozo de «Probar» (probar.ts): no está en el JS de arranque. Corren como en el banco: en un lienzo fuera de pantalla de
 // 1366×768, en el mismo orden (primero la escena de 500 y después la de
 // 2000 con cables) y con la escena con cables en un Editor propio. La hoja
 // del usuario no se toca: ni su editor ni su lienzo.
 
+import * as banco from "../../tests/bench/escenarios";
 import { crearEscenaBanco } from "../render/banco";
 import { corre, elegir, ESCENARIOS_500, evaluar, OBLIGATORIOS_CABLES, textoParaCopiar, type MedidaFase3b } from "./fase3b";
 // Motor del WebView o del navegador (Edg/…, Chrome/…), como en el banco.
@@ -19,9 +19,6 @@ import { VERSION } from "./version";
 /** Deja respirar a la interfaz entre escenarios (y que se vea el progreso). */
 const respirar = () => new Promise((r) => setTimeout(r, 0));
 
-/** El banco, cargado una vez (un archivo aparte que se pide la primera vez). */
-const cargarBanco = () => import("../../tests/bench/escenarios");
-
 /** Si ya se calentó en este proceso (la 1.ª corrida tras abrir la app). */
 let calentado = false;
 
@@ -30,7 +27,6 @@ let calentado = false;
  * el nombre del escenario que empieza.
  */
 export async function medirFase3b(progreso: (escenario: string) => void = () => {}): Promise<MedidaFase3b[]> {
-  const banco = await cargarBanco();
   const medidas: MedidaFase3b[] = [];
   const opciones = banco.OPCIONES.optimizado;
 
@@ -77,7 +73,6 @@ export async function medirConCalentamiento(
     calentamiento = `Con calentamiento (${Math.round((performance.now() - inicio) / 1000)} s) · `;
   }
   const medidas = await medirFase3b(progreso);
-  const banco = await cargarBanco();
   return { medidas, calentamiento, ancho: banco.ANCHO, alto: banco.ALTO };
 }
 

@@ -124,3 +124,17 @@ export function miniatura(canvas: HTMLCanvasElement, def: DefinicionSimbolo): { 
   m.registrar(canvas, def);
   return { destroy: () => m.quitar(canvas) };
 }
+
+/**
+ * Desde I5a el panel monta solo los canvas de las carpetas abiertas: para
+ * que P1 (medirMiniaturas.ts) siga midiendo las 53, el panel deja acá cómo
+ * montar todas; devuelve con qué volver a como estaba (plan I5a, punto 8).
+ * Está acá, y no en la medición, para que el arranque no la arrastre.
+ */
+let comoMontarTodas: (() => Promise<() => void>) | null = null;
+
+export function registrarMontarTodas(f: (() => Promise<() => void>) | null): void {
+  comoMontarTodas = f;
+}
+
+export const montarTodas = () => comoMontarTodas;

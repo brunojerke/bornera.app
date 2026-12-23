@@ -3,7 +3,8 @@
 // y en el mismo orden) y después S9 (un Paso con dibujo), S10 (I2: el
 // parpadeo de un disparo), S11a y S11b (I4a: cambiar de hoja) y S12 (I4b:
 // entrar a Simular con 4 hojas). Desde I5b2, al final S13 y S14 (reglas y
-// barra de estado) en la ventana real, con la función que pasa Ventana. Desde C2
+// barra de estado) en la ventana real, con la función que pasa Ventana (los
+// cuadros y los punteros se los da esta prueba). Desde C2
 // de la fase 6c, después van Y1, Y2, Z1, Z2, W1 y W2 (medirFase6c.ts, que se
 // baja con `import()` al correr la prueba: no está en el JS de arranque) y, desde
 // T62, G1 a G4 (medirDibujos.ts, igual: la escena con dibujos, al final). No
@@ -22,7 +23,7 @@ import { Editor } from "../editor/editor";
 import { mediana } from "./diagnostico";
 import { filasFase6, notasFase6, type MuestrasFase6 } from "./fase6";
 import { filasFase6b, notasFase6b } from "./fase6b";
-import { filasInterfaz, filasS10, filasS11, filasS12, notasInterfaz, notasS10, notasS11, notasS12, type MuestrasS13 } from "./faseInterfaz";
+import { CUADROS_S13, filasInterfaz, filasS10, filasS11, filasS12, notasInterfaz, notasS10, notasS11, notasS12, PUNTEROS_S14, type MuestrasS13 } from "./faseInterfaz";
 import { medirFase6b } from "./medirFase6b";
 import { medirS10, medirS11, medirS12, medirS9 } from "./medirInterfaz";
 import { medirMiniaturas } from "./medirMiniaturas";
@@ -35,7 +36,7 @@ import { dibujarAbierto, discoMedicion, medirFase4 } from "./probarFase4";
  * Corre B1–B16, F1–F3, S1–S6, P1, P2, S7, S8, S9, S10, S11a, S11b, S12 y, con
  * `medirS13` (la ventana real), S13 y S14; al final, Y, Z y W, y G. Devuelve la tabla para copiar.
  */
-export async function probarInterfaz(progreso: (paso: string) => void = () => {}, medirS13: (() => Promise<MuestrasS13>) | null = null): Promise<string> {
+export async function probarInterfaz(progreso: (paso: string) => void = () => {}, medirS13: ((cuadros: number, punteros: number) => Promise<MuestrasS13>) | null = null): Promise<string> {
   const inicio = performance.now();
   const f4 = await medirFase4(progreso);
   const mando = await medirMando(f4.doc, f4.ancho, f4.alto, progreso);
@@ -54,7 +55,7 @@ export async function probarInterfaz(progreso: (paso: string) => void = () => {}
   let s13: MuestrasS13 | null = null;
   if (medirS13) {
     progreso("S13 y S14: reglas y barra de estado en el lienzo real");
-    s13 = await medirS13();
+    s13 = await medirS13(CUADROS_S13, PUNTEROS_S14);
   }
   progreso("Y, Z y W: sistemas, trifásica y sensores");
   const f6c = await (await import("./medirFase6c")).correrFase6c({ entrarSimulacion, pulsar, mediana }, s13);

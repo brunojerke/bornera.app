@@ -4,24 +4,13 @@
 // pantalla); una vuelta de calentamiento sin medir y VUELTAS_P1 medidas.
 
 import { VUELTAS_P1, type MuestraP1 } from "./fase6";
-import { miniaturas } from "./miniaturas";
+import { miniaturas, montarTodas } from "./miniaturas";
 
 const respirar = () => new Promise((r) => setTimeout(r, 0));
 
-/**
- * Desde I5a el panel monta solo los canvas de las carpetas abiertas: para
- * que P1 siga midiendo las 53, el panel deja acá cómo montar todas; devuelve
- * con qué volver a como estaba (plan I5a, punto 8).
- */
-let montarTodas: (() => Promise<() => void>) | null = null;
-
-export function registrarMontarTodas(f: (() => Promise<() => void>) | null): void {
-  montarTodas = f;
-}
-
 export async function medirMiniaturas(progreso: (paso: string) => void = () => {}): Promise<MuestraP1> {
   progreso("P1: las miniaturas de la paleta");
-  const restaurar = (await montarTodas?.()) ?? (() => {});
+  const restaurar = (await montarTodas()?.()) ?? (() => {});
   try {
     return await vueltasP1();
   } finally {

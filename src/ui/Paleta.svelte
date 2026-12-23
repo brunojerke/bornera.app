@@ -21,9 +21,8 @@
   import { onDestroy, tick } from "svelte";
   import { SIMBOLOS, etiquetaTipica, type DefinicionSimbolo } from "../core/symbols";
   import { FILTROS, Plegado, agruparPorCarpeta, type Filtro } from "./paleta";
-  import { miniatura } from "./miniaturas";
+  import { miniatura, registrarMontarTodas } from "./miniaturas";
   import { despuesDelArranque } from "./arranque";
-  import { registrarMontarTodas } from "./medirMiniaturas";
 
   let {
     abierta = $bindable(true),

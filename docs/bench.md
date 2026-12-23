@@ -20,6 +20,43 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - Al final, el banco mide la copia de recuperación con 2000 + 3030 cables (F1 de T23), con la misma medición que «Medir la copia (F1)». En Chrome es informativa: F1 se juzga en WebView2 (`tests/bench/f1-webview2.mjs`).
 - **Escena oficial nueva desde `codosBanco` (2026-11-22).** La escena con cables (2000 + 3030) se tiende entera como W: 0 conexiones aparentes (antes 10 250) y ningún cable entra por el cuerpo (antes 1670). La usan B1–B14, B16, F1–F3 y S5, `npm run bench` (escenarios con cables), F1 de T23 y los `*-node.mjs`. **Un ABBA de un commit desde este contra uno anterior no compara la misma escena: se juzga con el criterio J-A** (`docs/plan-codosBanco.md`): B15 y S1–S4 con la regla de siempre (son el control); las filas con la escena, solo por su tope en A, y A − B informa.
 - **Desde T48 (2026-12-07), la carga previa va igualada por defecto en `probar-webview2.mjs`.** La 1.ª corrida (la fría) corre el ítem de B en los dos exes, y antes de cada corrida se fuerza la GC (2× `HeapProfiler.collectGarbage` y 1 s de espera). Se informa el heap usado antes de cada corrida. Un ABBA igualado no se compara con las filas de antes de T48: para eso hace falta `--sin-igualar`, que repite lo de antes. Con el mismo ítem en A y en B solo agrega la GC. Las filas mantienen nombre y sentido (`docs/plan-T48.md`).
+- **JS estable (desde el recorte, 2026-12-23): lo que baja al abrir la app**, sin comprimir, con `node tests/bench/js-estable.mjs`. Son 10 archivos: `entry/start`, `entry/app`, `nodes/0`, `nodes/1`, `nodes/2` (la ventana), el núcleo y editor, Svelte, el cliente de SvelteKit, `preload-helper` y `disclose-version`. Lo que baja con `import()` al usarlo («Probar», R12) no cuenta. **Las filas viejas dicen otra cosa:** «JS estable» de T61 a T69 es el build menos la escena G (o las diferencias), con otros trozos de desarrollo adentro; «JS de arranque ≈ 86 KB» (T55 a T59) son solo los 8 archivos chicos, sin `nodes/2` ni el núcleo; «JS de arranque 663 993» (T54) es lo mismo que acá se llama JS estable.
+
+## Recorte del JS estable: «Probar» a un trozo aparte — 2026-12-23
+
+**Criterio escrito antes de medir** (`docs/plan-recorte-js.md` §4 y §5): frenos, más de 10 archivos en el arranque o menos de 40 KB de ahorro. ABBA en WebView2 contra `56122c4`, `--interfaz --base-interfaz`, igualado, 3 bloques: B1–B16 ≤ 1 ms o ±10 %, lentos ±1, B9 mismo escalón; F, P1, S1–S14 y G1–G9, su tope y mediana A ≤ B + máx(1 ms, 10 %); informan P2, B1 2.º, B4 2.º y B11 máx. Si falla, se repite todo una vez y decide esa.
+
+**Resultado: pasa todo a la primera** (07:05–07:22). Solo PC (enchufada, «Equilibrado», ningún proceso ajeno sobre el 10 % de un núcleo al empezar; turbo, mediana 131 %). Exes `0.1.10-reca.0` y `0.1.10-recb.0` (solo en el build), textos y crudos en `bornera-exes\recorte-js`; los dos exes quedan ahí para medir P2 en la netbook en C1.
+
+| Bytes (gzip) | `a8af81e` | `56122c4` | Recorte |
+|---|---:|---:|---:|
+| Núcleo y editor | 309 171 | 344 885 | 393 365 |
+| `nodes/2` (ventana) | 260 065 | 276 731 | 179 849 |
+| Los otros 8 | 86 686 | 86 690 | 86 686 |
+| **JS estable, 10 archivos** | **655 922** (212 513) | **708 306** (228 919) | **659 900** (212 986) |
+| Aparte, 6 archivos | 39 450 (13 791) | 53 301 (19 413) | 102 657 (35 111) |
+
+- **Ahorro: 48 406 bytes** (gzip 15 933). **La fase Dibujo y documentación queda en +3978 bytes** (gzip +473) contra `a8af81e`.
+- **El núcleo crece y la ventana baja más que el ahorro** porque lo que «Probar» comparte con la ventana (lector, archivos, configuración, miniaturas, copias; 18 módulos) pasa de `nodes/2` al archivo del núcleo. Solo cambia de archivo; el único con código tocado es `miniaturas.ts` (el enganche de P1).
+- **El trozo de «Probar»:** 74 528 bytes, con el banco adentro. Baja entero antes del calentamiento (humo `recorte-js.mjs`). Con el banco en su propio trozo, el arranque pasaba a 12 archivos.
+- **`modulepreload` de `index.html`:** los mismos 7, en el mismo orden; cambian los nombres.
+- **Textos de «Copiar»:** en las 24 corridas, las mismas filas en el mismo orden, con igual escenario, medida y tope; las notas, iguales salvo los números.
+
+| Mediana, ms | B (`56122c4`) | A (recorte) | Límite |
+|---|---:|---:|---:|
+| B1 1.º | 50,5 | 50,5 | 55,6 |
+| B10 | 22,3 | 22,6 | 24,5 |
+| B15 máx. | 9,2 | 8,9 | 10,2 |
+| B16 por gesto | 9,6 | 9,3 | 10,6 |
+| S1 | 19,6 | 19,7 | 21,6 |
+| S6 | 26,1 | 25,2 | 28,7 |
+| S9 cuadro | 3,4 | 3,8 | 4,4 |
+| S11a / S11b | 57,3 / 24,8 | 57,9 / 25,3 | 63,1 / 27,2 |
+| S12 | 16,6 | 13,3 | 18,3 |
+
+- **Escena G en A:** pasan G1 a G9; netlist idéntica.
+- **P2 (informa): en la PC no se ve mejora.** A 144,5, B 134,3. La diferencia sale de las primeras aperturas (A abrió primero: 198,6); en las 3 últimas, A 131,8–133,1 y B 132,4–133,5. La netbook, en C1.
+- **No corridos, según el plan:** `simular-node` y R12 en WebView2 (motor y reposo no cambian). Tampoco `npm run bench`: el dibujo no cambia.
 
 ## Tiempo del KT en el lienzo (Dibujo y documentación, T69) — 2026-12-22
 

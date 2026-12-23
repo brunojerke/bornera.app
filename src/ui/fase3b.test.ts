@@ -229,7 +229,7 @@ describe("los escenarios se reusan del banco, no se copian", () => {
   });
 });
 
-describe("el banco entra en la app solo por import()", () => {
+describe("el banco entra en la app solo por el trozo de «Probar»", () => {
   /** Código de src/ que va en la app (sin los tests). */
   const fuentes = import.meta.glob<string>(["../**/*.ts", "../**/*.svelte", "!../**/*.test.ts"], {
     query: "?raw",
@@ -237,12 +237,14 @@ describe("el banco entra en la app solo por import()", () => {
     eager: true,
   });
 
-  it("solo probarFase3b.ts lo importa, y con import() (un archivo aparte, que se pide al tocar el botón)", () => {
+  // Que ni el banco ni las pruebas bajen con el arranque se mira sobre el build: tests/arranque.test.ts.
+  it("solo probarFase3b.ts lo importa, y a las pruebas la app llega solo con import()", () => {
     const importan = Object.entries(fuentes).filter(([, s]) => /(?:from\s+|import\s*\(\s*)["'][^"']*tests\/bench/.test(s));
     expect(importan.map(([f]) => f)).toEqual(["./probarFase3b.ts"]);
-    const s = importan[0]![1];
-    expect(s).toMatch(/\bimport\("\.\.\/\.\.\/tests\/bench\/escenarios"\)/);
-    expect(s).not.toMatch(/from\s+["'][^"']*tests\/bench/);
+    const usan = Object.entries(fuentes).filter(([f, s]) => !f.startsWith("./probar") && /["'][^"']*\/probar\w*["']/.test(s));
+    expect(usan.map(([f]) => f)).toEqual(["./Ventana.svelte"]);
+    expect(usan[0]![1]).toContain('await import("./probar")');
+    expect(usan[0]![1]).not.toMatch(/^\s*(?:import|export)\b[^;]*?["'][^"']*\/probar\w*["']/m);
   });
 
   /**
