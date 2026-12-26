@@ -202,6 +202,12 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
   - Zonas del marco (columnas 1, 2, 3… y filas A, B, C…) y, con ellas, la ubicación de las referencias cruzadas por columna y fila en lugar de coordenadas (`textoUbicacion`; `arquitectura.md` lo prevé para cuando haya marco).
   - El PDF «con rótulo y marco» sigue en la fase 7 (Exportación).
 - **Pendiente de T61 (Bruno, 2026-12-19):** `tests/circuitos/avisos-fase5.brn` es texto plano con un salto de línea final, que se pierde al volver a guardarlo (ya pasaba en 0.1.10). No se arregla en T61: «byte a byte» es contra lo que escribe `a8af81e`, no contra el archivo del disco.
+- **Queda abierto al cerrar la fase (C3, 2026-12-26), sin fecha:**
+  - Tirador al 31 % con el touchpad de la netbook (4,7 px): 4 de 5. Informa; agrandar la zona de agarre, solo si molesta.
+  - Las medidas del marco y del rótulo son supuestas: leer ISO 5457 y 7200 antes de decir que siguen una norma; a más tardar, con el PDF (fase 7).
+  - «Exportar sin comprimir» no avisa que la copia no abre en la 0.1.10 o anterior; Guardar y la pregunta de cambios sin guardar, sí.
+  - El marco no sigue a lo dibujado: solo avisa que algo no entra al elegirlo o al apretar «Centrar».
+- **Desde que se publique la 0.1.11, el formato 2 queda fijo:** sus archivos de prueba (`tests/circuitos/formato-v2/`) no se regeneran y tienen que seguir abriendo. Un dato nuevo en el `.brn` pide el formato 3.
 
 ## IA dibuja en Bornera (fase propia)
 - **Qué** (Bruno, 2026-12-26): un servidor MCP local para que cualquier usuario use la IA que ya paga (Codex, ChatGPT de escritorio, Claude, Gemini CLI). La IA da los componentes y las conexiones; Bornera ubica, cablea, valida, simula y guarda el `.brn`.
@@ -228,7 +234,7 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
 ## Rótulo o cajetín del plano
 - **Qué:** el cuadro de datos del plano dibujado en la hoja, con título, autor, fecha, revisión y hoja.
 - **Relación:** la fase 7 (Exportación) ya pide el PDF «con rótulo y marco». El `.brn` ya guarda título, autor y fecha.
-- **Cuándo:** en la fase «Dibujo y documentación» (Bruno, 2026-12-05); a más tardar, con la fase 7. **En plan** (2026-12-19): datos en Propiedades (T67) y marco con rótulo fijo (T68), `docs/plan-fase-dibujo.md`.
+- **Cuándo:** en la fase «Dibujo y documentación» (Bruno, 2026-12-05); a más tardar, con la fase 7. **Hecho** (2026-12-22): datos en Propiedades (T67) y marco con rótulo fijo (T68), `docs/plan-fase-dibujo.md`. Falta el PDF (fase 7).
 
 ## PLC genérico como símbolo
 - **Qué:** un PLC como componente de la hoja, con sus bornes de entradas y salidas, que se dibuja y se cablea como cualquier símbolo. Sin programa ni simulación.

@@ -69,7 +69,7 @@ Netlist idéntica en las dos.
 
 **R12 (`r12-netbook.json`): pasa.** 2 aperturas × 3 ventanas de 10 s: marco y dibujos (Editar y Simular), KT «5 s» (Editar, Simular y Pausa) y KT contando en Pausa, **0/0 en las 36**; los controles, 10 cuadros en cada una de las 12.
 
-**A mano (Bruno):** pasa. El archivo guardado tiene marco, rótulo, recuadro y texto, y sus 7 componentes y 8 cables son iguales a los de `marcha-parada.brn`. Sin anotar: la versión que había antes de instalar y cuántas veces de 5 se agarró el tirador al 31 %.
+**A mano (Bruno):** pasa. El archivo guardado tiene marco, rótulo, recuadro y texto, y sus 7 componentes y 8 cables son iguales a los de `marcha-parada.brn`. Pasados en C3: antes de instalar estaba la 0.1.10, y el tirador al 31 % con el touchpad se agarró 4 de 5 veces (informa).
 
 **Informan:**
 - **1.ª apertura con versión nueva** (Windows encendido hacía 10 min): P2 **1403,3**; las 3 seguidas, mediana 1216,4. No se repitieron los 2223,8 de Temporizadores.

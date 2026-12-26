@@ -20,7 +20,7 @@ cd C:\dibujo-netbook
 
 ## Fila 0. Instalar y primera apertura (8 min)
 La primera apertura la hace el script: **no abrir Bornera a mano** hasta el paso 6.
-1. Configuración › Aplicaciones, buscar «Bornera». Versión de antes: ____________ (la 0.1.10 figura como `0.1.10.0`).
+1. Configuración › Aplicaciones, buscar «Bornera». Versión de antes: **0.1.10** (figura como `0.1.10.0`).
 2. Doble clic en `C:\dibujo-netbook\Bornera_0.1.11-alpha.1_x64_en-US.msi`, **sin desinstalar** la anterior. Nunca un `.exe` instalador. Si sale «Windows protegió su PC»: **«Más información»** › **«Ejecutar de todas formas»**.
 3. Al terminar, si ofrece abrir Bornera, **destildarlo**.
 4. Configuración › Aplicaciones: **una sola** «Bornera» y dice **`0.1.11.1`** (así figura ahí la `0.1.11-alpha.1`). Cerrar Configuración.
@@ -107,7 +107,9 @@ Bornera maximizada. Dos dedos arriba o abajo: zoom. Propiedades: panel de la der
 | Simula igual: los 3 pasos dan lo mismo que en (a) | ☐ |
 | A ojo: texto y rótulo se leen, nada cortado | ☐ |
 
-**d) Tirador (informa).** **F5** para volver a Editar. Zoom al **31 %** (barra de abajo; vale 30 a 33). Clic en el borde del recuadro y agarrar una esquina, 5 veces. Agarró ____ de 5. Cerrar **sin guardar**.
+**d) Tirador (informa).** **F5** para volver a Editar. Zoom al **31 %** (barra de abajo; vale 30 a 33). Clic en el borde del recuadro y agarrar una esquina, 5 veces. Agarró **4** de 5. Cerrar **sin guardar**.
+
+Resultado (Bruno, 2026-12-26, pasado en C3): la versión de antes y el tirador son los anotados arriba; el resto, en `bench.md`.
 
 ## Fila 4. P2 con los dos exes (5 min) — informa, sin regla
 Bornera cerrada. En PowerShell, sin tocar nada:
