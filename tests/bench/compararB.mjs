@@ -699,8 +699,14 @@ export function s12ContraS6(calientes) {
 /** Todas las corridas traen S12 (desde I4b). */
 export const traenS12 = (/** @type {readonly string[]} */ textos) => textos.length > 0 && textos.every((t) => filasS(t).has("S12"));
 
-/** La no regresión de S12 (cuando la base también la trae, desde I4b2): la de S6 con su tope. */
-export const noRegresionS12 = (/** @type {readonly string[]} */ base, /** @type {readonly string[]} */ head) => noRegresionS6(base, head, TOPES_S12_PC);
+/**
+ * La no regresión de S12 (cuando la base también la trae, desde I4b2). Desde C1
+ * de la fase Dibujo (D1 A, docs/plan-C1-dibujo.md), con la mediana de las 5
+ * vueltas de cada corrida (el 2.º número de la celda) y no con la más larga: un
+ * pico suelto la hacía fallar con el mismo código. El tope y S12 ≤ 1,5 × S6
+ * siguen con el máximo.
+ */
+export const noRegresionS12 = (/** @type {readonly string[]} */ base, /** @type {readonly string[]} */ head) => noRegresionS6(base, head, { S12: [{ nombre: "mediana de 5", indice: 1, tope: 54.5 }] });
 
 // ── S13 y S14 (I5b2, docs/plan-I5b.md §16, fijado antes de medir) ─────────
 

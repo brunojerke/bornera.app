@@ -42,6 +42,20 @@ Lista única (C1 de la fase Temporizadores, 2026-12-16): estas letras son las qu
 - (a) Relés temporizadores (T55–T59): «relés temporizadores KT a la conexión y a la desconexión (bobina A1-A2 y contacto conmutado 15-16-18; el de desconexión, sin alimentación auxiliar). El tiempo se cambia en Propiedades, de 0,1 a 3600 s. En Simular, la cuenta regresiva se ve junto al KT, en segundos; Pausa la congela y Paso salta al vencimiento ("Paso 1: venció KT1"). Un .brn con KT o sus contactos cableados no abre en 0.1.9 ("no está en la biblioteca y tiene cables en sus bornes"); sin cables abre con "?"». Lo de 0.1.9, verificado con la instalada (Bruno, C1, paso d).
 - (b) Falta de fase con retardo (T60): «un motor en falta de fase dispara a los 10 s la protección de su camino más cercana al motor (el térmico antes que el guardamotor) y avisa "F1 disparó: falta de fase en M1"; en 0.1.9 solo avisaba. Pausa congela la cuenta». Ningún `.brn` del repo simula distinto que en 0.1.9 (`--brn` contra `f22a8cb` en C1: los 14 iguales); uno con un motor en falta y un térmico o guardamotor en su camino, sí.
 
+## Notas para la release 0.1.11
+Lista única (C1 de la fase Dibujo y documentación, 2026-12-26): estas letras son las que valen.
+
+- (a) Dibujar (T62–T66): líneas (L), rectángulos (E) y textos (T), debajo de los cables. Mayús, al trazar una línea, la deja horizontal, vertical o a 45°. Un texto lleva hasta 10 líneas y 200 caracteres, en 3 tamaños; doble clic para editarlo. Se eligen (un rectángulo, por el borde), se mueven, giran, copian y borran como los símbolos; una línea se estira por la punta y un rectángulo por la esquina. El trazo, continuo o a rayas, en Propiedades (T67, T68). En Simular no se eligen.
+- (b) Marco y rótulo (T68): A4 o A3, horizontal o vertical, en Propiedades › Hoja, con «Centrar». El rótulo es fijo, abajo a la derecha, con los datos y «Hoja N de M» al día; lo que no entra se corta con «…». Avisa si lo dibujado no entra en el marco.
+- (c) Datos (T67): sin nada elegido, Propiedades muestra título, autor, fecha, cliente, plano n.º, revisión y nombre de la hoja. Arreglo: la fecha de un documento nuevo es la local; antes, desde las 21 h salía la del día siguiente.
+- (d) Tiempo del KT (T69): se ve junto a la bobina («5 s»), en segundos; mientras cuenta, en su lugar va la cuenta.
+- (e) Ctrl+A y Editar › «Seleccionar todo» (T64).
+- (f) Borrar una hoja que solo tiene cables o dibujos ahora pregunta (T64).
+- (g) Límite de la grilla: un símbolo, un cable o un dibujo no puede quedar fuera de ±10 000; la operación se rechaza con un aviso. Antes se podía, y Guardar lo frenaba después (T63, `plan-limite-grilla.md`).
+- (h) **Volver a la 0.1.10:** un archivo no abre en la 0.1.10 o anterior si tiene **dibujos, marco, cliente, número de plano o revisión** («No se pudo abrir»: «El archivo está hecho con una versión más nueva de Bornera (formato 2; esta lee hasta el 1)»). **Título, autor y fecha solos no lo cambian**, y sacando todo lo anterior vuelve a abrir. Al guardar por primera vez uno así, avisa: «Este archivo ya no abre en Bornera 0.1.10 o anterior». Con la 0.1.10 instalada: [x] Bruno, 2026-12-26 (con marco, cliente y número no abre; con título y autor solos, sí).
+- (i) Los circuitos de antes abren y simulan igual. `--brn` contra `cd8d6b6`: [x] C1, 15 de 15 iguales.
+- **Límites:** el tamaño del marco y del rótulo no sigue una norma leída (la interfaz no lo dice); sin cotas, círculos, plantillas de rótulo ni PDF.
+
 ## Ocios cortos de la copia por partes en WebView2
 - **Qué:** en T40, en WebView2, las copias por partes tardaron unos 5 s cada una: los ratos de ocio eran cortos (de 0 a 7 ms, pantalla de 144 Hz). Averiguar la causa y si la copia por partes necesita un plazo propio (la de una vez ya tiene el de 1 s, `8ad3886`).
 - **Cuándo:** antes de la `0.1.7` (Bruno, 2026-11-28).
@@ -258,7 +272,7 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
 
 ## S12 en T68
 - **Cerrada sin medir (Bruno, 2026-12-23, `docs/plan-S12.md`):** sin evidencia de regresión: la vuelta típica y las frías dan igual; la frecuencia de los picos queda sin probar. La tanda 2 de T68 (B 13,2 · A 16,8, límite 14,5) queda como «no pasa, ruido con dato».
-- **Sigue en C1:** la regla de S12 y la apertura de prueba, en la fila C1 de `docs/plan-fase-dibujo.md`.
+- **Resuelto en C1 (D1 A y D2 A, Bruno, 2026-12-26, `docs/plan-C1-dibujo.md`):** contra la base, S12 va con la mediana de las 5 vueltas de cada corrida; en la PC, 2 aperturas de prueba y decide la 2.ª.
 
 ## Quitar el paso vacío cuando nada cambia, para todo
 - **Qué:** quitar el paso vacío cuando nada cambia, para todo. Girar un texto solo, espejar un rectángulo solo o un cable libre vertical deja la hoja igual y suma un paso de deshacer que no hace nada.

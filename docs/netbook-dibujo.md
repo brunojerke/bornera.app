@@ -1,6 +1,6 @@
 # Netbook con Windows: fase Dibujo y documentación
 
-Pasos de medición para C1 y C2 (los demás se completan ahí). Topes de la **netbook**, fijados antes de medir: los de `netbook-temporizadores.md` y, para la escena G, `plan-fase-dibujo.md` §4. Enchufada, en **«Mejor rendimiento»**, sin Edge ni otras apps abiertas. Hace falta una versión con menú de desarrollo (prerelease).
+Pasos de medición para C2, donde va toda la netbook (D3 de C1; los demás se completan ahí). Topes de la **netbook**, fijados antes de medir: los de `netbook-temporizadores.md` y, para la escena G, `plan-fase-dibujo.md` §4. Enchufada, en **«Mejor rendimiento»**, sin Edge ni otras apps abiertas. Hace falta una versión con menú de desarrollo (prerelease).
 
 ## Fila 1. «Probar la fase Interfaz» y «Probar la escena G» (3 aperturas)
 Desde la tarea del banco (`plan-banco.md`), la escena G es **un ítem aparte**: la fase Interfaz ya no la trae. Va **siempre al final**, después de la caliente: si se corre antes, le deja carga a B15.

@@ -55,4 +55,13 @@ describe("S12 en la PC", () => {
     expect(noRegresionS12([texto(1, 40)], [texto(1, 41)]).pasa).toBe(true);
     expect(noRegresionS12([texto(1, 40)], [texto(1, 44.1)]).pasa).toBe(false);
   });
+
+  it("no regresión con la mediana de las 5 vueltas (D1 A de C1 de Dibujo): un pico suelto no la hace fallar; una suba de 2 ms, sí; el tope sigue con el máximo", () => {
+    const vueltas = (...t: number[]) => textoFase4(filasS12(m(...t)), "Probar la fase Interfaz · prueba", notasS12(m(...t)));
+    const base = [vueltas(12.4, 12.6, 12.5, 12.7, 13)];
+    const pico = [vueltas(12.4, 12.6, 12.5, 12.7, 20)];
+    expect(noRegresionS12(base, pico)).toEqual({ filas: [{ id: "S12", nombre: "mediana de 5", base: 12.6, head: 12.6, limite: conMargen(12.6), pasa: true }], pasa: true });
+    expect(noRegresionS12(base, [vueltas(14.4, 14.6, 14.5, 14.7, 15)]).pasa).toBe(false);
+    expect(juzgarS12([], pico).filas[0]!.mediana).toBe(20);
+  });
 });
