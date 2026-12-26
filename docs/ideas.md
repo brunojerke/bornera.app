@@ -3,13 +3,14 @@
 Ideas anotadas por Bruno. No son tareas ni tienen plan: cuando una entra en una fase, se planea ahí (`docs/plan-...`). El orden de las fases está en `docs/arquitectura.md`, «Hoja de ruta por fases».
 
 ## Orden de la hoja de ruta
-- **Orden** (Bruno, 2026-11-27): 6a (cerrada) → biblioteca 2 (cerrada, 2026-11-28) → 6b → temporizadores → Automatización industrial → instrumentos y analógicos. Desde el 2026-11-28 (Bruno), 6c va entre 6b y temporizadores (`docs/plan-fase6b.md`).
-- **Orden nuevo** (Bruno, 2026-11-28 y 2026-12-03): 6b (cerrada, C4 2026-12-03) → fase Interfaz → 6c → temporizadores → Fluídica → Automatización industrial → instrumentos y analógicos. Las fases 7 (Exportación) y 8 (Distribución) siguen sin ubicar.
+- **Orden vigente** (Bruno, 2026-12-26): 0.1.11 → exportar PDF (fase 7), motor monofásico y fase 8 de distribución (fin del MVP) → IA dibuja en Bornera → Instrumentos y analógicos → Automatización industrial → Fluídica → ESP32 por USB.
+- **Reemplazado el 2026-12-26.** Orden (Bruno, 2026-11-27): 6a (cerrada) → biblioteca 2 (cerrada, 2026-11-28) → 6b → temporizadores → Automatización industrial → instrumentos y analógicos. Desde el 2026-11-28 (Bruno), 6c va entre 6b y temporizadores (`docs/plan-fase6b.md`).
+- **Reemplazado el 2026-12-26.** Orden (Bruno, 2026-11-28 y 2026-12-03): 6b (cerrada, C4 2026-12-03) → fase Interfaz → 6c → temporizadores → Fluídica → Automatización industrial → instrumentos y analógicos.
 - **Suma** (Bruno, 2026-12-05): «Dibujo y documentación» va entre temporizadores y Fluídica.
 - **6c** (Bruno, 2026-12-07): plan aprobado, `docs/plan-fase6c.md` (T48–T53, C1–C3); sale como `0.1.9` (D-6c-5 A). **Cerrada el 2026-12-14**; sigue la tarea P2 (abajo) y después temporizadores.
 - **Temporizadores** (Bruno, 2026-12-15): plan aprobado, `docs/plan-fase-temporizadores.md` (T54–T60, C1–C3); sale como `0.1.10`. **Cerrada el 2026-12-17** (0.1.10 publicada); después, la tarea «Arreglo arranque» (abajo), **cerrada el 2026-12-19**. Sigue «Dibujo y documentación».
 - **Dibujo y documentación** (Bruno, 2026-12-19): plan aprobado, `docs/plan-fase-dibujo.md` (T61–T69, C1–C3); sale como `0.1.11`.
-- Las fases 7 (Exportación) y 8 (Distribución) quedan sin ubicar.
+- Las fases 7 (Exportación) y 8 (Distribución) van después de la 0.1.11, con el motor monofásico entre las dos: ahí termina el MVP (Bruno, 2026-12-26).
 - Versiones (D12 de `docs/plan-fase6.md`, cambiada el 2026-11-27): `0.1.6` estable sale al cerrar 6a y 6b sale como `0.1.7`.
 
 ## Biblioteca 2 (cerrada, 2026-11-28)
@@ -201,21 +202,27 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
   - El PDF «con rótulo y marco» sigue en la fase 7 (Exportación).
 - **Pendiente de T61 (Bruno, 2026-12-19):** `tests/circuitos/avisos-fase5.brn` es texto plano con un salto de línea final, que se pierde al volver a guardarlo (ya pasaba en 0.1.10). No se arregla en T61: «byte a byte» es contra lo que escribe `a8af81e`, no contra el archivo del disco.
 
+## IA dibuja en Bornera (fase propia)
+- **Qué** (Bruno, 2026-12-26): un servidor MCP local para que cualquier usuario use la IA que ya paga (Codex, ChatGPT de escritorio, Claude, Gemini CLI). La IA da los componentes y las conexiones; Bornera ubica, cablea, valida, simula y guarda el `.brn`.
+- **Etapas propuestas, sin aprobar:** 1) motor de lista a circuito, con 10 pedidos de prueba; 2) MCP instalable sin tener Node; 3) ver el dibujo en vivo.
+- **Lo más difícil:** ubicar los símbolos prolijos.
+- **Cuándo:** después de la fase 8 (fin del MVP) y antes de Instrumentos y analógicos.
+
 ## Fluídica (fase propia)
 - **Qué** (Bruno, 2026-12-03): neumática y electroneumática. Tubos como dominio aparte de los cables (aire sí o no por vía). Símbolos ISO 1219: cilindro de simple y doble efecto, válvulas 3/2 y 5/2, fuente de aire, escape, regulador. El vástago tarda en moverse, así que necesita el reloj de Temporizadores. Acople con lo que ya existe: la bobina de la EV mueve la válvula y el vástago acciona el final de carrera (ver «Finales de carrera»).
 - **Etiquetado en grupo** (Bruno, 2026-12-04): al poner un cilindro y sus finales de carrera, acción rápida para etiquetarlos juntos (1A, 1S1 adentro, 1S2 afuera, 1V1; estilo ISO 1219). Requiere saber qué final pertenece a qué cilindro y en qué posición.
 - **Más adelante:** hidráulica con caudal y presión reales.
-- **Cuándo:** después de Temporizadores, junto a Automatización industrial o antes.
+- **Cuándo:** después de Automatización industrial y antes del ESP32 (Bruno, 2026-12-26).
 
 ## Automatización industrial
 - **Qué:** PLC, módulos DI/DO, ciclo de scan y ladder; las rampas del variador y del arrancador.
-- **Cuándo:** después de los temporizadores. Ver las dos entradas de PLC, más abajo.
+- **Cuándo:** después de Instrumentos y analógicos y antes de Fluídica (Bruno, 2026-12-26). Ver las dos entradas de PLC, más abajo.
 
 ## Instrumentos y analógicos
 - **Instrumentos:** voltímetro, amperímetro, multímetro, vatímetro, frecuencímetro y osciloscopio. Necesitan un motor de simulación con valores.
 - **Paso intermedio posible:** un «voltímetro lógico» que muestre la tensión nominal de la red.
 - **Analógicos:** AI/AO, PT100, termopar, presión, humedad y encoder.
-- **Cuándo:** al final de este orden, después de Automatización industrial.
+- **Cuándo:** después de «IA dibuja en Bornera» y antes de Automatización industrial (Bruno, 2026-12-26).
 
 ## Rótulo o cajetín del plano
 - **Qué:** el cuadro de datos del plano dibujado en la hoja, con título, autor, fecha, revisión y hoja.
@@ -228,7 +235,7 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
 
 ## PLC simulado con ladder básico (fase propia)
 - **Qué:** programar el PLC en escalera y simularlo junto con el circuito. Contactos NA y NC, bobina, set/reset, temporizador TON, contador y ciclo de scan.
-- **Cuándo:** una fase propia después de la fase 5 (simulación de mando). Lo eligió Bruno el 2026-11-16. Desde el 2026-11-27 es parte de «Automatización industrial», después de los temporizadores.
+- **Cuándo:** una fase propia después de la fase 5 (simulación de mando). Lo eligió Bruno el 2026-11-16. Desde el 2026-11-27 es parte de «Automatización industrial»; su lugar, en «Orden de la hoja de ruta».
 - **Relación:** `docs/arquitectura.md` lo tiene en «Después del MVP» («a largo plazo, PLC en escalera»). La hoja de ruta se actualiza cuando se planee la fase.
 
 ## Abaratar `ReferenciasHoja.reflejar` al borrar y deshacer
@@ -293,7 +300,7 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
 
 ## ESP32 o hardware real por USB
 - **Qué:** conectar un ESP32 u otro hardware por USB para leer entradas y mover salidas reales desde la simulación.
-- **Cuándo:** al final, después de lo demás.
+- **Cuándo:** al final, después de Fluídica (Bruno, 2026-12-26).
 
 ## Menú de configuración de la app
 - **Qué:** un menú de configuración de la app (no del `.brn`): prender o apagar el etiquetado, y elegir los prefijos y el número inicial.

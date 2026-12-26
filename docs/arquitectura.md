@@ -439,9 +439,11 @@ Ocho fases en orden; cada una termina con algo que funciona y un criterio concre
 
 > Nota (2026-11-16): Bruno eligió el PLC simulado con ladder básico como fase propia, después de la fase 5. El PLC genérico como símbolo iría después de la fase 4. Esas ideas, el rótulo del plano y el hardware real por USB están en `docs/ideas.md`. La hoja de ruta se actualiza cuando se planeen.
 
-> Nota (2026-11-27): orden elegido por Bruno desde acá: 6a → biblioteca 2 → 6b → temporizadores → Automatización industrial (PLC y ladder) → instrumentos y analógicos. Las fases 7 (Exportación) y 8 (Distribución) quedan **sin ubicar**. El detalle de cada una está en `docs/ideas.md`. Nota (2026-11-28): biblioteca 2 cerrada (C1); sigue 6b.
+> Nota (2026-11-27; **orden reemplazado el 2026-12-26**, ver la nota de esa fecha): orden elegido por Bruno desde acá: 6a → biblioteca 2 → 6b → temporizadores → Automatización industrial (PLC y ladder) → instrumentos y analógicos. Las fases 7 (Exportación) y 8 (Distribución) quedan **sin ubicar**. El detalle de cada una está en `docs/ideas.md`. Nota (2026-11-28): biblioteca 2 cerrada (C1); sigue 6b.
 
-> Nota (2026-12-03, C4 de 6b): orden nuevo de Bruno: 6b (cerrada) → Interfaz → 6c → temporizadores → Fluídica → Automatización industrial → instrumentos y analógicos. Las fases 7 y 8 siguen **sin ubicar**. Detalle en `docs/ideas.md`.
+> Nota (2026-12-03, C4 de 6b; **orden reemplazado el 2026-12-26**, ver la nota de esa fecha): orden nuevo de Bruno: 6b (cerrada) → Interfaz → 6c → temporizadores → Fluídica → Automatización industrial → instrumentos y analógicos. Las fases 7 y 8 siguen **sin ubicar**. Detalle en `docs/ideas.md`.
+
+> Nota (2026-12-26): **orden vigente**, de Bruno: 0.1.11 → exportar PDF (fase 7), motor monofásico y fase 8 de distribución (fin del MVP) → IA dibuja en Bornera → Instrumentos y analógicos → Automatización industrial → Fluídica → ESP32 por USB. Reemplaza los de las notas del 2026-11-27 y del 2026-12-03. Detalle en `docs/ideas.md`.
 
 ## Prompts de arranque: fase 1
 
