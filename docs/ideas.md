@@ -3,13 +3,13 @@
 Ideas anotadas por Bruno. No son tareas ni tienen plan: cuando una entra en una fase, se planea ahí (`docs/plan-...`). El orden de las fases está en `docs/arquitectura.md`, «Hoja de ruta por fases».
 
 ## Orden de la hoja de ruta
-- **Orden vigente** (Bruno, 2026-12-26): 0.1.11 → exportar PDF (fase 7), motor monofásico y fase 8 de distribución (fin del MVP) → IA dibuja en Bornera → Instrumentos y analógicos → Automatización industrial → Fluídica → ESP32 por USB.
+- **Orden vigente** (Bruno, 2026-12-26): 0.1.11 (publicada, 2026-12-26) → exportar PDF (fase 7), motor monofásico y fase 8 de distribución (fin del MVP) → IA dibuja en Bornera → Instrumentos y analógicos → Automatización industrial → Fluídica → ESP32 por USB.
 - **Reemplazado el 2026-12-26.** Orden (Bruno, 2026-11-27): 6a (cerrada) → biblioteca 2 (cerrada, 2026-11-28) → 6b → temporizadores → Automatización industrial → instrumentos y analógicos. Desde el 2026-11-28 (Bruno), 6c va entre 6b y temporizadores (`docs/plan-fase6b.md`).
 - **Reemplazado el 2026-12-26.** Orden (Bruno, 2026-11-28 y 2026-12-03): 6b (cerrada, C4 2026-12-03) → fase Interfaz → 6c → temporizadores → Fluídica → Automatización industrial → instrumentos y analógicos.
 - **Suma** (Bruno, 2026-12-05): «Dibujo y documentación» va entre temporizadores y Fluídica.
 - **6c** (Bruno, 2026-12-07): plan aprobado, `docs/plan-fase6c.md` (T48–T53, C1–C3); sale como `0.1.9` (D-6c-5 A). **Cerrada el 2026-12-14**; sigue la tarea P2 (abajo) y después temporizadores.
 - **Temporizadores** (Bruno, 2026-12-15): plan aprobado, `docs/plan-fase-temporizadores.md` (T54–T60, C1–C3); sale como `0.1.10`. **Cerrada el 2026-12-17** (0.1.10 publicada); después, la tarea «Arreglo arranque» (abajo), **cerrada el 2026-12-19**. Sigue «Dibujo y documentación».
-- **Dibujo y documentación** (Bruno, 2026-12-19): plan aprobado, `docs/plan-fase-dibujo.md` (T61–T69, C1–C3); sale como `0.1.11`.
+- **Dibujo y documentación** (Bruno, 2026-12-19): plan aprobado, `docs/plan-fase-dibujo.md` (T61–T69, C1–C3); sale como `0.1.11`. **Fase Dibujo y documentación cerrada, 0.1.11 publicada (2026-12-26); sigue exportar PDF (fase 7).**
 - Las fases 7 (Exportación) y 8 (Distribución) van después de la 0.1.11, con el motor monofásico entre las dos: ahí termina el MVP (Bruno, 2026-12-26).
 - Versiones (D12 de `docs/plan-fase6.md`, cambiada el 2026-11-27): `0.1.6` estable sale al cerrar 6a y 6b sale como `0.1.7`.
 
@@ -194,7 +194,7 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
 - **Formato:** cambia el `.brn` (elementos nuevos en la hoja); se planea la versión del formato y qué hace una versión vieja al abrirlo.
 - **Cuándo:** después de Temporizadores y antes de Fluídica.
 - **Suma (Bruno, 2026-12-16, T58, D-T58-3 A):** mostrar el tiempo junto al KT en el lienzo («5 s»). En T58 el tiempo se ve y se cambia solo en Propiedades. Entra en la fase (T69). **Hecho (T69, 2026-12-22)**, `docs/plan-T69.md`.
-- **Plan aprobado** (Bruno, 2026-12-19): `docs/plan-fase-dibujo.md` (T61–T69, C1–C3; D-DD-1 a 6, 8 y 9 en A, D-DD-7 en C, 6 ajustes); sale como `0.1.11`.
+- **Plan aprobado** (Bruno, 2026-12-19): `docs/plan-fase-dibujo.md` (T61–T69, C1–C3; D-DD-1 a 6, 8 y 9 en A, D-DD-7 en C, 6 ajustes); sale como `0.1.11`. **Cerrada; 0.1.11 publicada (2026-12-26).**
 - **Fuera de la fase, sin fecha** (Bruno, 2026-12-19):
   - Cotas (D-DD-1 B): piden flechas y un texto atado a la medida.
   - Círculos y arcos (D-DD-1 C).
@@ -207,7 +207,7 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
   - Las medidas del marco y del rótulo son supuestas: leer ISO 5457 y 7200 antes de decir que siguen una norma; a más tardar, con el PDF (fase 7).
   - «Exportar sin comprimir» no avisa que la copia no abre en la 0.1.10 o anterior; Guardar y la pregunta de cambios sin guardar, sí.
   - El marco no sigue a lo dibujado: solo avisa que algo no entra al elegirlo o al apretar «Centrar».
-- **Desde que se publique la 0.1.11, el formato 2 queda fijo:** sus archivos de prueba (`tests/circuitos/formato-v2/`) no se regeneran y tienen que seguir abriendo. Un dato nuevo en el `.brn` pide el formato 3.
+- **Publicada la 0.1.11 (2026-12-26), el formato 2 queda fijo:** sus archivos de prueba (`tests/circuitos/formato-v2/`) no se regeneran y tienen que seguir abriendo. Un dato nuevo en el `.brn` pide el formato 3.
 
 ## IA dibuja en Bornera (fase propia)
 - **Qué** (Bruno, 2026-12-26): un servidor MCP local para que cualquier usuario use la IA que ya paga (Codex, ChatGPT de escritorio, Claude, Gemini CLI). La IA da los componentes y las conexiones; Bornera ubica, cablea, valida, simula y guarda el `.brn`.
