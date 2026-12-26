@@ -13,6 +13,8 @@ Base `bcf79b5`. **Aprobado por Bruno (2026-12-26):** D1 A, D2 A, D3 A, D4 A y 8 
 
 **Resultado de Bruno (2026-12-26):** a, b y c pasan. `sin.brn` (v1, con título y autor) y `con.brn` (v2: marco A4, cliente y número) dan «misma partición que la base». **Falta:** `con.brn` tiene 0 dibujos, así que el recuadro y el texto a mano, y verlos en los 2 temas, quedan por hacer. En Edge headless, sobre ese mismo archivo, se dibujan y se guardan bien.
 
+**Medición (2026-12-26): pasa todo a la 1.ª**, sin repetir (`bench.md`). Prueba: B1 49,5 y 47,7. S3 no sigue subida (B 3,1 · A 2,8). R12 fue con `formato-v2/marcha-parada-dibujada.brn.json`, que sí tiene dibujos, en vez de `con.brn`.
+
 ## 2. Medición (fijada antes)
 B = `cd8d6b6`, worktree y junction. No tiene dibujos, G, trozo «Probar» ni `bench-abba`; sí la misma fase Interfaz, las mismas escenas y el mismo banco. Carga igualada: G va al final y solo en A.
 - **Prueba (D2):** dos aperturas; la 2.ª, B1 1.º caliente < 56. Si no: energía, Performance y procesos, y no se mide.

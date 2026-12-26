@@ -22,6 +22,36 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - **Desde T48 (2026-12-07), la carga previa va igualada por defecto en `probar-webview2.mjs`.** La 1.ª corrida (la fría) corre el ítem de B en los dos exes, y antes de cada corrida se fuerza la GC (2× `HeapProfiler.collectGarbage` y 1 s de espera). Se informa el heap usado antes de cada corrida. Un ABBA igualado no se compara con las filas de antes de T48: para eso hace falta `--sin-igualar`, que repite lo de antes. Con el mismo ítem en A y en B solo agrega la GC. Las filas mantienen nombre y sentido (`docs/plan-T48.md`).
 - **JS estable (desde el recorte, 2026-12-23): lo que baja al abrir la app**, sin comprimir, con `node tests/bench/js-estable.mjs`. Son 10 archivos: `entry/start`, `entry/app`, `nodes/0`, `nodes/1`, `nodes/2` (la ventana), el núcleo y editor, Svelte, el cliente de SvelteKit, `preload-helper` y `disclose-version`. Lo que baja con `import()` al usarlo («Probar», R12) no cuenta. **Las filas viejas dicen otra cosa:** «JS estable» de T61 a T69 es el build menos la escena G (o las diferencias), con otros trozos de desarrollo adentro; «JS de arranque ≈ 86 KB» (T55 a T59) son solo los 8 archivos chicos, sin `nodes/2` ni el núcleo; «JS de arranque 663 993» (T54) es lo mismo que acá se llama JS estable.
 
+## C1 de Dibujo y documentación, PC: la fase entera contra la 0.1.10 — 2026-12-26
+
+**Pasa todo a la 1.ª, sin repetir** (`docs/plan-C1-dibujo.md` §2, reglas fijadas antes). A `847d059`, B `cd8d6b6` (`src` de la 0.1.10); exes `0.1.10-c1a.0` y `0.1.10-c1b.0`, solo en el build. Edge 159, PC enchufada, plan Equilibrado. Textos en `bornera-exes\c1-dibujo`.
+
+- **Apertura de prueba (D2 A):** B1 1.º caliente 49,5 y 47,7 ms; decide la 2.ª (< 56). Turbo en la medición: mediana 131 %.
+- **`.brn` del repo en A y en B:** 15 de 15 iguales.
+- **WebView2** (`juzgar-abba.mjs`, 6 calientes por exe): 21 números contra B y 47 por tope, todos pasan.
+
+| Contra B (ms) | B | A | Límite | | Contra B (ms) | B | A | Límite |
+|---|---:|---:|---:|---|---|---:|---:|---:|
+| B1 1.º | 51,9 | 50,7 | 57,0 | | B15 frías | 6,6 | 6,0 | 7,6 |
+| B2 1.º | 9,7 | 9,7 | 10,7 | | B16 | 9,5 | 9,1 | 10,5 |
+| B4 1.º | 6,1 | 5,7 | 7,1 | | S1 | 20,4 | 20,3 | 22,4 |
+| B5 1.º / 2.º | 1,8 / 2,5 | 1,7 / 2,4 | 2,8 / 3,5 | | S2 | 0,2 / 0,3 | 0,2 / 0,4 | 1,2 / 1,3 |
+| B7 | 0,9 | 0,9 | 1,9 | | **S3** | **3,1** | **2,8** | 4,1 |
+| B10 | 22,5 | 22,5 | 24,8 | | S4 cuadro / gesto | 2,1 / 2,4 | 2,0 / 2,2 | 3,1 / 3,4 |
+| B12 | 1,4 | 1,2 | 2,4 | | **S12, mediana de 5** | **12,9** | **12,7** | 14,1 |
+
+- **Por tope, en A:** S5 46,7 · S6 25,9 · S8 9,4 · S9 3,4 / 3,6 · S10 1,6 · S11a 56,0 · S11b 25,0 · S12 13,2 (máx. 14,5; tope 54,5) y ≤ 1,5 × S6 · F1 2,9. P2 informa: 132,3 (B 128,0).
+- **S3:** la suba de T62 (0,7 y 0,9) no sigue.
+- **B15 caliente sin G antes:** decide, las 6 aperturas de A con B1 < 56. Mediana 6,8 ≤ 7,5; 2 de las 6 dieron 9,9.
+- **Una apertura lenta:** la 1.ª de B dio B1 71,6 (las otras, 45,9 a 52,9). Favorece a A; sin ella el juicio también pasa (B1 51,0 · S12 12,8 · S3 2,9).
+- **Escena G (con / sin):** G1 25,3 / 22,2 · G3a 29,3 / 31,7 · G3b 51,6 / 52,6 · G4a 3,7 / 3,6 · G4b 6,4 / 6,7 · G5 1,3 / 1,2 · G6 0,4 / 0,4 · G7 0,4 / 0,3 · G8 1,4 / 1,1 · **G9a 25,8 / 25,4 · G9b 31,6 / 31,5**; G2, 0,01. Netlist idéntica.
+- **Node (B / A):** S6n 5,9 / 5,7 · S8n 8,2 / 8,2 · Y1 8,6 / 9,2 · Y2 8,8 / 8,9 · Z1 11,7 / 11,7 · Z2 15,5 / 16,0 · W1 3,3 / 3,5 · W2 6,1 / 6,1 · X1 5,5 / 5,6 · X2 10,0 / 10,0 · X3 3,0 / 3,0 · X4 12,5 / 12,5. Pasan.
+- **Banco (`bench-abba.mjs`, 8 + 8):** las 34 filas pasan, sin lentos. «Soltar con todo seleccionado»: por gesto 35,4 → 33,3; por cuadro informa, 8,2 → 7,5.
+- **R12 en WebView2 (`r12-quieto.mjs`, 2 aperturas × 3 ventanas de 10 s):** con marco y dibujos (Editar y Simular), KT «5 s» (Editar, Simular y Pausa) y KT contando en Pausa: **0 cuadros y 0 turnos en las 36 ventanas**. El control, KT contando: 10 cuadros en cada una de las 12.
+- **JS estable** contra `a8af81e` (informa): 655 922 → 663 434 bytes (+7512; gzip +1636).
+
+**Queda para C2:** la netbook entera.
+
 ## S12 en T68: cerrada sin medir — 2026-12-23
 
 **Sin evidencia de regresión: la vuelta típica y las frías dan igual; la frecuencia de los picos queda sin probar** (`docs/plan-S12.md`; decisión de Bruno, con lo guardado en `bornera-exes`). En la tanda 2 de T68, S12 **no pasa** la no regresión (B 13,2 · A 16,8, límite 14,5) y se cierra como **«no pasa, ruido con dato»**. Ningún resultado juzgado cambia.
