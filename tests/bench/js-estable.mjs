@@ -3,9 +3,11 @@
 //
 // Compila la app con la misma configuración de Svelte que `npm run build`, en
 // una carpeta aparte (`.svelte-kit/js-estable-PID`, que se borra): no toca
-// `build/` ni `.svelte-kit/output`. Lo que baja al abrir son las entradas
-// (`entry/start`, `entry/app`, `nodes/*`) y todo lo que alcanzan por import
-// fijo; el resto baja con `import()` cuando se usa.
+// `build/` ni `.svelte-kit/output`. Si `.svelte-kit/output` no existe (una copia
+// recién clonada, GitHub), compila ahí y borra solo esa carpeta, que creó esta
+// corrida: SvelteKit busca `server/internal.js` en ella aunque la salida sea otra.
+// Lo que baja al abrir son las entradas (`entry/start`, `entry/app`, `nodes/*`) y
+// todo lo que alcanzan por import fijo; el resto baja con `import()` cuando se usa.
 //
 //   --json   además, los módulos de cada archivo (tests/arranque.test.ts)
 //
@@ -14,7 +16,7 @@
 // @ts-nocheck
 
 import { execFile } from "node:child_process";
-import { readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -42,7 +44,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
 async function principal() {
   const json = process.argv.includes("--json");
   process.chdir(RAIZ);
-  const outDir = `.svelte-kit/js-estable-${process.pid}`;
+  const habiaOutput = existsSync(".svelte-kit/output");
+  const outDir = habiaOutput ? `.svelte-kit/js-estable-${process.pid}` : ".svelte-kit";
   process.env.JS_ESTABLE_SALIDA = outDir;
   // Los avisos de SvelteKit van por consola: con --json, la salida es solo el JSON.
   const log = console.log;
@@ -76,6 +79,6 @@ async function principal() {
       }
     }
   } finally {
-    rmSync(outDir, { recursive: true, force: true });
+    rmSync(habiaOutput ? outDir : ".svelte-kit/output", { recursive: true, force: true });
   }
 }

@@ -32,5 +32,6 @@ Base `0119525`. **Aprobado por Bruno (2026-12-26):** D1 A, D2 B, D3 A y 6 ajuste
 D1 `.msi`: A push, tag y borrador (B en la PC). D2: B solo netbook (A repetir en la PC). D3: A medir la 1.ª apertura con versión nueva (B no).
 
 ## 6. Avance
-- **2026-12-26:** versión `9a5a147`. R12 corto en la PC con el `node.exe` suelto: 6 quietos en 0/0 y 2 controles con cuadros. Tests 4566, check 0 errores, `cargo test` 7, humo 2369/2369 (`bornera-exes\c2-dibujo`). 1.ª corrida: `pausa-azar.test.ts` pasó su límite de 20 s; solo, 8,4 s; repetida, pasa todo.
-- **Sigue la netbook.** Antes: push (A) y tag (B), con autorización, y el `.msi` a la carpeta del pendrive.
+- **2026-12-26:** versión `9a5a147`. R12 corto en la PC con el `node.exe` suelto: 6 quietos en 0/0 y 2 controles con cuadros. Tests 4566, check 0 errores, `cargo test` 7, humo 2369/2369 (`bornera-exes\c2-dibujo`). `pausa-azar.test.ts` pasó una vez su límite de 20 s (supuesto: carga de la PC); repetido, pasa.
+- **2026-12-26, push de `d7847e9`: GitHub en rojo.** `tests/arranque.test.ts` falla sin un build previo en `.svelte-kit/output`, desde `1cb3a20` (2026-12-23; primer push desde entonces). Arreglo en `js-estable.mjs`, probado en una copia limpia y con build previo. **El tag va sobre el commit del arreglo**, no sobre `9a5a147`: el armado del `.msi` corre los mismos tests.
+- **Sigue la netbook.** Antes: push y tag, con autorización, y el `.msi` a la carpeta del pendrive.
