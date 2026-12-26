@@ -1,6 +1,6 @@
 # Plan C1, Dibujo y documentación
 
-Base `bcf79b5`. **Aprobado por Bruno (2026-12-26):** D1 A, D2 A, D3 A, D4 A y 8 ajustes (aj., incluidos antes de programar y de medir). [?] = no estaba en los docs. P = pasa/no pasa.
+Base `bcf79b5`. **Cerrada 2026-12-26.** Aprobado por Bruno (2026-12-26): D1 A, D2 A, D3 A, D4 A y 8 ajustes (aj., incluidos antes de programar y de medir). [?] = no estaba en los docs. P = pasa/no pasa.
 
 ## 1. Pendientes
 - a (fase, P, Bruno, `tauri dev`): marcha-parada, `sin.brn`; marco A4, título, **cliente y número (aj. 7)**, un recuadro y un texto, `con.brn` con el aviso; abre y simula igual. `npm run circuito` con los dos: la base `marcha-parada` alcanza, no mira dibujos.
@@ -11,7 +11,7 @@ Base `bcf79b5`. **Aprobado por Bruno (2026-12-26):** D1 A, D2 A, D3 A, D4 A y 8 
 - f (P): notas 0.1.11 en `ideas.md`, lista única. **(aj. 7)** Un archivo no abre en 0.1.10 o anterior si tiene dibujos, marco, cliente, número de plano o revisión (`versionParaGuardar`). Título, autor y fecha solos no lo cambian.
 - g (informa): JS contra `a8af81e`: 655 922 → 663 434 (+7512; gzip +1636).
 
-**Resultado de Bruno (2026-12-26):** a, b y c pasan. `sin.brn` (v1, con título y autor) y `con.brn` (v2: marco A4, cliente y número) dan «misma partición que la base». **Falta:** `con.brn` tiene 0 dibujos, así que el recuadro y el texto a mano, y verlos en los 2 temas, quedan por hacer. En Edge headless, sobre ese mismo archivo, se dibujan y se guardan bien.
+**Resultado de Bruno (2026-12-26):** a, b y c pasan. `sin.brn` (v1, con título y autor) y `con.brn` (v2: marco A4, cliente y número) dan «misma partición que la base». La 1.ª `con.brn` no tenía dibujos; Bruno sumó un recuadro y un texto el mismo día: quedan en el archivo, misma partición que la base, y se ven bien en los 2 temas. Anchos de 800, 900 y 1100 px, vistos.
 
 **Medición (2026-12-26): pasa todo a la 1.ª**, sin repetir (`bench.md`). Prueba: B1 49,5 y 47,7. S3 no sigue subida (B 3,1 · A 2,8). R12 fue con `formato-v2/marcha-parada-dibujada.brn.json`, que sí tiene dibujos, en vez de `con.brn`.
 
