@@ -20,7 +20,61 @@ Resultados de `npm run bench`: tiempo de dibujado de las escenas de prueba con 1
 - Al final, el banco mide la copia de recuperación con 2000 + 3030 cables (F1 de T23), con la misma medición que «Medir la copia (F1)». En Chrome es informativa: F1 se juzga en WebView2 (`tests/bench/f1-webview2.mjs`).
 - **Escena oficial nueva desde `codosBanco` (2026-11-22).** La escena con cables (2000 + 3030) se tiende entera como W: 0 conexiones aparentes (antes 10 250) y ningún cable entra por el cuerpo (antes 1670). La usan B1–B14, B16, F1–F3 y S5, `npm run bench` (escenarios con cables), F1 de T23 y los `*-node.mjs`. **Un ABBA de un commit desde este contra uno anterior no compara la misma escena: se juzga con el criterio J-A** (`docs/plan-codosBanco.md`): B15 y S1–S4 con la regla de siempre (son el control); las filas con la escena, solo por su tope en A, y A − B informa.
 - **Desde T48 (2026-12-07), la carga previa va igualada por defecto en `probar-webview2.mjs`.** La 1.ª corrida (la fría) corre el ítem de B en los dos exes, y antes de cada corrida se fuerza la GC (2× `HeapProfiler.collectGarbage` y 1 s de espera). Se informa el heap usado antes de cada corrida. Un ABBA igualado no se compara con las filas de antes de T48: para eso hace falta `--sin-igualar`, que repite lo de antes. Con el mismo ítem en A y en B solo agrega la GC. Las filas mantienen nombre y sentido (`docs/plan-T48.md`).
+- **«Probar la escena G» solo vale después de la fría y la caliente de «Probar la fase Interfaz», en la misma apertura** (2026-12-26). Sola, o después de la fría nada más, cada cuadro sale mucho más caro, con y sin dibujos (C2 de Dibujo, abajo).
 - **JS estable (desde el recorte, 2026-12-23): lo que baja al abrir la app**, sin comprimir, con `node tests/bench/js-estable.mjs`. Son 10 archivos: `entry/start`, `entry/app`, `nodes/0`, `nodes/1`, `nodes/2` (la ventana), el núcleo y editor, Svelte, el cliente de SvelteKit, `preload-helper` y `disclose-version`. Lo que baja con `import()` al usarlo («Probar», R12) no cuenta. **Las filas viejas dicen otra cosa:** «JS estable» de T61 a T69 es el build menos la escena G (o las diferencias), con otros trozos de desarrollo adentro; «JS de arranque ≈ 86 KB» (T55 a T59) son solo los 8 archivos chicos, sin `nodes/2` ni el núcleo; «JS de arranque 663 993» (T54) es lo mismo que acá se llama JS estable.
+
+## C2 de Dibujo y documentación, netbook: 0.1.11-alpha.1 — 2026-12-26
+
+**Criterio escrito antes de medir** (`docs/netbook-dibujo.md`, `docs/plan-C1-dibujo.md` §2 y §3): mediana de las 3 calientes ≤ tope, con el máx. admitido aparte (uno aislado se informa; dos, no pasa); B15, con las 3 frías; G, mediana de las 3 `g2`; R12 quieto en 0/0 y su control en más de 0. Informan S1, B10, P2, Y1–W2, el resto de las frías, «Soltar con todo seleccionado» y el tirador.
+
+**Resultado: pasa, con una excepción decidida por Bruno: G se juzga con 2 aperturas, no con 3.** Solo la netbook (D2 B). El `.msi` del borrador `v0.1.11-alpha.1` (tag sobre `4af7eb2`); enchufada, «Mejor rendimiento», Defender activo, Edge 159. Textos en `bornera-exes\c2-dibujo\netbook` (fila 1 y la G que no vale) y `netbook-2` (lo demás y la G que vale).
+
+Fila 1, en ms; por corrida, el valor que juzga el texto:
+
+| # | Calientes 1 / 2 / 3 | Mediana | Tope (máx.) | Temporizadores |
+|---|---|---:|---|---:|
+| S6 | 85,2 / 96,8 / 79,7 | **85,2** | 300 (330) | 81,9 |
+| S12 | 62,9 / 58,9 / 62,5 | **62,5** | 300 (330) | 58,6 |
+| P1 | 1,7 / 1,7 / 1,5 | **1,7** | 50 (55) | 1,6 |
+| S7 mediana / máx. | 0,5/0,8 · 0,6/0,7 · 0,5/0,8 | **0,5 / 0,8** | 5 / 16 | 0,5 / 0,7 |
+| S8 | 31,1 / 35,2 / 32,4 | **32,4** | 50 (55) | 34,4 |
+| S9 cuadro / gesto | 7,1/20,9 · 7,1/20,0 · 6,7/17,8 | **7,1 / 20,0** | 33 / 100 | 7,0 / 20,4 |
+| S10 | 4,2 / 3,4 / 3,4 | **3,4** | 33 (36,3) | 3,4 |
+| S11a / S11b | 191,7/114,4 · 207,6/113,6 · 183,0/116,2 | **191,7 / 114,4** | 1000 / 300 | 208,1 / 115,7 |
+| S13 mediana (máx. informa) | 0,30 (1,5) / 0,30 (1,1) / 0,20 (1,0) | **0,30** | 5,5 | 0,20 |
+| S14 | 1 / 1 / 1 | **1** | ≤ 1 | 1 |
+| S1 (informa) | 100,7 / 108,2 / 99,3 | 100,7 | 300 | 98,0 |
+
+- **S2–S5, F y B (menos B10) pasan.** B3 de la caliente 3 dio 2 cuadros lentos (máx. 30,2; las otras dos, 0): aislado, informa. B15, 0 lentos en las 3 frías. De las demás frías, B11 de la 2 no pasa (2 de 141 cuadros > 16,7 ms) e informa.
+- **B10 informa:** calientes 112,9 / 114,7 / 112,2 (Temporizadores, 116,8 / 119,8 / 116,2); frías 134,0 / 115,2 / 116,1.
+- **Y1–W2 informan:** 16,7 · 29,3 · 20,1 · 49,7 · 6,6 · 20,3; como en Temporizadores.
+
+**Escena G, 2 aperturas (con / sin): pasan las 16 filas en las dos.** Un texto por apertura: `netbook-2\n1-g1.txt` y `n1-g2.txt`, que acá son la 1.ª y la 2.ª (Bruno), no las dos corridas de una. No consta si cada texto es de la 1.ª o la 2.ª G de su apertura.
+
+| Fila | Apertura 1 | Apertura 2 | Diferencia ≤ |
+|---|---|---|---|
+| **G1** (tope 300) | 139,6 / 118,1 | 146,6 / 124,6 | 21,5 y 22,0 de 29,5 y 31,1 |
+| G2 | 0,02 / 0,02 | 0,02 / 0,02 | 1 |
+| G3a / G3b con dibujos | 88,4 / 143,0 | 97,3 / 150,6 | pasan; topes 1000 / 3000 |
+| G4a · G4b | 8,8 / 9,1 · 19,0 / 19,3 | 10,3 / 10,5 · 21,6 / 22,3 | 1 |
+| G5 · G6 · G7 | 3,4 / 3,2 · 3,5 / 3,3 · 3,5 / 3,1 | 3,3 / 3,1 · 3,5 / 3,3 · 3,5 / 3,0 | 1 |
+| **G8** (la de menos margen) | 6,2 / 5,4 | 6,5 / 5,7 | 0,8 y 0,8 de 1 |
+| G9a · G9b | 156,1 / 154,7 · 202,4 / 192,4 | 159,0 / 158,5 · 196,1 / 193,8 | 25 % |
+
+Netlist idéntica en las dos.
+
+- **La 1.ª medición de G no vale: mal protocolo, no la app.** Se corrió G sola, en 3 aperturas nuevas (indicación equivocada de Claude; la hoja pide la fría y la caliente antes). G1 dio 370,4 / 327,4 y no pasó en las 6; cada cuadro sumaba ~26 ms, con o sin dibujos.
+- **Comprobado en la PC** con el exe de C1 (`g-sola-pc.txt`, `g-tras-caliente-pc.txt`): G1 40,3 y 56,9 sin nada antes, 42,1 y 37,9 después de la fría sola, y **24,7 después de la fría y la caliente** (C1: 25,3); G5, 9,3–9,6, 8,5–9,2 y 1,4. Supuesto: `getImageData` con el lienzo en GPU, como en las frías de la 3b.
+- **La repetición, en el orden de la hoja,** es la única que permite el plan. Se hicieron 2 aperturas de 3; Bruno cerró con esas.
+
+**R12 (`r12-netbook.json`): pasa.** 2 aperturas × 3 ventanas de 10 s: marco y dibujos (Editar y Simular), KT «5 s» (Editar, Simular y Pausa) y KT contando en Pausa, **0/0 en las 36**; los controles, 10 cuadros en cada una de las 12.
+
+**A mano (Bruno):** pasa. El archivo guardado tiene marco, rótulo, recuadro y texto, y sus 7 componentes y 8 cables son iguales a los de `marcha-parada.brn`. Sin anotar: la versión que había antes de instalar y cuántas veces de 5 se agarró el tirador al 31 %.
+
+**Informan:**
+- **1.ª apertura con versión nueva** (Windows encendido hacía 10 min): P2 **1403,3**; las 3 seguidas, mediana 1216,4. No se repitieron los 2223,8 de Temporizadores.
+- **P2 del recorte del JS** (`abba`, 3 bloques): con el recorte 711,7, sin él 697,2; página a configuración, 600,4 y 574,3. **En la netbook no se ve mejora.**
+- **«Soltar con todo seleccionado»:** 87,2 (comando 74,4 + primer cuadro 12,8; ≤ 200).
 
 ## C1 de Dibujo y documentación, PC: la fase entera contra la 0.1.10 — 2026-12-26
 

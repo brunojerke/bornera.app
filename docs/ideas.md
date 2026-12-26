@@ -186,6 +186,7 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
 - **Cerrada (2026-12-23, `docs/plan-banco.md`): arreglada y recalculada.** P2, P2b, E4 y C2 no cambian; el AA de «chica» de T59 en la netbook no pasa (nota en `docs/bench.md`). Falta el texto de la PC del C2 de la 6c. La misma cuenta está en `tests/bench/webview2.mjs` (`mediana`) y `src/ui/diagnostico.ts` (`mediana`, la usan las filas S y G): no se tocaron, porque cambiarían valores ya juzgados.
 - **Tarea de banco, mediana con n par:** `Mediana` de `p2-arranque.ps1` (la usa `arranque-netbook.ps1`) toma el valor central de arriba en vez de promediar los dos del medio. Arreglarla y recalcular P2b, que usó la misma función con 6 + 6 aperturas; revisar también P2 y los C2. No se tocó al cerrar.
 - **Suma (C2 de Temporizadores, 2026-12-17, `docs/bench.md`):** P2 en la netbook con la 0.1.10-alpha.1: la 1.ª apertura, justo después de instalar y de encender Windows, dio **2223,8 ms** (las otras, 782,5 y 628,2); causa sin medir. Defender también va acá (D-C2T-2 B): no se midió con la 0.1.10-alpha.1 (estaba activo).
+- **Medido (C2 de Dibujo, 2026-12-26):** 1.ª apertura con versión nueva y Windows encendido hacía 10 min, **1403,3 ms** (las seguidas, 1216,4): la versión nueva sola no repitió los 2223,8. Queda sin medir «Windows recién encendido».
 
 ## Dibujo y documentación (fase propia)
 - **Qué** (Bruno, 2026-12-05): elementos de dibujo en la hoja: líneas, rectángulos, texto libre, rótulo o cajetín (ver «Rótulo o cajetín del plano») y quizás cotas.
@@ -272,11 +273,16 @@ Se suma a lo ya anotado en `docs/plan-fase6.md`, sección 6. **Plan aprobado** (
 - **De dónde salen los 6852 de T68** (mapas de fuente, contra `93949b2`; pasó los 5,5 KB aceptados): `escenaEditable.ts` 1538 (el rótulo en caché y qué no entra en el marco) · `core/model/plano.ts` 1293 (medidas, centrado y comando) · `render/rotulo.ts` 1180 (celdas y recorte) · `editor.ts` 544 · código de Svelte sin archivo 476 · `FichaDocumento.svelte` 443 · `ficha.ts` 379 · `resaltado.ts` 232 · el resto, unos 760. Lo que más se fue de lo estimado es medir lo que ocupa de verdad cada cosa, para que el aviso no salga por lo que está al costado del rótulo (aj. 2).
 - **Cerrada (2026-12-23, `docs/plan-recorte-js.md`):** lo que más pesaba no era de la fase, sino «Probar», importado fijo por la ventana. Con el banco, va en un trozo que baja al usarlo: JS estable 708 306 → 659 900 bytes. La fase queda en +3978 contra `a8af81e`.
 - **Antes de un push, correr los tests en una copia limpia** (worktree sin `.svelte-kit/output` ni `build`): GitHub arranca de cero, y `tests/arranque.test.ts` pasaba solo con un build previo (2026-12-26, `docs/plan-C2-dibujo.md`).
+- **En la netbook no se ve mejora de P2** (C2, 2026-12-26): 711,7 ms con el recorte y 697,2 sin él (`docs/bench.md`).
 
 ## «Prueba automática» y «Medir la copia» a un trozo aparte
 - **Qué:** la opción B de `docs/plan-recorte-js.md`: sacar también del JS estable «Prueba automática» y «Medir la copia (F1)» (`diagnostico.ts`, `diagnosticoArrastre.ts`, `medicionTope.ts`, `medicionReconectar.ts`, `medirCopia.ts`), ≈ 18 KB más (supuesto).
 - **Ojo:** toca `Lienzo.svelte`, que las corre en el lienzo real, y `motor()` lo usa también «Copias».
 - **Cuándo:** sin fecha (Bruno, 2026-12-22).
+
+## «Probar la escena G» sola da valores que no valen
+- **Qué:** sin la fría y la caliente antes, en la misma apertura, cada cuadro sale mucho más caro (G1 en la netbook, 370 contra 147 ms) y el texto igual dice «no pasa». Opciones: que caliente sola, o que avise en el encabezado (`docs/bench.md`, C2 de Dibujo).
+- **Cuándo:** sin fecha; antes del próximo C2 que mida G.
 
 ## S12 en T68
 - **Cerrada sin medir (Bruno, 2026-12-23, `docs/plan-S12.md`):** sin evidencia de regresión: la vuelta típica y las frías dan igual; la frecuencia de los picos queda sin probar. La tanda 2 de T68 (B 13,2 · A 16,8, límite 14,5) queda como «no pasa, ruido con dato».

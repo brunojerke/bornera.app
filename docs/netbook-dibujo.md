@@ -43,7 +43,7 @@ En cada apertura N (1, 2, 3):
 2. La llave › «Cierre de fase» › **«Probar la fase Interfaz…»**. No tocar nada mientras corre.
 3. **«Copiar»**, pegar en el Bloc de notas y guardar en `textos` como `netbookN-fria.txt`. Cerrar el diálogo.
 4. Otra vez: `netbookN-caliente.txt`.
-5. Sin cerrar la app, **«Probar la escena G…»**: `netbookN-g1.txt`. Otra vez: `netbookN-g2.txt`. G va siempre al final.
+5. Sin cerrar la app, **«Probar la escena G…»**: `netbookN-g1.txt`. Otra vez: `netbookN-g2.txt`. G va siempre al final, **nunca sola**: sin la fría y la caliente antes, no vale.
 6. Cerrar con la X.
 
 Textos: 1 ☐ fria ☐ caliente ☐ g1 ☐ g2 · 2 ☐ ☐ ☐ ☐ · 3 ☐ ☐ ☐ ☐

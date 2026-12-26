@@ -34,4 +34,6 @@ D1 `.msi`: A push, tag y borrador (B en la PC). D2: B solo netbook (A repetir en
 ## 6. Avance
 - **2026-12-26:** versión `9a5a147`. R12 corto en la PC con el `node.exe` suelto: 6 quietos en 0/0 y 2 controles con cuadros. Tests 4566, check 0 errores, `cargo test` 7, humo 2369/2369 (`bornera-exes\c2-dibujo`). `pausa-azar.test.ts` pasó una vez su límite de 20 s (supuesto: carga de la PC); repetido, pasa.
 - **2026-12-26, push de `d7847e9`: GitHub en rojo.** `tests/arranque.test.ts` falla sin un build previo en `.svelte-kit/output`, desde `1cb3a20` (2026-12-23; primer push desde entonces). Arreglo en `js-estable.mjs`, probado en una copia limpia y con build previo. **El tag va sobre el commit del arreglo**, no sobre `9a5a147`: el armado del `.msi` corre los mismos tests.
-- **Sigue la netbook.** Antes: push y tag, con autorización, y el `.msi` a la carpeta del pendrive.
+- **2026-12-26:** push de `4af7eb2` (tests en verde) y tag `v0.1.11-alpha.1` sobre ese commit; borrador con el `.msi`, sin publicar.
+- **2026-12-26, netbook: pasa** (`bench.md`). G se corrió primero sola (indicación equivocada de Claude): G1 370 ms, no vale. Repetida en el orden de la hoja, 2 aperturas: 139,6 / 118,1 y 146,6 / 124,6; pasan las 16 filas en las dos.
+- **Excepción (Bruno, 2026-12-26): G se cierra con 2 aperturas de 3.** La de menos margen, G8: 0,8 de 1 ms en las dos. Sin anotar: versión anterior de la netbook y tirador al 31 %. **C2 cerrada; sigue C3.**
